@@ -257,7 +257,7 @@ export const LivePreview: React.FC<LivePreviewProps> = ({
                   ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 font-semibold shadow-xs'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
-              title="Auto: Follows system / Codevaible theme"
+              title="Auto: Follows system / Eduqora theme"
             >
               <Monitor className="w-3 h-3" />
               <span className="hidden md:inline">Auto</span>
@@ -362,7 +362,7 @@ export const LivePreview: React.FC<LivePreviewProps> = ({
             ref={iframeRef}
             srcDoc={processedHtml}
             sandbox="allow-scripts allow-modals"
-            title="Codevaible Preview"
+            title="Eduqora Preview"
             className={`w-full h-full border-none transition-colors duration-200 ${
               isDarkEffective ? 'bg-[#0b0f19]' : 'bg-white'
             }`}

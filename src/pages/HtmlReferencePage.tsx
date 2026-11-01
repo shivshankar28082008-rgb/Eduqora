@@ -242,7 +242,7 @@ export const HtmlReferencePage: React.FC<HtmlReferencePageProps> = ({ initialTag
         <div className="relative z-10 max-w-3xl space-y-4">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-xs font-bold uppercase tracking-wider">
             <BookOpen className="w-3.5 h-3.5" />
-            <span>Codevaible HTML Reference Master Library</span>
+            <span>Eduqora HTML Reference Master Library</span>
           </div>
 
           <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-white leading-tight">

@@ -14,7 +14,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
         <div className="grid grid-cols-2 md:grid-cols-5 gap-8 lg:gap-12">
           {/* Brand Col */}
           <div className="col-span-2 space-y-4">
-            <button onClick={() => onNavigate('#/')} className="text-left" aria-label="Codevaible Home">
+            <button onClick={() => onNavigate('#/')} className="text-left" aria-label="Eduqora Home">
               <Logo size={38} showTagline={true} />
             </button>
             <p className="text-sm leading-relaxed text-slate-500 dark:text-slate-400 max-w-sm">
@@ -155,7 +155,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
             <ul className="space-y-2.5 text-sm">
               <li>
                 <button onClick={() => onNavigate('#/about')} className="hover:text-indigo-600 dark:hover:text-indigo-400 transition">
-                  About Codevaible
+                  About Eduqora
                 </button>
               </li>
               <li>
@@ -184,7 +184,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
 
         {/* Bottom Bar */}
         <div className="mt-12 pt-8 border-t border-slate-200/80 dark:border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
-          <p>© 2026 Codevaible Coding Learning Lab. All rights reserved.</p>
+          <p>© 2026 Eduqora Coding Learning Lab. All rights reserved.</p>
           <div className="flex items-center gap-6">
             <span className="font-semibold text-slate-800 dark:text-slate-300">
               Learn Code. Build Real Ideas.

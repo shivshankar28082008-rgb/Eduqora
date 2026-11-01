@@ -257,7 +257,7 @@ export const vsCodeWorkspaceTheme = EditorView.theme({
 }, { dark: true });
 
 /**
- * Creates custom autocompletion integrated with Codevaible IntelliSense
+ * Creates custom autocompletion integrated with Eduqora IntelliSense
  */
 export function createCodevaibleAutocompletion(langKey: string): Extension {
   return autocompletion({

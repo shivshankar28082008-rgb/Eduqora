@@ -770,7 +770,7 @@ export const DsaPlayground: React.FC = () => {
 <html>
 <head>
   <meta charset="utf-8">
-  <title>${selectedProgram.title} — Codevaible</title>
+  <title>${selectedProgram.title} — Eduqora</title>
   <style>
 ${cssCode}
   </style>
@@ -786,7 +786,7 @@ ${jsCode}
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${selectedProgram.id}-codevaible.html`;
+    a.download = `${selectedProgram.id}-eduqora.html`;
     a.click();
     URL.revokeObjectURL(url);
     toast('Downloaded complete HTML sandbox file', undefined, 'success');

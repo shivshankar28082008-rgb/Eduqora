@@ -101,7 +101,7 @@ document.addEventListener("submit", function(e) {
   <img src="https://images.unsplash.com/photo-1546868871-7041f2a55e12?w=400&q=80" alt="Smart Watch Series 7" class="prod-img">
   <div class="prod-content">
     <span class="badge">NEW ARRIVAL</span>
-    <h3>Codevaible Smart Watch</h3>
+    <h3>Eduqora Smart Watch</h3>
     <p class="price">$199.99</p>
     <button class="cart-btn">Add to Cart</button>
   </div>

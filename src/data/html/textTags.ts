@@ -520,9 +520,9 @@ function binarySearch(arr, target) {
 <body style="font-family: sans-serif; padding: 20px;">
   <h3>Anchor Tag Examples:</h3>
   <ul style="line-height: 1.8;">
-    <li><a href="https://codevaible.dev" target="_blank" rel="noopener noreferrer" style="color: #4f46e5; font-weight: bold;">External Website (Opens New Tab)</a></li>
+    <li><a href="https://eduqora.dev" target="_blank" rel="noopener noreferrer" style="color: #4f46e5; font-weight: bold;">External Website (Opens New Tab)</a></li>
     <li><a href="#section-dsa" style="color: #0284c7;">Internal Page Jump (#section-dsa)</a></li>
-    <li><a href="mailto:support@codevaible.dev" style="color: #16a34a;">Email Link (mailto:)</a></li>
+    <li><a href="mailto:support@eduqora.dev" style="color: #16a34a;">Email Link (mailto:)</a></li>
     <li><a href="tel:+1234567890" style="color: #d97706;">Phone Dial Link (tel:)</a></li>
   </ul>
 </body>
@@ -635,10 +635,10 @@ function binarySearch(arr, target) {
     ],
     practiceExercise: {
       title: 'Highlight Keyword with B Tag',
-      prompt: 'Wrap the product name "Codevaible Lab" inside a <b> tag.',
-      starterCode: `<p>Welcome to Codevaible Lab where you learn to code.</p>`,
-      solutionCode: `<p>Welcome to <b>Codevaible Lab</b> where you learn to code.</p>`,
-      hint: 'Use <b>Codevaible Lab</b>.'
+      prompt: 'Wrap the product name "Eduqora Lab" inside a <b> tag.',
+      starterCode: `<p>Welcome to Eduqora Lab where you learn to code.</p>`,
+      solutionCode: `<p>Welcome to <b>Eduqora Lab</b> where you learn to code.</p>`,
+      hint: 'Use <b>Eduqora Lab</b>.'
     }
   },
   {
@@ -848,7 +848,7 @@ function binarySearch(arr, target) {
   <!-- Add fine print -->
 </footer>`,
       solutionCode: `<footer>
-  <small>&copy; 2026 Codevaible. All rights reserved.</small>
+  <small>&copy; 2026 Eduqora. All rights reserved.</small>
 </footer>`,
       hint: 'Wrap text inside <small>&copy; ...</small>.'
     }
@@ -1080,7 +1080,7 @@ function binarySearch(arr, target) {
     supportedAttributes: ['title (full expansion)', 'Global attributes'],
     exampleCode: `<p style="font-family: sans-serif; padding: 20px;">
   Learn <abbr title="HyperText Markup Language" style="text-decoration: underline dotted; cursor: help;">HTML</abbr> and
-  <abbr title="Cascading Style Sheets" style="text-decoration: underline dotted; cursor: help;">CSS</abbr> at Codevaible.
+  <abbr title="Cascading Style Sheets" style="text-decoration: underline dotted; cursor: help;">CSS</abbr> at Eduqora.
   <br><small style="color: #64748b;">(Hover your mouse over the abbreviations to see full forms!)</small>
 </p>`,
     accessibilityGuidance: 'Screen readers can be configured to read the expanded title attribute instead of spelling out acronym letters.',
@@ -1301,7 +1301,7 @@ function binarySearch(arr, target) {
     exampleCode: `<p style="font-family: sans-serif; padding: 20px; font-size: 18px;">
   Master <span style="color: #4f46e5; font-weight: bold; background: #e0e7ff; padding: 2px 6px; border-radius: 4px;">Data Structures</span>
   and <span style="color: #059669; font-weight: bold; background: #d1fae5; padding: 2px 6px; border-radius: 4px;">Algorithms</span>
-  at Codevaible!
+  at Eduqora!
 </p>`,
     accessibilityGuidance: 'Transparent to screen readers unless given ARIA roles (e.g. role="status").',
     seoRelevance: 'Neutral semantic weight.',
@@ -1342,7 +1342,7 @@ function binarySearch(arr, target) {
     closingTagUsage: 'Forbidden — Void element.',
     supportedAttributes: ['Global attributes'],
     exampleCode: `<address style="font-family: sans-serif; font-style: normal; padding: 20px; line-height: 1.5; background: #f8fafc; border-radius: 8px;">
-  Codevaible Technologies Inc.<br>
+  Eduqora Technologies Inc.<br>
   404 Innovation Way, Suite 200<br>
   Bengaluru, KA 560001<br>
   India
@@ -1388,7 +1388,7 @@ function binarySearch(arr, target) {
     exampleCode: `<div style="font-family: monospace; padding: 20px; max-width: 200px; border: 2px dashed #6366f1; background: #eef2ff;">
   <p style="margin: 0; font-size: 13px;">
     Resize window to see break:
-    https://codevaible.dev/<wbr>data-structures/<wbr>algorithms/<wbr>binary-search-tree/<wbr>visualizer
+    https://eduqora.dev/<wbr>data-structures/<wbr>algorithms/<wbr>binary-search-tree/<wbr>visualizer
   </p>
 </div>`,
     accessibilityGuidance: 'Screen readers pronounce the word continuously as a single word without awkward pauses.',

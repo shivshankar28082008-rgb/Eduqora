@@ -17,7 +17,7 @@ export const SEMANTIC_TAGS: HtmlTagItem[] = [
 <html>
 <body style="font-family: sans-serif; padding: 20px; background: #f8fafc;">
   <header style="display: flex; justify-content: space-between; align-items: center; padding: 16px 24px; background: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-    <div style="font-weight: 800; font-size: 20px; color: #4f46e5;">Codevaible Lab</div>
+    <div style="font-weight: 800; font-size: 20px; color: #4f46e5;">Eduqora Lab</div>
     <nav>
       <a href="#learn" style="margin-right: 16px; color: #64748b; text-decoration: none; font-weight: 500;">Learn</a>
       <a href="#dsa" style="margin-right: 16px; color: #64748b; text-decoration: none; font-weight: 500;">DSA</a>
@@ -55,7 +55,7 @@ export const SEMANTIC_TAGS: HtmlTagItem[] = [
 </body>`,
       solutionCode: `<body>
   <header>
-    <h1>Codevaible</h1>
+    <h1>Eduqora</h1>
     <nav>
       <a href="/">Home</a>
       <a href="/courses">Courses</a>
@@ -81,13 +81,13 @@ export const SEMANTIC_TAGS: HtmlTagItem[] = [
 <html>
 <body style="font-family: sans-serif; padding: 20px;">
   <main>
-    <h2>Welcome to Codevaible</h2>
+    <h2>Welcome to Eduqora</h2>
     <p>Learn programming hands-on with live code editors.</p>
   </main>
 
   <footer style="margin-top: 40px; padding: 24px; background: #0f172a; color: #94a3b8; border-radius: 12px; font-size: 13px;">
     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
-      <div>&copy; 2026 Codevaible Inc. All rights reserved.</div>
+      <div>&copy; 2026 Eduqora Inc. All rights reserved.</div>
       <div>
         <a href="#terms" style="color: #cbd5e1; margin-right: 16px; text-decoration: none;">Terms of Service</a>
         <a href="#privacy" style="color: #cbd5e1; text-decoration: none;">Privacy Policy</a>
@@ -121,7 +121,7 @@ export const SEMANTIC_TAGS: HtmlTagItem[] = [
 </body>`,
       solutionCode: `<body>
   <footer>
-    <p>&copy; 2026 Codevaible Learning Lab. Built for developers.</p>
+    <p>&copy; 2026 Eduqora Learning Lab. Built for developers.</p>
   </footer>
 </body>`,
       hint: 'Use <footer> with a paragraph containing &copy;.'
@@ -449,7 +449,7 @@ export const SEMANTIC_TAGS: HtmlTagItem[] = [
   <footer style="padding: 16px; background: #f1f5f9; border-radius: 8px;">
     <h3>Contact the Publisher</h3>
     <address style="font-style: normal; line-height: 1.6; color: #475569;">
-      Written by <a href="mailto:support@codevaible.dev" style="color: #4f46e5; font-weight: bold;">Codevaible Team</a><br>
+      Written by <a href="mailto:support@eduqora.dev" style="color: #4f46e5; font-weight: bold;">Eduqora Team</a><br>
       Tech Park, Innovation Boulevard<br>
       Bengaluru, Karnataka, India<br>
       Phone: <a href="tel:+918000000000">+91 80000 00000</a>
@@ -506,7 +506,7 @@ export const SEMANTIC_TAGS: HtmlTagItem[] = [
 <html>
 <body style="font-family: sans-serif; padding: 20px;">
   <hgroup style="border-left: 4px solid #4f46e5; padding-left: 16px; margin-bottom: 24px;">
-    <h1 style="margin: 0; color: #1e293b; font-size: 28px;">Codevaible Learning Lab</h1>
+    <h1 style="margin: 0; color: #1e293b; font-size: 28px;">Eduqora Learning Lab</h1>
     <p style="margin: 4px 0 0 0; color: #64748b; font-size: 16px;">Master Coding, DSA, and Full-Stack Engineering with Interactive Compilers</p>
   </hgroup>
   <p>The subtitle is semantically associated with the main heading inside &lt;hgroup&gt;.</p>
@@ -694,7 +694,7 @@ export const SEMANTIC_TAGS: HtmlTagItem[] = [
     <summary style="font-weight: bold; cursor: pointer; color: #4338ca;">
       Click here to reveal secret code!
     </summary>
-    <pre style="background: #1e1e2f; color: #38bdf8; padding: 12px; border-radius: 6px; margin-top: 10px;">const SECRET_KEY = "codevaible_2026";</pre>
+    <pre style="background: #1e1e2f; color: #38bdf8; padding: 12px; border-radius: 6px; margin-top: 10px;">const SECRET_KEY = "eduqora_2026";</pre>
   </details>
 </body>
 </html>`,

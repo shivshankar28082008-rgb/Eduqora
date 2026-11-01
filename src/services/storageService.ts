@@ -18,9 +18,9 @@ const LEGACY_KEYS = {
 };
 
 const DEFAULT_USER: UserProfile = {
-  id: 'usr_codevaible_demo',
+  id: 'usr_eduqora_demo',
   name: 'Alex Rivera',
-  email: 'alex.rivera@codevaible.dev',
+  email: 'alex.rivera@eduqora.dev',
   level: 3,
   xp: 380,
   streak: 5,

@@ -110,7 +110,7 @@ export const DsaPage: React.FC<DsaPageProps> = ({ initialTopicId, onNavigate }) 
         <div className="relative z-10 max-w-3xl space-y-4">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-xs font-bold uppercase tracking-wider shadow-xs">
             <Network className="w-3.5 h-3.5" />
-            <span>Codevaible DSA Lab</span>
+            <span>Eduqora DSA Lab</span>
           </div>
 
           <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-white leading-tight">

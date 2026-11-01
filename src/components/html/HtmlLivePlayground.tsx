@@ -47,9 +47,9 @@ export interface HtmlLivePlaygroundProps {
 }
 
 export const HtmlLivePlayground: React.FC<HtmlLivePlaygroundProps> = ({
-  initialHtml = '<div class="card">\n  <h1 id="title">Hello Codevaible!</h1>\n  <p>Edit HTML, CSS, and JavaScript with live preview.</p>\n  <button id="changeBtn">Change Color</button>\n</div>',
+  initialHtml = '<div class="card">\n  <h1 id="title">Hello Eduqora!</h1>\n  <p>Edit HTML, CSS, and JavaScript with live preview.</p>\n  <button id="changeBtn">Change Color</button>\n</div>',
   initialCss = `body {\n  font-family: Arial, sans-serif;\n  background: #f1f5f9;\n  padding: 30px;\n  margin: 0;\n}\n\n.card {\n  background: white;\n  padding: 24px;\n  border-radius: 14px;\n  max-width: 400px;\n  box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);\n}\n\nh1 {\n  color: #2563eb;\n  margin-top: 0;\n}\n\nbutton {\n  background: #2563eb;\n  color: white;\n  padding: 10px 16px;\n  border: 0;\n  border-radius: 8px;\n  cursor: pointer;\n  font-weight: bold;\n}\n\nbutton:hover {\n  background: #1d4ed8;\n}`,
-  initialJs = `// JavaScript interactive handler\nconst btn = document.getElementById("changeBtn");\nconst title = document.getElementById("title");\n\nif (btn && title) {\n  btn.addEventListener("click", () => {\n    title.style.color = "#16a34a";\n    title.textContent = "Color Changed to Green! ✨";\n    console.log("Button clicked! Title color updated to green.");\n  });\n}\n\nconsole.log("Codevaible Live Code Lab initialized successfully!");`,
+  initialJs = `// JavaScript interactive handler\nconst btn = document.getElementById("changeBtn");\nconst title = document.getElementById("title");\n\nif (btn && title) {\n  btn.addEventListener("click", () => {\n    title.style.color = "#16a34a";\n    title.textContent = "Color Changed to Green! ✨";\n    console.log("Button clicked! Title color updated to green.");\n  });\n}\n\nconsole.log("Eduqora Live Code Lab initialized successfully!");`,
   title = 'VS Code HTML/CSS/JS Code Lab',
   onResetOriginal,
   height = '560px',
@@ -195,7 +195,7 @@ export const HtmlLivePlayground: React.FC<HtmlLivePlaygroundProps> = ({
     ${cssCode}
   </style>
   <script>
-    // Console Interceptor Bridge to Codevaible Playground
+    // Console Interceptor Bridge to Eduqora Playground
     (function() {
       function sendLog(type, args) {
         try {
@@ -309,7 +309,7 @@ export const HtmlLivePlayground: React.FC<HtmlLivePlaygroundProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'codevaible-codelab.html';
+    a.download = 'eduqora-codelab.html';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -645,7 +645,7 @@ export const HtmlLivePlayground: React.FC<HtmlLivePlaygroundProps> = ({
             >
               <iframe
                 ref={iframeRef}
-                title="Codevaible Live Preview"
+                title="Eduqora Live Preview"
                 srcDoc={compiledDocument}
                 sandbox="allow-scripts"
                 className="w-full h-full border-0 bg-white"

@@ -129,7 +129,7 @@ export const projectService = {
     const newProject: Project = {
       id: newId,
       title: title.trim() || 'Untitled Project',
-      description: 'Custom coding project created in Codevaible Code Lab.',
+      description: 'Custom coding project created in Eduqora Code Lab.',
       language,
       files: initialFiles,
       createdAt: Date.now(),
@@ -195,7 +195,7 @@ export const projectService = {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${project.title.toLowerCase().replace(/[^a-z0-9]/g, '-')}-codevaible.json`;
+    a.download = `${project.title.toLowerCase().replace(/[^a-z0-9]/g, '-')}-eduqora.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

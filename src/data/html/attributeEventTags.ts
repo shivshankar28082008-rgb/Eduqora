@@ -117,8 +117,8 @@ export const ATTRIBUTE_EVENT_TAGS: HtmlTagItem[] = [
     practiceExercise: {
       title: 'Assign Unique ID',
       prompt: 'Assign id="main-header" to an <h1> element.',
-      starterCode: `<h1>Codevaible</h1>`,
-      solutionCode: `<h1 id="main-header">Codevaible</h1>`,
+      starterCode: `<h1>Eduqora</h1>`,
+      solutionCode: `<h1 id="main-header">Eduqora</h1>`,
       hint: 'Add id="main-header" inside <h1>.'
     }
   },

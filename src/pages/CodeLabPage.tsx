@@ -162,9 +162,9 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
 
     if (!currentProj) {
       const safeLang = (initialLang === 'css') ? 'css' : 'html';
-      currentProj = projectService.createBlankProject('Codevaible Web Project', safeLang);
+      currentProj = projectService.createBlankProject('Eduqora Web Project', safeLang);
     } else if (currentProj.language !== 'html' && currentProj.language !== 'css') {
-      currentProj = projectService.createBlankProject('Codevaible Web Project', 'html');
+      currentProj = projectService.createBlankProject('Eduqora Web Project', 'html');
     }
 
     setProject(currentProj);
@@ -525,7 +525,7 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
         <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1 sm:flex-initial">
           <div className="flex items-center gap-1 sm:gap-1.5 text-indigo-400 font-bold tracking-tight text-xs sm:text-sm font-['Plus_Jakarta_Sans',sans-serif] shrink-0">
             <Code2 className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-500" />
-            <span className="text-white hidden xs:inline">CODEVAIBLE</span> <span className="hidden sm:inline">CODE LAB</span>
+            <span className="text-white hidden xs:inline">EDUQORA</span> <span className="hidden sm:inline">CODE LAB</span>
           </div>
 
           <span className="text-slate-600 hidden xs:inline">/</span>
@@ -956,7 +956,7 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
             </div>
 
             <div className="pt-4 mt-6 border-t border-slate-800 text-[11px] text-slate-500">
-              <p className="font-semibold text-slate-400 mb-0.5">Codevaible Cloud Runtime</p>
+              <p className="font-semibold text-slate-400 mb-0.5">Eduqora Cloud Runtime</p>
               <p>Language: {project?.language.toUpperCase()} | Files: {project?.files.length}</p>
             </div>
           </div>
@@ -1131,7 +1131,7 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
           </div>
 
           <div className="pt-4 border-t border-slate-800 text-[11px] text-slate-500">
-            <p className="font-semibold text-slate-400 mb-1">Codevaible Environment</p>
+            <p className="font-semibold text-slate-400 mb-1">Eduqora Environment</p>
             <p>Sandbox: Active</p>
             <p>Execution: Client Runtime</p>
           </div>

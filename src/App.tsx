@@ -209,7 +209,7 @@ export default function App() {
       return <QuizPage onNavigate={navigate} />;
     }
 
-    // 3. Codevaible Code Lab IDE (supports code-lab, code, codelab, and live)
+    // 3. Eduqora Code Lab IDE (supports code-lab, code, codelab, and live)
     if (firstSegment === 'code-lab' || firstSegment === 'code' || firstSegment === 'codelab' || firstSegment === 'live') {
       const projId = queryParams.get('project') || undefined;
       const tmplId = queryParams.get('template') || undefined;

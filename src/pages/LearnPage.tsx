@@ -29,7 +29,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
       <div className="max-w-3xl mb-10">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400 text-xs font-bold uppercase tracking-wider mb-3">
           <BookOpen className="w-3.5 h-3.5" />
-          Codevaible Curriculums
+          Eduqora Curriculums
         </div>
         <h1 className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
           Learning Library

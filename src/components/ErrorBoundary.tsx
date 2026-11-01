@@ -30,7 +30,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error('Codevaible Uncaught Application Error:', error, errorInfo);
+    console.error('Eduqora Uncaught Application Error:', error, errorInfo);
     this.setState({ errorInfo });
 
     // Handle chunk/dynamic-import load failures from stale cache across deployments
