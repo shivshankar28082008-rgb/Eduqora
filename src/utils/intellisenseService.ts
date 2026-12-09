@@ -1,5 +1,5 @@
 /**
- * Eduqora IntelliSense & Autocomplete Service
+ * Codevaible IntelliSense & Autocomplete Service
  * Provides VS Code-style contextual completions for HTML, CSS, JavaScript, Python, SQL, etc.
  * Features a 3000ms typing-inactivity trigger and rich snippet templates.
  */
@@ -305,7 +305,7 @@ function registerHtmlCompletions(monaco: any) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>\${1:Eduqora Project}</title>
+  <title>\${1:Codevaible Project}</title>
 </head>
 <body>
   <header>
@@ -428,7 +428,7 @@ function registerHtmlCompletions(monaco: any) {
         {
           trigger: 'footer',
           name: 'footer',
-          snippet: '<footer>\n\t<p>&copy; \${1:2026} \${2:Eduqora}. All rights reserved.</p>\n</footer>',
+          snippet: '<footer>\n\t<p>&copy; \${1:2026} \${2:Codevaible}. All rights reserved.</p>\n</footer>',
           doc: 'Closing footer container containing authorship, copyright, and links',
         },
         {
@@ -717,7 +717,7 @@ function registerJsCompletions(monaco: any) {
         // Case A: After `console.`
         if (/console\.\s*$/.test(textUntilPosition)) {
           const consoleMethods = [
-            { method: 'log', snippet: 'log(${1:data});', doc: 'Outputs an informational message to the Eduqora console' },
+            { method: 'log', snippet: 'log(${1:data});', doc: 'Outputs an informational message to the Codevaible console' },
             { method: 'warn', snippet: 'warn(${1:warning});', doc: 'Outputs a warning message with yellow alert icon' },
             { method: 'error', snippet: 'error(${1:err});', doc: 'Outputs an error message with stack trace' },
             { method: 'info', snippet: 'info(${1:info});', doc: 'Outputs an informative log entry' },
@@ -937,7 +937,7 @@ function registerPythonCompletions(monaco: any) {
       const pythonSnippets = [
         { label: 'def', snippet: 'def ${1:func_name}(${2:params}):\n\t"""${3:Docstring}"""\n\t${0:pass}', doc: 'Function definition' },
         { label: 'class', snippet: 'class ${1:ClassName}:\n\tdef __init__(self, ${2:params}):\n\t\tself.${3:prop} = ${2:params}\n\t${0}', doc: 'Class declaration' },
-        { label: 'print', snippet: 'print(${1:"Hello, Eduqora!"})', doc: 'Prints expression to standard output' },
+        { label: 'print', snippet: 'print(${1:"Hello, Codevaible!"})', doc: 'Prints expression to standard output' },
         { label: 'for', snippet: 'for ${1:item} in ${2:items}:\n\t${0:print(item)}', doc: 'For item in iterable loop' },
         { label: 'if-else', snippet: 'if ${1:condition}:\n\t${2:pass}\nelse:\n\t${0:pass}', doc: 'Conditional statement' },
         { label: 'try-except', snippet: 'try:\n\t${1:pass}\nexcept Exception as e:\n\tprint("Error:", e)', doc: 'Exception handling block' },

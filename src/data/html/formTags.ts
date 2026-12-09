@@ -20,7 +20,7 @@ export const FORM_TAGS: HtmlTagItem[] = [
 <html>
 <body style="font-family: sans-serif; padding: 20px;">
   <form action="/login" method="POST" style="max-width: 320px; background: #ffffff; padding: 20px; border-radius: 12px; border: 1px solid #cbd5e1; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
-    <h3 style="margin-top: 0; color: #1e293b;">Sign In to Eduqora</h3>
+    <h3 style="margin-top: 0; color: #1e293b;">Sign In to Codevaible</h3>
     <div style="margin-bottom: 12px;">
       <label for="user-email" style="display: block; font-size: 13px; font-weight: bold; margin-bottom: 4px; color: #475569;">Email Address</label>
       <input type="email" id="user-email" name="email" required style="width: 100%; box-sizing: border-box; padding: 8px 12px; border: 1px solid #94a3b8; border-radius: 6px;">
@@ -196,7 +196,7 @@ export const FORM_TAGS: HtmlTagItem[] = [
   <div style="background: #f8fafc; padding: 16px; border-radius: 8px; border: 1px solid #e2e8f0; display: inline-flex; align-items: center; gap: 8px; cursor: pointer;">
     <input type="checkbox" id="terms-agree" style="width: 18px; height: 18px; cursor: pointer;">
     <label for="terms-agree" style="font-size: 14px; font-weight: 500; color: #1e293b; cursor: pointer;">
-      I agree to the Eduqora Learning Terms and Conditions (Click this text to test!)
+      I agree to the Codevaible Learning Terms and Conditions (Click this text to test!)
     </label>
   </div>
 </body>

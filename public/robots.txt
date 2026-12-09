@@ -1,5 +1,5 @@
 # ====================================================================
-# Eduqora Coding Learning Lab - robots.txt
+# Codevaible Coding Learning Lab - robots.txt
 # Optimized for Google Search and Modern Web Crawlers
 # ====================================================================
 

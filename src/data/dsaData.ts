@@ -173,11 +173,11 @@ cells.forEach((cell, i) => {
       'Substrings: Slicing extracts a range of characters into a new reference.',
       'Two-Pointer Scans: Often used for palindromes, reversals, and anagram comparisons.'
     ],
-    syntaxCode: `const str = "Eduqora Lab";
-console.log(str[0]); // 'E'
-console.log(str.length); // 11
-console.log(str.slice(0, 7)); // 'Eduqora'
-console.log(str.toLowerCase()); // 'eduqora lab'`,
+    syntaxCode: `const str = "Codevaible Lab";
+console.log(str[0]); // 'C'
+console.log(str.length); // 14
+console.log(str.slice(0, 10)); // 'Codevaible'
+console.log(str.toLowerCase()); // 'codevaible lab'`,
     exampleCode: `// Check if a string is a palindrome (ignoring non-alphanumeric chars)
 function isPalindrome(s) {
   const clean = s.toLowerCase().replace(/[^a-z0-9]/g, '');

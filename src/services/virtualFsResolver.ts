@@ -1,5 +1,5 @@
 /**
- * Eduqora Virtual Project File System & Dependency Resolver
+ * Codevaible Virtual Project File System & Dependency Resolver
  *
  * Resolves virtual multi-file projects:
  * - <link rel="stylesheet" href="styles.css"> -> Injected virtual CSS

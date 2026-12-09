@@ -105,7 +105,7 @@ export const STRUCTURE_TAGS: HtmlTagItem[] = [
 </head>
 <body>
   <span class="badge">lang="hi" active</span>
-  <h1>नमस्ते दुनिया — Eduqora</h1>
+  <h1>नमस्ते दुनिया — Codevaible</h1>
   <p>The root &lt;html&gt; tag sets document language to Hindi and text direction to Left-to-Right.</p>
 </body>
 </html>`,
@@ -219,11 +219,11 @@ export const STRUCTURE_TAGS: HtmlTagItem[] = [
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Eduqora — Master Modern Full-Stack Web Development</title>
+  <title>Codevaible — Master Modern Full-Stack Web Development</title>
 </head>
 <body style="font-family: system-ui; padding: 24px;">
   <h2>Check the Browser Tab Title!</h2>
-  <p>The &lt;title&gt; element defines: <strong>Eduqora — Master Modern Full-Stack Web Development</strong></p>
+  <p>The &lt;title&gt; element defines: <strong>Codevaible — Master Modern Full-Stack Web Development</strong></p>
   <p>Search engines use this as the primary blue clickable headline in search rankings.</p>
 </body>
 </html>`,
@@ -272,9 +272,9 @@ export const STRUCTURE_TAGS: HtmlTagItem[] = [
     exampleCode: `<head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Learn Data Structures, Algorithms, and Full-Stack Web Development at Eduqora.">
-  <meta name="author" content="Eduqora Team">
-  <meta property="og:title" content="Eduqora Learning Hub">
+  <meta name="description" content="Learn Data Structures, Algorithms, and Full-Stack Web Development at Codevaible.">
+  <meta name="author" content="Codevaible Team">
+  <meta property="og:title" content="Codevaible Learning Hub">
   <meta property="og:type" content="website">
   <title>Meta Tag Explorer</title>
 </head>
@@ -379,7 +379,7 @@ export const STRUCTURE_TAGS: HtmlTagItem[] = [
     category: 'document-structure',
     categoryLabel: 'Document Structure',
     shortDesc: 'Defines the base URL and default target window for all relative URLs in the document.',
-    hinglish: '<base> tag document ki saari relative links (images, hyperlinks, scripts) ke liye ek common root URL specify karta hai. Agar aap <base href="https://eduqora.dev/assets/"> likhte hain, toh <img src="logo.png"> apne aap https://eduqora.dev/assets/logo.png ban jaayegi.',
+    hinglish: '<base> tag document ki saari relative links (images, hyperlinks, scripts) ke liye ek common root URL specify karta hai. Agar aap <base href="https://codevaible.dev/assets/"> likhte hain, toh <img src="logo.png"> apne aap https://codevaible.dev/assets/logo.png ban jaayegi.',
     status: 'standard',
     isVoid: true,
     selfClosing: true,
@@ -657,7 +657,7 @@ export const STRUCTURE_TAGS: HtmlTagItem[] = [
     <p>Everything rendered inside this window lives inside the document &lt;body&gt; container.</p>
   </main>
   <footer style="margin-top: 40px; font-size: 12px; color: #94a3b8;">
-    &copy; Eduqora Coding Lab
+    &copy; Codevaible Coding Lab
   </footer>
 </body>
 </html>`,
@@ -689,7 +689,7 @@ export const STRUCTURE_TAGS: HtmlTagItem[] = [
   <title>My First Webpage</title>
 </head>
 <body>
-  <h1>Welcome to Eduqora!</h1>
+  <h1>Welcome to Codevaible!</h1>
 </body>
 </html>`,
       hint: 'Include <!DOCTYPE html>, <html lang="en">, <head>, <title>, and <body>.'

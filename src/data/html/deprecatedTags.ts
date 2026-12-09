@@ -53,10 +53,10 @@ export const DEPRECATED_TAGS: HtmlTagItem[] = [
       prompt: 'Refactor obsolete <center> markup into a <div> styled with text-align: center.',
       starterCode: `<!-- Refactor obsolete <center> -->
 <center>
-  <h1>Welcome to Eduqora</h1>
+  <h1>Welcome to Codevaible</h1>
 </center>`,
       solutionCode: `<div style="text-align: center;">
-  <h1>Welcome to Eduqora</h1>
+  <h1>Welcome to Codevaible</h1>
 </div>`,
       hint: 'Use <div style="text-align: center;">...</div> instead of <center>.'
     }
