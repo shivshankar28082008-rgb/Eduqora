@@ -13,6 +13,7 @@ import { AuthProvider } from './contexts/AuthContext';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { GuestRoute } from './components/auth/GuestRoute';
 import { ToastProvider } from './components/Toast';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { SearchModal } from './components/SearchModal';
@@ -325,12 +326,14 @@ export default function App() {
   };
 
   return (
-    <AuthProvider>
-      <ToastProvider>
-        <HashRouter>
-          <AppShell theme={theme} onToggleTheme={toggleTheme} />
-        </HashRouter>
-      </ToastProvider>
-    </AuthProvider>
+    <ErrorBoundary>
+      <AuthProvider>
+        <ToastProvider>
+          <HashRouter>
+            <AppShell theme={theme} onToggleTheme={toggleTheme} />
+          </HashRouter>
+        </ToastProvider>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }

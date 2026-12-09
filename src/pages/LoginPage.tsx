@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { SUPABASE_PROJECT_ID, SUPABASE_REGION } from '../lib/supabase';
+import { FIREBASE_PROJECT_ID } from '../services/firebase';
 import { validateEmail } from '../utils/authValidation';
 import { Logo } from '../components/Logo';
 import { useToast } from '../components/Toast';
@@ -24,8 +25,9 @@ export const LoginPage: React.FC = () => {
   const { toast } = useToast();
   const {
     signIn,
-    signInWithGoogle,
+    signInWithFirebaseGoogle,
     resendVerificationEmail,
+    loading,
     isConfigured,
     configError,
   } = useAuth();
@@ -111,9 +113,22 @@ export const LoginPage: React.FC = () => {
     setErrorMsg(null);
     setIsGoogleLoading(true);
     try {
-      await signInWithGoogle();
+      const fbUser = await signInWithFirebaseGoogle();
+      if (!fbUser) {
+        setErrorMsg('Google sign-in popup was closed before completing login. Please try again.');
+        return;
+      }
+      toast('Signed in with Google!', undefined, 'success');
+      const safeTarget =
+        intendedTarget.startsWith('/login') ||
+        intendedTarget.startsWith('/signup') ||
+        intendedTarget.startsWith('/forgot-password')
+          ? '/dashboard'
+          : intendedTarget;
+      navigate(safeTarget, { replace: true });
     } catch (err: any) {
       setErrorMsg(err?.message || 'Could not start Google sign-in.');
+    } finally {
       setIsGoogleLoading(false);
     }
   };
@@ -140,7 +155,7 @@ export const LoginPage: React.FC = () => {
           </div>
         )}
 
-        {!isConfigured && configError && (
+        {!loading && !isConfigured && configError && (
           <div
             role="alert"
             className="mb-5 p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300"
@@ -185,11 +200,11 @@ export const LoginPage: React.FC = () => {
           </div>
         )}
 
-        {/* Google OAuth */}
+        {/* Firebase Google OAuth Popup */}
         <button
           type="button"
           onClick={handleGoogleLogin}
-          disabled={isGoogleLoading || !isConfigured}
+          disabled={isGoogleLoading}
           className="w-full py-2.5 px-4 mb-5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-xs font-semibold flex items-center justify-center gap-2.5 transition shadow-2xs hover:shadow-xs disabled:opacity-50"
         >
           <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -301,7 +316,7 @@ export const LoginPage: React.FC = () => {
             </Link>
           </p>
           <span className="text-[10px] text-slate-400 flex items-center justify-center gap-1 pt-1">
-            <Cloud className="w-3 h-3 text-indigo-400" /> Supabase Auth • {SUPABASE_PROJECT_ID} ({SUPABASE_REGION})
+            <Cloud className="w-3 h-3 text-indigo-400" /> Firebase ({FIREBASE_PROJECT_ID}){isConfigured ? ` • Supabase (${SUPABASE_PROJECT_ID})` : ''}
           </span>
         </div>
       </div>

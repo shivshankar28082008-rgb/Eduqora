@@ -24,6 +24,15 @@ create table if not exists public.profiles (
 alter table public.profiles add column if not exists username text;
 alter table public.profiles add column if not exists full_name text;
 alter table public.profiles add column if not exists avatar_url text;
+alter table public.profiles add column if not exists name text not null default 'Learner';
+alter table public.profiles add column if not exists email text not null default '';
+alter table public.profiles add column if not exists avatar text;
+alter table public.profiles add column if not exists level integer not null default 1;
+alter table public.profiles add column if not exists xp integer not null default 50;
+alter table public.profiles add column if not exists streak integer not null default 1;
+alter table public.profiles add column if not exists last_active_date text not null default to_char(now() at time zone 'utc', 'YYYY-MM-DD');
+alter table public.profiles add column if not exists joined_date text not null default to_char(now() at time zone 'utc', 'YYYY-MM-DD');
+alter table public.profiles add column if not exists settings jsonb not null default '{"theme":"dark","editorFontSize":14,"editorTheme":"dark","autoRun":true}'::jsonb;
 alter table public.profiles add column if not exists created_at timestamptz not null default now();
 alter table public.profiles add column if not exists updated_at timestamptz not null default now();
 

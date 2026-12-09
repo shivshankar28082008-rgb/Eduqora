@@ -1,25 +1,26 @@
-import { 
-  signInWithPopup, 
-  signInWithEmailAndPassword, 
-  createUserWithEmailAndPassword, 
-  signOut, 
-  onAuthStateChanged, 
-  GoogleAuthProvider, 
+import {
+  signInWithPopup,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged,
+  GoogleAuthProvider,
   User as FirebaseUser,
-  updateProfile
+  updateProfile,
 } from 'firebase/auth';
-import { 
-  collection, 
-  doc, 
-  setDoc, 
-  getDoc, 
-  getDocs, 
-  deleteDoc, 
-  query, 
-  where, 
-  getDocFromServer 
+import {
+  collection,
+  doc,
+  setDoc,
+  getDoc,
+  getDocs,
+  deleteDoc,
+  query,
+  where,
+  limit,
+  getDocFromServer,
 } from 'firebase/firestore';
-import { auth, db } from './firebase';
+import { auth, db, FIREBASE_PROJECT_ID, FIREBASE_DATABASE_ID } from './firebase';
 import { UserProfile, Project } from '../types';
 
 export enum OperationType {
@@ -48,7 +49,11 @@ export interface FirestoreErrorInfo {
   };
 }
 
-export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null): never {
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
@@ -57,10 +62,11 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
       emailVerified: auth.currentUser?.emailVerified || false,
       isAnonymous: auth.currentUser?.isAnonymous || false,
       tenantId: auth.currentUser?.tenantId || null,
-      providerInfo: auth.currentUser?.providerData?.map(provider => ({
-        providerId: provider.providerId,
-        email: provider.email,
-      })) || [],
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
     },
     operationType,
     path,
@@ -69,11 +75,62 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
   throw new Error(JSON.stringify(errInfo));
 }
 
+const DEFAULT_SETTINGS: UserProfile['settings'] = {
+  theme: 'dark',
+  editorFontSize: 14,
+  editorTheme: 'dark',
+  autoRun: true,
+};
+
 // Google Auth Provider configured for popups
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
+function sanitizeUserProfilePayload(user: UserProfile): Record<string, unknown> {
+  const today = new Date().toISOString().split('T')[0];
+  const payload: Record<string, unknown> = {
+    id: String(user.id).slice(0, 128),
+    name: String(user.name || 'Student').trim().slice(0, 100) || 'Student',
+    email: String(user.email || '').trim().slice(0, 150),
+    level: Math.max(1, Math.min(500, Math.floor(Number(user.level) || 1))),
+    xp: Math.max(0, Math.floor(Number(user.xp) || 0)),
+    streak: Math.max(0, Math.floor(Number(user.streak) || 0)),
+    lastActiveDate: String(user.lastActiveDate || today).slice(0, 30),
+    joinedDate: String(user.joinedDate || today).slice(0, 30),
+    settings: user.settings || DEFAULT_SETTINGS,
+  };
+  if (typeof user.avatar === 'string' && user.avatar.trim()) {
+    payload.avatar = user.avatar.trim().slice(0, 500);
+  }
+  return payload;
+}
+
+function formatFirebaseAuthError(error: any, fallback: string): string {
+  const code = String(error?.code || '');
+  const msg = String(error?.message || '');
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'Google sign-in popup was closed before completing authentication.';
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'Browser blocked the sign-in popup. Please allow popups for this site and try again.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return 'This domain is not yet authorized in Firebase Authentication settings.';
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return 'Google Sign-In provider is not enabled yet in Firebase Console.';
+  }
+  return msg || fallback;
+}
+
 export const firebaseService = {
+  getConfigInfo() {
+    return {
+      projectId: FIREBASE_PROJECT_ID,
+      databaseId: FIREBASE_DATABASE_ID,
+    };
+  },
+
   /**
    * Validates connection to Firestore backend
    */
@@ -86,7 +143,6 @@ export const firebaseService = {
         console.warn('Please check your Firebase configuration or internet connection.');
         return { connected: false, message: 'Client is offline' };
       }
-      // Non-fatal if test doc doesn't exist; response indicates server reached
       return { connected: true, message: 'Firebase reached' };
     }
   },
@@ -99,15 +155,19 @@ export const firebaseService = {
   },
 
   /**
-   * Sign in with Google Popup
+   * Sign in with Google Popup (recommended for iframe environments)
+   * Returns null silently if the user closes or cancels the popup.
    */
-  async signInWithGoogle(): Promise<FirebaseUser> {
+  async signInWithGoogle(): Promise<FirebaseUser | null> {
     try {
       const result = await signInWithPopup(auth, googleProvider);
       return result.user;
     } catch (error: any) {
-      console.error('Google Sign In Error:', error);
-      throw error;
+      const code = String(error?.code || '');
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return null;
+      }
+      throw new Error(formatFirebaseAuthError(error, 'Google sign-in failed.'));
     }
   },
 
@@ -119,8 +179,7 @@ export const firebaseService = {
       const result = await signInWithEmailAndPassword(auth, email, pass);
       return result.user;
     } catch (error: any) {
-      console.error('Email Sign In Error:', error);
-      throw error;
+      throw new Error(formatFirebaseAuthError(error, 'Unable to sign in.'));
     }
   },
 
@@ -131,29 +190,54 @@ export const firebaseService = {
     try {
       const result = await createUserWithEmailAndPassword(auth, email, pass);
       if (result.user && name) {
-        await updateProfile(result.user, { displayName: name });
+        await updateProfile(result.user, { displayName: name.trim().slice(0, 100) });
       }
       return result.user;
     } catch (error: any) {
-      console.error('Email Sign Up Error:', error);
-      throw error;
+      throw new Error(formatFirebaseAuthError(error, 'Unable to create account.'));
     }
   },
 
   /**
-   * Sign out current user
+   * Sign out current Firebase user
    */
   async signOut(): Promise<void> {
     await signOut(auth);
   },
 
+  buildProfileFromAuthUser(
+    fbUser: FirebaseUser,
+    fallback?: Partial<UserProfile>
+  ): UserProfile {
+    const today = new Date().toISOString().split('T')[0];
+    return {
+      id: fbUser.uid,
+      name:
+        (fbUser.displayName || fallback?.name || fbUser.email?.split('@')[0] || 'Student')
+          .trim()
+          .slice(0, 100),
+      email: (fbUser.email || fallback?.email || '').trim().slice(0, 150),
+      avatar: fbUser.photoURL || fallback?.avatar,
+      level: typeof fallback?.level === 'number' ? fallback.level : 1,
+      xp: typeof fallback?.xp === 'number' ? fallback.xp : 50,
+      streak: typeof fallback?.streak === 'number' ? fallback.streak : 1,
+      lastActiveDate: fallback?.lastActiveDate || today,
+      joinedDate: fallback?.joinedDate || today,
+      settings: fallback?.settings
+        ? { ...DEFAULT_SETTINGS, ...fallback.settings }
+        : DEFAULT_SETTINGS,
+    };
+  },
+
   /**
-   * Sync user profile to Firestore
+   * Sync user profile to Firestore with schema-compliant payload bounds
    */
   async saveUserProfile(user: UserProfile): Promise<void> {
+    if (!auth.currentUser || auth.currentUser.uid !== user.id) return;
     const path = `users/${user.id}`;
     try {
-      await setDoc(doc(db, 'users', user.id), user, { merge: true });
+      const sanitized = sanitizeUserProfilePayload(user);
+      await setDoc(doc(db, 'users', user.id), sanitized, { merge: true });
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, path);
     }
@@ -179,12 +263,28 @@ export const firebaseService = {
    * Save a project to Firestore for logged in user
    */
   async saveProject(project: Project, ownerId: string): Promise<void> {
+    if (!auth.currentUser || auth.currentUser.uid !== ownerId) return;
     const path = `projects/${project.id}`;
     try {
+      const safeFiles = Array.isArray(project.files)
+        ? project.files.slice(0, 50).map((f) => ({
+            id: String(f.id || '').slice(0, 128),
+            name: String(f.name || 'file.txt').slice(0, 120),
+            language: String(f.language || 'text').slice(0, 30),
+            content: String(f.content || '').slice(0, 100000),
+            ...(typeof f.isEntry === 'boolean' ? { isEntry: f.isEntry } : {}),
+          }))
+        : [];
+
       const payload = {
-        ...project,
+        id: String(project.id).slice(0, 128),
+        title: String(project.title || 'Untitled Project').slice(0, 200),
+        description: String(project.description || '').slice(0, 1000),
+        language: String(project.language || 'html').slice(0, 30),
+        files: safeFiles,
         ownerId,
-        updatedAt: Date.now(),
+        createdAt: Number(project.createdAt) || Date.now(),
+        updatedAt: Number(project.updatedAt) || Date.now(),
       };
       await setDoc(doc(db, 'projects', project.id), payload, { merge: true });
     } catch (error) {
@@ -193,12 +293,16 @@ export const firebaseService = {
   },
 
   /**
-   * Fetch all projects belonging to user from Firestore
+   * Fetch all projects belonging to user from Firestore (bounded query)
    */
   async getUserProjects(ownerId: string): Promise<Project[]> {
     const path = 'projects';
     try {
-      const q = query(collection(db, 'projects'), where('ownerId', '==', ownerId));
+      const q = query(
+        collection(db, 'projects'),
+        where('ownerId', '==', ownerId),
+        limit(50)
+      );
       const querySnapshot = await getDocs(q);
       const projects: Project[] = [];
       querySnapshot.forEach((d) => {
@@ -220,5 +324,5 @@ export const firebaseService = {
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, path);
     }
-  }
+  },
 };

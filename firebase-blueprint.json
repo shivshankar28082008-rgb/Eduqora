@@ -6,13 +6,15 @@
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
-        "name": { "type": "string", "maxLength": 100 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
         "email": { "type": "string", "format": "email", "maxLength": 150 },
+        "avatar": { "type": "string", "maxLength": 500 },
         "level": { "type": "number" },
         "xp": { "type": "number" },
         "streak": { "type": "number" },
         "lastActiveDate": { "type": "string", "maxLength": 30 },
-        "joinedDate": { "type": "string", "maxLength": 30 }
+        "joinedDate": { "type": "string", "maxLength": 30 },
+        "settings": { "type": "object" }
       },
       "required": ["id", "name", "email"]
     },
@@ -22,9 +24,10 @@
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
-        "title": { "type": "string", "maxLength": 200 },
-        "description": { "type": "string", "maxLength": 1000 },
-        "language": { "type": "string", "maxLength": 30 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "language": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "files": { "type": "array" },
         "ownerId": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "number" },
         "updatedAt": { "type": "number" }
@@ -37,13 +40,17 @@
       "type": "object",
       "properties": {
         "userId": { "type": "string", "maxLength": 128 },
-        "displayName": { "type": "string", "maxLength": 100 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
         "xp": { "type": "number" },
         "coins": { "type": "number" },
         "level": { "type": "number" },
         "hearts": { "type": "number" },
         "maxHearts": { "type": "number" },
         "unlockedLevel": { "type": "number" },
+        "completedLevels": { "type": "array" },
+        "claimedCoinLevels": { "type": "array" },
+        "completedDailyDates": { "type": "array" },
+        "earnedBadges": { "type": "array" },
         "gamesPlayed": { "type": "number" },
         "gamesWon": { "type": "number" },
         "totalAccuracySum": { "type": "number" },
@@ -65,6 +72,8 @@
         "gameTitle": { "type": "string", "maxLength": 120 },
         "mode": { "type": "string", "enum": ["practice", "challenge"] },
         "sourceType": { "type": "string", "enum": ["custom", "autofill", "level", "daily"] },
+        "levelNumber": { "type": "number" },
+        "dailyDateKey": { "type": "string", "maxLength": 20 },
         "score": { "type": "number" },
         "xpEarned": { "type": "number" },
         "coinsEarned": { "type": "number" },
@@ -83,7 +92,7 @@
       "properties": {
         "id": { "type": "string", "maxLength": 160 },
         "ownerId": { "type": "string", "maxLength": 128 },
-        "dateKey": { "type": "string", "maxLength": 20 },
+        "dateKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 20 },
         "challengeId": { "type": "string", "maxLength": 80 },
         "xpAwarded": { "type": "number" },
         "coinsAwarded": { "type": "number" },
@@ -98,7 +107,7 @@
       "type": "object",
       "properties": {
         "userId": { "type": "string", "maxLength": 128 },
-        "displayName": { "type": "string", "maxLength": 100 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
         "xp": { "type": "number" },
         "weeklyXp": { "type": "number" },
         "weekKey": { "type": "string", "maxLength": 20 },

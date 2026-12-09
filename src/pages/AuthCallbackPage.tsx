@@ -2,7 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Loader2, AlertCircle, CheckCircle2 } from 'lucide-react';
 import type { EmailOtpType } from '@supabase/supabase-js';
-import { supabase } from '../lib/supabase';
+import {
+  getSupabaseClient,
+  hydrateSupabaseFromServer,
+  getSupabaseConfigError,
+} from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { formatSupabaseAuthError } from '../utils/authValidation';
 
@@ -30,9 +34,13 @@ export const AuthCallbackPage: React.FC<AuthCallbackPageProps> = ({ onProcessedU
     processedRef.current = true;
 
     const processCallback = async () => {
-      if (!supabase) {
+      if (!getSupabaseClient()) {
+        await hydrateSupabaseFromServer();
+      }
+      const sb = getSupabaseClient();
+      if (!sb) {
         setStatus('error');
-        setMessage('Supabase client is not configured.');
+        setMessage(getSupabaseConfigError() || 'Supabase client is not configured.');
         return;
       }
 
@@ -70,24 +78,24 @@ export const AuthCallbackPage: React.FC<AuthCallbackPageProps> = ({ onProcessedU
 
       try {
         if (tokenHash && typeParam) {
-          const { error } = await supabase.auth.verifyOtp({
+          const { error } = await sb.auth.verifyOtp({
             token_hash: tokenHash,
             type: typeParam as EmailOtpType,
           });
           if (error) throw error;
         } else if (code) {
           // Verify whether Supabase detectSessionInUrl already exchanged the PKCE code
-          const { data: existingSession } = await supabase.auth.getSession();
+          const { data: existingSession } = await sb.auth.getSession();
           if (!existingSession.session) {
-            const { error } = await supabase.auth.exchangeCodeForSession(code);
+            const { error } = await sb.auth.exchangeCodeForSession(code);
             if (error) throw error;
           }
         } else {
           // Implicit fragment tokens (#access_token=...) handled by Supabase detectSessionInUrl
-          await supabase.auth.getSession();
+          await sb.auth.getSession();
         }
 
-        const { data: finalSessionData } = await supabase.auth.getSession();
+        const { data: finalSessionData } = await sb.auth.getSession();
         window.history.replaceState(null, '', '/');
         onProcessedUrl?.();
 

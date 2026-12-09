@@ -1,7 +1,10 @@
 import type { User as SupabaseAuthUser } from '@supabase/supabase-js';
+import type { User as FirebaseUser } from 'firebase/auth';
 import { UserProfile } from '../types';
 import { storageService } from './storageService';
 import { supabaseService } from './supabaseService';
+import { firebaseService } from './firebaseService';
+import { auth as firebaseAuth } from './firebase';
 
 type AuthListener = (user: UserProfile) => void;
 
@@ -66,6 +69,15 @@ function startUserRealtime(userId: string): void {
   });
 }
 
+function persistActiveProfile(updated: UserProfile): void {
+  if (firebaseAuth.currentUser && firebaseAuth.currentUser.uid === updated.id) {
+    firebaseService.saveUserProfile(updated).catch(() => {});
+  }
+  if (supabaseService.isConfigured() && updated.id !== 'usr_guest') {
+    supabaseService.saveUserProfile(updated).catch(() => {});
+  }
+}
+
 export const authService = {
   getCurrentUser(): UserProfile {
     return storageService.getUser();
@@ -73,7 +85,10 @@ export const authService = {
 
   isLoggedIn(): boolean {
     const user = storageService.getUser();
-    return !!user && user.email !== '' && user.id !== 'usr_guest';
+    return Boolean(
+      firebaseAuth.currentUser ||
+        (user && user.email !== '' && user.id !== 'usr_guest')
+    );
   },
 
   subscribeAuthState(listener: AuthListener): () => void {
@@ -110,10 +125,7 @@ export const authService = {
 
     const synced: UserProfile = {
       ...base,
-      name:
-        dbProfile?.full_name ||
-        dbProfile?.username ||
-        base.name,
+      name: dbProfile?.full_name || dbProfile?.username || base.name,
       email: sbUser.email || base.email,
       avatar: dbProfile?.avatar_url || base.avatar,
       level: typeof dbProfile?.level === 'number' ? dbProfile.level : base.level,
@@ -135,6 +147,40 @@ export const authService = {
     return synced;
   },
 
+  /**
+   * Synchronizes an authenticated Firebase user + Firestore profile into app storage/subscribers.
+   */
+  syncFirebaseUser(fbUser: FirebaseUser, dbProfile?: UserProfile | null): UserProfile {
+    const existingLocal = storageService.getUser();
+    const isSameUser = existingLocal.id === fbUser.uid;
+    const base = firebaseService.buildProfileFromAuthUser(
+      fbUser,
+      isSameUser ? existingLocal : undefined
+    );
+
+    const synced: UserProfile = {
+      ...base,
+      name: dbProfile?.name || base.name,
+      email: dbProfile?.email || fbUser.email || base.email,
+      avatar: dbProfile?.avatar || fbUser.photoURL || base.avatar,
+      level: typeof dbProfile?.level === 'number' ? dbProfile.level : base.level,
+      xp: typeof dbProfile?.xp === 'number' ? dbProfile.xp : base.xp,
+      streak: typeof dbProfile?.streak === 'number' ? dbProfile.streak : base.streak,
+      lastActiveDate: dbProfile?.lastActiveDate || new Date().toISOString().split('T')[0],
+      joinedDate: dbProfile?.joinedDate || base.joinedDate,
+      settings: dbProfile?.settings ? { ...base.settings, ...dbProfile.settings } : base.settings,
+    };
+
+    storageService.saveUser(synced);
+    notifyAuthListeners(synced);
+
+    import('./projectService')
+      .then(({ projectService }) => projectService.fetchCloudProjects(fbUser.uid))
+      .catch(() => {});
+
+    return synced;
+  },
+
   clearToGuest(): UserProfile {
     stopUserRealtime();
     const guest = createGuestUser();
@@ -144,12 +190,12 @@ export const authService = {
   },
 
   async loginWithGoogle(): Promise<void> {
-    await supabaseService.signInWithGoogle();
+    await firebaseService.signInWithGoogle();
   },
 
   async logout(): Promise<void> {
     stopUserRealtime();
-    await supabaseService.signOut();
+    await Promise.allSettled([supabaseService.signOut(), firebaseService.signOut()]);
     this.clearToGuest();
   },
 
@@ -168,8 +214,8 @@ export const authService = {
     storageService.saveUser(updated);
     notifyAuthListeners(updated);
 
-    if (supabaseService.isConfigured() && this.isLoggedIn()) {
-      supabaseService.saveUserProfile(updated).catch(() => {});
+    if (this.isLoggedIn()) {
+      persistActiveProfile(updated);
     }
 
     return { newXp, newLevel, leveledUp };
@@ -196,8 +242,8 @@ export const authService = {
     storageService.saveUser(updated);
     notifyAuthListeners(updated);
 
-    if (supabaseService.isConfigured() && this.isLoggedIn()) {
-      supabaseService.saveUserProfile(updated).catch(() => {});
+    if (this.isLoggedIn()) {
+      persistActiveProfile(updated);
     }
 
     return newStreak;
@@ -217,8 +263,8 @@ export const authService = {
     if (settings.theme) {
       storageService.saveTheme(settings.theme);
     }
-    if (supabaseService.isConfigured() && this.isLoggedIn()) {
-      supabaseService.saveUserProfile(updated).catch(() => {});
+    if (this.isLoggedIn()) {
+      persistActiveProfile(updated);
     }
     return updated;
   },

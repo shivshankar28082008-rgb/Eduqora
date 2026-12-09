@@ -3,14 +3,18 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Global default deny
+    // Global default deny catch-all
     match /{document=**} {
       allow read, write: if false;
     }
 
-    // Helper functions
+    // Primitive helpers
     function isSignedIn() {
       return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
     }
 
     function isOwner(userId) {
@@ -18,7 +22,7 @@ service cloud.firestore {
     }
 
     function isValidId(id) {
-      return id is string && id.size() <= 160 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() >= 1 && id.size() <= 160 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
     function incoming() {
@@ -29,25 +33,42 @@ service cloud.firestore {
       return resource.data;
     }
 
+    // Validation Blueprint: UserProfile
     function isValidUser(data) {
       return data.keys().hasAll(['id', 'name', 'email']) &&
-             data.keys().hasOnly(['id', 'name', 'email', 'level', 'xp', 'streak', 'lastActiveDate', 'joinedDate', 'settings']) &&
-             data.id is string && data.id.size() <= 128 &&
-             data.name is string && data.name.size() <= 100 &&
-             data.email is string && data.email.size() <= 150;
+             data.keys().hasOnly([
+               'id', 'name', 'email', 'avatar', 'level', 'xp',
+               'streak', 'lastActiveDate', 'joinedDate', 'settings'
+             ]) &&
+             data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.email is string && data.email.size() <= 150 &&
+             (!('avatar' in data) || (data.avatar is string && data.avatar.size() <= 500)) &&
+             (!('level' in data) || (data.level is number && data.level >= 1 && data.level <= 500)) &&
+             (!('xp' in data) || (data.xp is number && data.xp >= 0)) &&
+             (!('streak' in data) || (data.streak is number && data.streak >= 0)) &&
+             (!('lastActiveDate' in data) || (data.lastActiveDate is string && data.lastActiveDate.size() <= 30)) &&
+             (!('joinedDate' in data) || (data.joinedDate is string && data.joinedDate.size() <= 30)) &&
+             (!('settings' in data) || data.settings is map);
     }
 
+    // Validation Blueprint: Project
     function isValidProject(data) {
       return data.keys().hasAll(['id', 'title', 'language', 'ownerId']) &&
-             data.keys().hasOnly(['id', 'title', 'description', 'language', 'files', 'ownerId', 'createdAt', 'updatedAt']) &&
-             data.id is string && data.id.size() <= 128 &&
-             data.title is string && data.title.size() <= 200 &&
-             data.language is string && data.language.size() <= 30 &&
-             data.ownerId is string && data.ownerId.size() <= 128 &&
+             data.keys().hasOnly([
+               'id', 'title', 'description', 'language', 'files', 'ownerId', 'createdAt', 'updatedAt'
+             ]) &&
+             data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.language is string && data.language.size() >= 1 && data.language.size() <= 30 &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
              (!('description' in data) || (data.description is string && data.description.size() <= 2000)) &&
-             (!('files' in data) || (data.files is list && data.files.size() <= 50));
+             (!('files' in data) || (data.files is list && data.files.size() <= 50 && (data.files.size() == 0 || data.files[0] is map))) &&
+             (!('createdAt' in data) || data.createdAt is number) &&
+             (!('updatedAt' in data) || data.updatedAt is number);
     }
 
+    // Validation Blueprint: GameProfile
     function isValidGameProfile(data) {
       return data.keys().hasAll(['userId', 'displayName', 'xp', 'coins', 'level']) &&
              data.keys().hasOnly([
@@ -57,7 +78,7 @@ service cloud.firestore {
                'gamesPlayed', 'gamesWon', 'totalAccuracySum',
                'weeklyXp', 'weekKey', 'bestScore', 'updatedAt'
              ]) &&
-             data.userId is string && data.userId.size() <= 128 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
              data.xp is number && data.xp >= 0 &&
              data.coins is number && data.coins >= 0 &&
@@ -65,13 +86,20 @@ service cloud.firestore {
              (!('hearts' in data) || (data.hearts is number && data.hearts >= 0 && data.hearts <= 3)) &&
              (!('maxHearts' in data) || (data.maxHearts is number && data.maxHearts == 3)) &&
              (!('unlockedLevel' in data) || (data.unlockedLevel is number && data.unlockedLevel >= 1 && data.unlockedLevel <= 20)) &&
-             (!('completedLevels' in data) || (data.completedLevels is list && data.completedLevels.size() <= 30)) &&
-             (!('claimedCoinLevels' in data) || (data.claimedCoinLevels is list && data.claimedCoinLevels.size() <= 30)) &&
-             (!('completedDailyDates' in data) || (data.completedDailyDates is list && data.completedDailyDates.size() <= 400)) &&
-             (!('earnedBadges' in data) || (data.earnedBadges is list && data.earnedBadges.size() <= 30)) &&
-             (!('weekKey' in data) || (data.weekKey is string && data.weekKey.size() <= 20));
+             (!('completedLevels' in data) || (data.completedLevels is list && data.completedLevels.size() <= 30 && (data.completedLevels.size() == 0 || data.completedLevels[0] is number))) &&
+             (!('claimedCoinLevels' in data) || (data.claimedCoinLevels is list && data.claimedCoinLevels.size() <= 30 && (data.claimedCoinLevels.size() == 0 || data.claimedCoinLevels[0] is number))) &&
+             (!('completedDailyDates' in data) || (data.completedDailyDates is list && data.completedDailyDates.size() <= 400 && (data.completedDailyDates.size() == 0 || data.completedDailyDates[0] is string))) &&
+             (!('earnedBadges' in data) || (data.earnedBadges is list && data.earnedBadges.size() <= 30 && (data.earnedBadges.size() == 0 || data.earnedBadges[0] is string))) &&
+             (!('gamesPlayed' in data) || (data.gamesPlayed is number && data.gamesPlayed >= 0)) &&
+             (!('gamesWon' in data) || (data.gamesWon is number && data.gamesWon >= 0)) &&
+             (!('totalAccuracySum' in data) || (data.totalAccuracySum is number && data.totalAccuracySum >= 0)) &&
+             (!('weeklyXp' in data) || (data.weeklyXp is number && data.weeklyXp >= 0)) &&
+             (!('weekKey' in data) || (data.weekKey is string && data.weekKey.size() <= 20)) &&
+             (!('bestScore' in data) || (data.bestScore is number && data.bestScore >= 0)) &&
+             (!('updatedAt' in data) || data.updatedAt is number);
     }
 
+    // Validation Blueprint: GameHistoryEntry
     function isValidGameHistory(data) {
       return data.keys().hasAll(['id', 'ownerId', 'gameId', 'mode', 'score', 'xpEarned', 'coinsEarned', 'accuracy', 'won', 'playedAt']) &&
              data.keys().hasOnly([
@@ -79,97 +107,130 @@ service cloud.firestore {
                'levelNumber', 'dailyDateKey', 'score', 'xpEarned', 'coinsEarned',
                'accuracy', 'mistakes', 'durationSeconds', 'won', 'playedAt'
              ]) &&
-             data.id is string && data.id.size() <= 128 &&
-             data.ownerId is string && data.ownerId.size() <= 128 &&
-             data.gameId is string && data.gameId.size() <= 80 &&
+             data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.gameId is string && data.gameId.size() >= 1 && data.gameId.size() <= 80 &&
+             (!('gameTitle' in data) || (data.gameTitle is string && data.gameTitle.size() <= 120)) &&
              data.mode in ['practice', 'challenge'] &&
+             (!('sourceType' in data) || data.sourceType in ['custom', 'autofill', 'level', 'daily']) &&
+             (!('levelNumber' in data) || (data.levelNumber is number && data.levelNumber >= 1 && data.levelNumber <= 20)) &&
+             (!('dailyDateKey' in data) || (data.dailyDateKey is string && data.dailyDateKey.size() <= 20)) &&
              data.score is number && data.score >= 0 && data.score <= 5000 &&
              data.xpEarned is number && data.xpEarned >= 0 && data.xpEarned <= 500 &&
              data.coinsEarned is number && data.coinsEarned >= 0 && data.coinsEarned <= 200 &&
              data.accuracy is number && data.accuracy >= 0 && data.accuracy <= 100 &&
+             (!('mistakes' in data) || (data.mistakes is number && data.mistakes >= 0)) &&
+             (!('durationSeconds' in data) || (data.durationSeconds is number && data.durationSeconds >= 0)) &&
              data.won is bool &&
              data.playedAt is number;
     }
 
+    // Validation Blueprint: DailyChallengeClaim
     function isValidDailyClaim(data) {
       return data.keys().hasAll(['id', 'ownerId', 'dateKey', 'challengeId', 'completedAt']) &&
              data.keys().hasOnly(['id', 'ownerId', 'dateKey', 'challengeId', 'xpAwarded', 'coinsAwarded', 'accuracy', 'completedAt']) &&
-             data.id is string && data.id.size() <= 160 &&
-             data.ownerId is string && data.ownerId.size() <= 128 &&
-             data.dateKey is string && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
-             data.challengeId is string && data.challengeId.size() <= 80 &&
+             data.id is string && data.id.size() >= 1 && data.id.size() <= 160 &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.dateKey is string && data.dateKey.size() <= 20 && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+             data.challengeId is string && data.challengeId.size() >= 1 && data.challengeId.size() <= 80 &&
              (!('xpAwarded' in data) || (data.xpAwarded is number && data.xpAwarded >= 0 && data.xpAwarded <= 500)) &&
              (!('coinsAwarded' in data) || (data.coinsAwarded is number && data.coinsAwarded >= 0 && data.coinsAwarded <= 200)) &&
+             (!('accuracy' in data) || (data.accuracy is number && data.accuracy >= 0 && data.accuracy <= 100)) &&
              data.completedAt is number;
     }
 
+    // Validation Blueprint: LeaderboardEntry (strictly non-PII)
     function isValidLeaderboardEntry(data) {
-      // Strictly non-PII: never allows email or private contact fields
       return data.keys().hasAll(['userId', 'displayName', 'xp', 'weeklyXp', 'weekKey', 'completedChallenges', 'accuracy']) &&
              data.keys().hasOnly([
                'userId', 'displayName', 'xp', 'weeklyXp', 'weekKey',
                'completedChallenges', 'accuracy', 'bestLevel', 'updatedAt'
              ]) &&
-             data.userId is string && data.userId.size() <= 128 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
              data.xp is number && data.xp >= 0 &&
              data.weeklyXp is number && data.weeklyXp >= 0 &&
-             data.weekKey is string && data.weekKey.size() <= 20 &&
+             data.weekKey is string && data.weekKey.size() >= 1 && data.weekKey.size() <= 20 &&
              data.completedChallenges is number && data.completedChallenges >= 0 &&
              data.accuracy is number && data.accuracy >= 0 && data.accuracy <= 100 &&
-             (!('bestLevel' in data) || (data.bestLevel is number && data.bestLevel >= 1 && data.bestLevel <= 20));
+             (!('bestLevel' in data) || (data.bestLevel is number && data.bestLevel >= 1 && data.bestLevel <= 20)) &&
+             (!('updatedAt' in data) || data.updatedAt is number);
     }
 
-    // Test connection doc (for connectivity probe)
+    // Startup connectivity check doc (single-doc get only)
     match /test/{testId} {
-      allow read: if true;
+      allow get: if testId == 'connection';
+      allow list, write: if false;
     }
 
-    // User profiles (PII isolated to owner only)
+    // User profiles (PII strictly isolated to verified owner)
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
       allow list: if false;
-      allow create: if isOwner(userId) && isValidId(userId) && isValidUser(incoming()) && incoming().id == userId;
-      allow update: if isOwner(userId) && isValidId(userId) && isValidUser(incoming()) && incoming().id == userId;
-      allow delete: if isOwner(userId) && isValidId(userId);
+      allow create: if isVerifiedUser() && isOwner(userId) && isValidId(userId) &&
+                       isValidUser(incoming()) && incoming().id == userId;
+      allow update: if isVerifiedUser() && isOwner(userId) && isValidId(userId) &&
+                       isValidUser(incoming()) &&
+                       incoming().id == existing().id &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'email', 'avatar', 'level', 'xp',
+                         'streak', 'lastActiveDate', 'joinedDate', 'settings'
+                       ]);
+      allow delete: if isVerifiedUser() && isOwner(userId) && isValidId(userId);
     }
 
-    // User projects
+    // User coding projects
     match /projects/{projectId} {
       allow get: if isSignedIn() && isValidId(projectId) && existing().ownerId == request.auth.uid;
       allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
-      allow create: if isSignedIn() && isValidId(projectId) && incoming().ownerId == request.auth.uid && isValidProject(incoming());
-      allow update: if isSignedIn() && isValidId(projectId) && existing().ownerId == request.auth.uid && incoming().ownerId == request.auth.uid && isValidProject(incoming());
-      allow delete: if isSignedIn() && isValidId(projectId) && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(projectId) &&
+                       isValidProject(incoming()) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().id == projectId;
+      allow update: if isVerifiedUser() && isValidId(projectId) &&
+                       existing().ownerId == request.auth.uid &&
+                       isValidProject(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().id == existing().id &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'description', 'language', 'files', 'updatedAt'
+                       ]);
+      allow delete: if isVerifiedUser() && isValidId(projectId) && existing().ownerId == request.auth.uid;
     }
 
-    // Game Zone User Profiles (bounded deltas to block arbitrary client XP/coin inflation)
+    // Game Zone User Profiles (bounded deltas block client XP/coin inflation)
     match /gameProfiles/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
       allow list: if false;
-      allow create: if isOwner(userId) && isValidId(userId) &&
+      allow create: if isVerifiedUser() && isOwner(userId) && isValidId(userId) &&
                        isValidGameProfile(incoming()) &&
                        incoming().userId == userId &&
                        incoming().xp <= 500 &&
                        incoming().coins <= 250;
-      allow update: if isOwner(userId) && isValidId(userId) &&
+      allow update: if isVerifiedUser() && isOwner(userId) && isValidId(userId) &&
                        isValidGameProfile(incoming()) &&
-                       incoming().userId == userId &&
+                       incoming().userId == existing().userId &&
                        incoming().xp >= existing().xp &&
                        (incoming().xp - existing().xp) <= 500 &&
                        incoming().coins >= existing().coins &&
-                       (incoming().coins - existing().coins) <= 200;
+                       (incoming().coins - existing().coins) <= 200 &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'xp', 'coins', 'level', 'hearts', 'maxHearts',
+                         'unlockedLevel', 'completedLevels', 'claimedCoinLevels',
+                         'completedDailyDates', 'earnedBadges', 'gamesPlayed', 'gamesWon',
+                         'totalAccuracySum', 'weeklyXp', 'weekKey', 'bestScore', 'updatedAt'
+                       ]);
       allow delete: if false;
     }
 
-    // Game History (append-only per owner)
+    // Game History (append-only per verified owner)
     match /gameHistory/{entryId} {
       allow get: if isSignedIn() && isValidId(entryId) && existing().ownerId == request.auth.uid;
       allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
-      allow create: if isSignedIn() && isValidId(entryId) &&
+      allow create: if isVerifiedUser() && isValidId(entryId) &&
+                       isValidGameHistory(incoming()) &&
                        incoming().ownerId == request.auth.uid &&
-                       incoming().id == entryId &&
-                       isValidGameHistory(incoming());
+                       incoming().id == entryId;
       allow update, delete: if false;
     }
 
@@ -177,25 +238,29 @@ service cloud.firestore {
     match /dailyChallenges/{claimId} {
       allow get: if isSignedIn() && isValidId(claimId) && existing().ownerId == request.auth.uid;
       allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
-      allow create: if isSignedIn() && isValidId(claimId) &&
+      allow create: if isVerifiedUser() && isValidId(claimId) &&
+                       isValidDailyClaim(incoming()) &&
                        incoming().ownerId == request.auth.uid &&
-                       claimId == (request.auth.uid + '_' + incoming().dateKey) &&
-                       isValidDailyClaim(incoming());
+                       claimId == (request.auth.uid + '_' + incoming().dateKey);
       allow update, delete: if false;
     }
 
-    // Game Zone Leaderboard (public read of non-PII stats, bounded owner writes)
+    // Game Zone Leaderboard (public read of non-PII stats, bounded verified owner writes)
     match /gameLeaderboard/{userId} {
       allow get, list: if true;
-      allow create: if isOwner(userId) && isValidId(userId) &&
+      allow create: if isVerifiedUser() && isOwner(userId) && isValidId(userId) &&
                        isValidLeaderboardEntry(incoming()) &&
                        incoming().userId == userId &&
                        incoming().xp <= 500;
-      allow update: if isOwner(userId) && isValidId(userId) &&
+      allow update: if isVerifiedUser() && isOwner(userId) && isValidId(userId) &&
                        isValidLeaderboardEntry(incoming()) &&
-                       incoming().userId == userId &&
+                       incoming().userId == existing().userId &&
                        incoming().xp >= existing().xp &&
-                       (incoming().xp - existing().xp) <= 500;
+                       (incoming().xp - existing().xp) <= 500 &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'xp', 'weeklyXp', 'weekKey',
+                         'completedChallenges', 'accuracy', 'bestLevel', 'updatedAt'
+                       ]);
       allow delete: if false;
     }
   }

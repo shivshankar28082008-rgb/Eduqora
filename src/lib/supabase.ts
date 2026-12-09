@@ -2,7 +2,9 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 /**
  * Canonical single Supabase client configuration (Supabase JS v2).
- * Reads VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY (with legacy VITE_SUPABASE_ANON_KEY fallback).
+ * Reads VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY (or legacy VITE_SUPABASE_ANON_KEY),
+ * and supports one-time runtime hydration from /api/auth/public-config when secrets are
+ * supplied on the Node server at runtime without rebuilding dist/.
  * Never stores or exposes service_role / secret keys.
  */
 export const SUPABASE_PROJECT_ID =
@@ -11,90 +13,135 @@ export const SUPABASE_PROJECT_ID =
 export const SUPABASE_REGION =
   (import.meta.env.VITE_SUPABASE_REGION || 'ap-northeast-1').trim();
 
-const RAW_SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL || '').trim();
-const RAW_SUPABASE_KEY = (
+function isForbiddenSecretKey(key: string): boolean {
+  const trimmed = key.trim();
+  if (!trimmed) return false;
+  if (trimmed.toLowerCase().includes('service_role') || trimmed.startsWith('sb_secret_')) {
+    return true;
+  }
+  const parts = trimmed.split('.');
+  if (parts.length === 3) {
+    try {
+      const payloadJson = atob(parts[1].replace(/-/g, '+').replace(/_/g, '/'));
+      const payload = JSON.parse(payloadJson);
+      if (payload?.role === 'service_role' || payload?.role === 'supabase_admin') {
+        return true;
+      }
+    } catch {
+      // Non-JWT publishable key format (e.g. sb_publishable_...)
+    }
+  }
+  return false;
+}
+
+function resolveSupabaseUrl(rawUrl?: string): { url: string; error: string | null } {
+  const candidate = (rawUrl || import.meta.env.VITE_SUPABASE_URL || `https://${SUPABASE_PROJECT_ID}.supabase.co`).trim();
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return { url: '', error: 'Supabase URL must use https:// or http://.' };
+    }
+    return { url: candidate.replace(/\/+$/, ''), error: null };
+  } catch {
+    return { url: '', error: 'VITE_SUPABASE_URL is not a valid URL.' };
+  }
+}
+
+const initialUrlCheck = resolveSupabaseUrl();
+const initialKey = (
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
   import.meta.env.VITE_SUPABASE_ANON_KEY ||
   ''
 ).trim();
 
-function validateSupabaseEnv(): { url: string; key: string; error: string | null } {
-  const missing: string[] = [];
+let activeUrl = initialUrlCheck.url || `https://${SUPABASE_PROJECT_ID}.supabase.co`;
+let activeConfigError: string | null = initialUrlCheck.error;
 
-  if (!RAW_SUPABASE_URL) {
-    missing.push('VITE_SUPABASE_URL');
-  } else {
-    try {
-      const parsed = new URL(RAW_SUPABASE_URL);
-      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-        return {
-          url: '',
-          key: '',
-          error: 'VITE_SUPABASE_URL must be a valid HTTP/HTTPS Supabase project URL.',
+if (!activeConfigError) {
+  if (!initialKey) {
+    activeConfigError =
+      `Missing VITE_SUPABASE_PUBLISHABLE_KEY (or VITE_SUPABASE_ANON_KEY) for Supabase project ${SUPABASE_PROJECT_ID}. Add it in Secrets or .env.`;
+  } else if (isForbiddenSecretKey(initialKey)) {
+    activeConfigError = 'Refusing to initialize browser client with a privileged secret/service_role key.';
+  }
+}
+
+function buildSupabaseClient(url: string, key: string): SupabaseClient {
+  return createClient(url, key, {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+      flowType: 'pkce',
+    },
+    realtime: {
+      params: {
+        eventsPerSecond: 10,
+      },
+    },
+  });
+}
+
+// Single shared client instance across the entire app
+let supabaseSingleton: SupabaseClient | null =
+  !activeConfigError && activeUrl && initialKey
+    ? buildSupabaseClient(activeUrl, initialKey)
+    : null;
+
+let runtimeHydrationPromise: Promise<boolean> | null = null;
+
+/**
+ * Attempts once to hydrate Supabase public config from the local Express server
+ * when secrets were injected into server process.env rather than build-time Vite env.
+ */
+export async function hydrateSupabaseFromServer(): Promise<boolean> {
+  if (supabaseSingleton) return true;
+  if (typeof window === 'undefined') return false;
+  if (runtimeHydrationPromise) return runtimeHydrationPromise;
+
+  runtimeHydrationPromise = (async () => {
+    const candidatePaths = ['/api/auth/public-config', '/Codevaible/api/auth/public-config', '/Eduqora/api/auth/public-config'];
+    for (const endpoint of candidatePaths) {
+      try {
+        const res = await fetch(endpoint, { headers: { Accept: 'application/json' } });
+        if (!res.ok) continue;
+        const data = (await res.json()) as {
+          configured?: boolean;
+          url?: string;
+          publishableKey?: string;
         };
+        const key = (data.publishableKey || '').trim();
+        const urlCheck = resolveSupabaseUrl(data.url);
+        if (data.configured && !urlCheck.error && key && !isForbiddenSecretKey(key)) {
+          if (!supabaseSingleton) {
+            activeUrl = urlCheck.url;
+            activeConfigError = null;
+            supabaseSingleton = buildSupabaseClient(activeUrl, key);
+          }
+          return true;
+        }
+      } catch {
+        // Try next candidate or static fallback
       }
-    } catch {
-      return {
-        url: '',
-        key: '',
-        error: 'VITE_SUPABASE_URL is not a valid URL.',
-      };
     }
-  }
+    return false;
+  })();
 
-  if (!RAW_SUPABASE_KEY) {
-    missing.push('VITE_SUPABASE_PUBLISHABLE_KEY');
-  }
-
-  if (RAW_SUPABASE_KEY && RAW_SUPABASE_KEY.toLowerCase().includes('service_role')) {
-    return {
-      url: RAW_SUPABASE_URL,
-      key: '',
-      error: 'Refusing to initialize client with a service_role key in browser code.',
-    };
-  }
-
-  if (missing.length > 0) {
-    return {
-      url: RAW_SUPABASE_URL,
-      key: RAW_SUPABASE_KEY,
-      error: `Missing Supabase environment variable(s): ${missing.join(', ')}. Configure them in your environment secrets.`,
-    };
-  }
-
-  return {
-    url: RAW_SUPABASE_URL,
-    key: RAW_SUPABASE_KEY,
-    error: null,
-  };
+  return runtimeHydrationPromise;
 }
 
-const envCheck = validateSupabaseEnv();
-
-if (envCheck.error && typeof console !== 'undefined') {
-  console.warn(`[Codevaible Auth] ${envCheck.error}`);
+export function getSupabaseClient(): SupabaseClient | null {
+  return supabaseSingleton;
 }
 
-export const SUPABASE_URL = envCheck.url || `https://${SUPABASE_PROJECT_ID}.supabase.co`;
-export const supabaseConfigError: string | null = envCheck.error;
+export function getSupabaseConfigError(): string | null {
+  return activeConfigError;
+}
 
 export function isSupabaseConfigured(): boolean {
-  return Boolean(!envCheck.error && envCheck.url && envCheck.key);
+  return supabaseSingleton !== null && !activeConfigError;
 }
 
-// Initialize exactly one shared Supabase JS v2 client
-export const supabase: SupabaseClient | null = isSupabaseConfigured()
-  ? createClient(envCheck.url, envCheck.key, {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-        detectSessionInUrl: true,
-        flowType: 'pkce',
-      },
-      realtime: {
-        params: {
-          eventsPerSecond: 10,
-        },
-      },
-    })
-  : null;
+export const SUPABASE_URL = activeUrl;
+export const supabaseConfigError = activeConfigError;
+export const supabase = supabaseSingleton;

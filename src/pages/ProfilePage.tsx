@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { SUPABASE_PROJECT_ID, SUPABASE_REGION } from '../lib/supabase';
+import { FIREBASE_PROJECT_ID } from '../services/firebase';
 import { authService } from '../services/authService';
 import { storageService } from '../services/storageService';
 import { projectService } from '../services/projectService';
@@ -36,6 +37,8 @@ export const ProfilePage: React.FC = () => {
   const { toast } = useToast();
   const {
     user,
+    firebaseUser,
+    authProvider,
     profile,
     profileLoading,
     isEmailVerified,
@@ -44,6 +47,9 @@ export const ProfilePage: React.FC = () => {
     fetchProfile,
     signOut,
   } = useAuth();
+
+  const activeUserId = user?.id || firebaseUser?.uid || '';
+  const activeEmail = user?.email || firebaseUser?.email || '';
 
   const [appStats, setAppStats] = useState(() => authService.getCurrentUser());
   const progress = storageService.getProgress();
@@ -64,6 +70,7 @@ export const ProfilePage: React.FC = () => {
     setFullName(
       profile?.full_name ||
         (user?.user_metadata?.full_name as string | undefined) ||
+        firebaseUser?.displayName ||
         appStats.name ||
         ''
     );
@@ -72,9 +79,9 @@ export const ProfilePage: React.FC = () => {
         (user?.user_metadata?.username as string | undefined) ||
         ''
     );
-    setAvatarUrl(profile?.avatar_url || '');
+    setAvatarUrl(profile?.avatar_url || firebaseUser?.photoURL || '');
     setAvatarImgError(false);
-  }, [profile, user]);
+  }, [profile, user, firebaseUser]);
 
   useEffect(() => {
     return authService.subscribeAuthState((updated) => {
@@ -90,23 +97,27 @@ export const ProfilePage: React.FC = () => {
     const nameErr = validateFullName(fullName);
     if (nameErr) return setFormError(nameErr);
 
-    const usernameErr = validateUsername(username);
-    if (usernameErr) return setFormError(usernameErr);
+    if (authProvider !== 'firebase') {
+      const usernameErr = validateUsername(username);
+      if (usernameErr) return setFormError(usernameErr);
+    }
 
     const avatarErr = validateSafeHttpUrl(avatarUrl);
     if (avatarErr) return setFormError(avatarErr);
 
     setIsSaving(true);
     try {
-      const available = await checkUsernameAvailable(username, user?.id);
-      if (!available) {
-        setFormError('This username is already taken. Please choose another.');
-        return;
+      if (authProvider !== 'firebase') {
+        const available = await checkUsernameAvailable(username, user?.id);
+        if (!available) {
+          setFormError('This username is already taken. Please choose another.');
+          return;
+        }
       }
 
       await updateProfile({
         fullName,
-        username: normalizeUsername(username),
+        username: username ? normalizeUsername(username) : '',
         avatarUrl: avatarUrl.trim(),
       });
       setSaveSuccess(true);
@@ -119,11 +130,15 @@ export const ProfilePage: React.FC = () => {
   };
 
   const handleCloudSync = async () => {
-    if (!user) return;
+    if (!activeUserId) return;
     setIsSyncing(true);
-    setSyncMessage('Syncing projects with Supabase...');
+    setSyncMessage(
+      authProvider === 'firebase'
+        ? 'Syncing projects with Cloud Firestore...'
+        : 'Syncing projects with Supabase...'
+    );
     try {
-      const result = await projectService.syncAllToCloud(user.id);
+      const result = await projectService.syncAllToCloud(activeUserId);
       await fetchProfile(user);
       setSyncMessage(`Synced ${result.syncedCount} project(s) with cloud workspace.`);
       toast('Cloud workspace synced!', undefined, 'success');
@@ -147,7 +162,7 @@ export const ProfilePage: React.FC = () => {
     }
   };
 
-  const displayInitial = (fullName || username || user?.email || 'C').charAt(0).toUpperCase();
+  const displayInitial = (fullName || username || activeEmail || 'C').charAt(0).toUpperCase();
   const safeAvatarPreview =
     avatarUrl.trim() && !validateSafeHttpUrl(avatarUrl.trim()) && !avatarImgError
       ? avatarUrl.trim()
@@ -182,7 +197,7 @@ export const ProfilePage: React.FC = () => {
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
                 {username ? `@${username} · ` : ''}
-                {user?.email}
+                {activeEmail}
               </p>
             </div>
           </div>
@@ -240,10 +255,16 @@ export const ProfilePage: React.FC = () => {
             </div>
             <div>
               <p className="text-xs font-bold text-slate-900 dark:text-white">
-                Supabase Profile & Project Sync Active
+                {authProvider === 'firebase'
+                  ? 'Firebase Cloud Firestore Sync Active'
+                  : 'Supabase Profile & Project Sync Active'}
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Project <code className="font-mono text-indigo-600 dark:text-indigo-400">{SUPABASE_PROJECT_ID}</code> · {SUPABASE_REGION}
+                Project{' '}
+                <code className="font-mono text-indigo-600 dark:text-indigo-400">
+                  {authProvider === 'firebase' ? FIREBASE_PROJECT_ID : SUPABASE_PROJECT_ID}
+                </code>{' '}
+                · {authProvider === 'firebase' ? 'asia-southeast1' : SUPABASE_REGION}
               </p>
               {syncMessage && (
                 <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium mt-1">
@@ -280,7 +301,7 @@ export const ProfilePage: React.FC = () => {
             {profileLoading && <Loader2 className="w-4 h-4 text-indigo-500 animate-spin" />}
           </div>
 
-          {!profile && !profileLoading && (
+          {!profile && !profileLoading && authProvider !== 'firebase' && (
             <div className="mb-4 p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300">
               No profile row found yet in <code className="font-mono">public.profiles</code>. Fill
               in your details and click Save Profile Changes to initialize your row.
@@ -300,7 +321,7 @@ export const ProfilePage: React.FC = () => {
           {saveSuccess && (
             <div className="mb-4 p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>Your profile changes were saved to Supabase.</span>
+              <span>Your profile changes were saved to cloud storage.</span>
             </div>
           )}
 
@@ -382,13 +403,15 @@ export const ProfilePage: React.FC = () => {
                 {isSaving ? 'Saving...' : 'Save Profile Changes'}
               </button>
 
-              <Link
-                to="/reset-password"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline no-underline"
-              >
-                <KeyRound className="w-3.5 h-3.5" />
-                Change Password
-              </Link>
+              {authProvider !== 'firebase' && (
+                <Link
+                  to="/reset-password"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline no-underline"
+                >
+                  <KeyRound className="w-3.5 h-3.5" />
+                  Change Password
+                </Link>
+              )}
             </div>
           </form>
         </div>
@@ -403,7 +426,7 @@ export const ProfilePage: React.FC = () => {
               <div className="flex justify-between gap-4 py-1.5 border-b border-slate-100 dark:border-slate-800">
                 <dt className="text-slate-500">User ID</dt>
                 <dd className="font-mono text-slate-700 dark:text-slate-300 truncate max-w-[200px]">
-                  {user?.id}
+                  {activeUserId}
                 </dd>
               </div>
               <div className="flex justify-between gap-4 py-1.5 border-b border-slate-100 dark:border-slate-800">

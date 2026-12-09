@@ -1,6 +1,14 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
-import { supabase, isSupabaseConfigured, supabaseConfigError } from '../lib/supabase';
+import { updateProfile as updateFirebaseAuthProfile, type User as FirebaseUser } from 'firebase/auth';
+import {
+  getSupabaseClient,
+  hydrateSupabaseFromServer,
+  isSupabaseConfigured,
+  getSupabaseConfigError,
+} from '../lib/supabase';
+import { auth as firebaseAuth } from '../services/firebase';
+import { firebaseService } from '../services/firebaseService';
 import { authService } from '../services/authService';
 import {
   formatSupabaseAuthError,
@@ -20,7 +28,7 @@ export interface StudentProfile {
   avatar_url: string | null;
   created_at?: string;
   updated_at?: string;
-  // Optional existing Codevaible telemetry columns if present in public.profiles
+  // Optional telemetry columns
   level?: number;
   xp?: number;
   streak?: number;
@@ -56,11 +64,14 @@ export interface UpdateProfileParams {
 
 interface AuthContextValue {
   user: User | null;
+  firebaseUser: FirebaseUser | null;
+  authProvider: 'firebase' | 'supabase' | null;
   session: Session | null;
   profile: StudentProfile | null;
   loading: boolean;
   profileLoading: boolean;
   isConfigured: boolean;
+  isFirebaseConfigured: boolean;
   configError: string | null;
   isAuthenticated: boolean;
   isEmailVerified: boolean;
@@ -71,6 +82,7 @@ interface AuthContextValue {
   signUp: (params: SignUpParams) => Promise<SignUpResult>;
   signIn: (email: string, password: string) => Promise<SignInResult>;
   signInWithGoogle: () => Promise<void>;
+  signInWithFirebaseGoogle: () => Promise<FirebaseUser | null>;
   signOut: () => Promise<void>;
   resendVerificationEmail: (email: string) => Promise<void>;
   sendPasswordReset: (email: string) => Promise<void>;
@@ -90,9 +102,14 @@ function checkIsEmailVerified(user: User | null): boolean {
   if (!user) return false;
   if (user.email_confirmed_at || user.confirmed_at) return true;
   const provider = user.app_metadata?.provider;
-  // OAuth providers such as Google verify email upstream
   if (provider && provider !== 'email') return true;
   return false;
+}
+
+function checkIsFirebaseVerified(fbUser: FirebaseUser | null): boolean {
+  if (!fbUser) return false;
+  if (fbUser.emailVerified) return true;
+  return Boolean(fbUser.providerData?.some((p) => p.providerId === 'google.com'));
 }
 
 function mapRawProfileRow(row: Record<string, any>): StudentProfile {
@@ -123,18 +140,61 @@ function mapRawProfileRow(row: Record<string, any>): StudentProfile {
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(() => firebaseAuth.currentUser);
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [profileLoading, setProfileLoading] = useState<boolean>(false);
   const [isRecoveryMode, setIsRecoveryMode] = useState<boolean>(false);
+  const [configured, setConfigured] = useState<boolean>(() => isSupabaseConfigured());
+  const [configErr, setConfigErr] = useState<string | null>(() => getSupabaseConfigError());
 
   const fetchRequestIdRef = useRef<number>(0);
-  const configured = isSupabaseConfigured() && supabase !== null;
+
+  const syncFirebaseProfile = useCallback(async (fbUser: FirebaseUser): Promise<StudentProfile | null> => {
+    const requestId = ++fetchRequestIdRef.current;
+    setProfileLoading(true);
+    try {
+      let existingDoc = null;
+      try {
+        existingDoc = await firebaseService.getUserProfile(fbUser.uid);
+      } catch {
+        // Fallback cleanly if profile doc hasn't been created yet
+      }
+      if (requestId !== fetchRequestIdRef.current) return null;
+
+      const syncedUser = authService.syncFirebaseUser(fbUser, existingDoc);
+      if (!existingDoc) {
+        firebaseService.saveUserProfile(syncedUser).catch(() => {});
+      }
+
+      const mapped: StudentProfile = {
+        id: fbUser.uid,
+        username: null,
+        full_name: syncedUser.name,
+        avatar_url: syncedUser.avatar || null,
+        level: syncedUser.level,
+        xp: syncedUser.xp,
+        streak: syncedUser.streak,
+        last_active_date: syncedUser.lastActiveDate,
+        joined_date: syncedUser.joinedDate,
+      };
+      setProfile(mapped);
+      return mapped;
+    } finally {
+      if (requestId === fetchRequestIdRef.current) {
+        setProfileLoading(false);
+      }
+    }
+  }, []);
 
   const fetchProfile = useCallback(async (targetUser?: User | null): Promise<StudentProfile | null> => {
+    const sb = getSupabaseClient();
     const activeUser = targetUser ?? user;
-    if (!supabase || !activeUser) {
+    if (!sb || !activeUser) {
+      if (firebaseAuth.currentUser) {
+        return syncFirebaseProfile(firebaseAuth.currentUser);
+      }
       setProfile(null);
       return null;
     }
@@ -143,7 +203,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setProfileLoading(true);
 
     try {
-      const { data, error } = await supabase
+      const { data, error } = await sb
         .from('profiles')
         .select('*')
         .eq('id', activeUser.id)
@@ -174,101 +234,141 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setProfileLoading(false);
       }
     }
-  }, [user]);
+  }, [user, syncFirebaseProfile]);
 
   useEffect(() => {
     let mounted = true;
-    let initialResolved = false;
+    let sbResolved = false;
+    let fbResolved = false;
+    let authSub: { unsubscribe: () => void } | null = null;
 
-    if (!supabase) {
-      authService.clearToGuest();
-      setLoading(false);
-      return () => {
-        mounted = false;
-      };
-    }
-
-    // 1. Register auth state change listener BEFORE resolving initial session to capture all events cleanly
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((event, nextSession) => {
-      if (!mounted) return;
-
-      setSession(nextSession);
-      setUser(nextSession?.user ?? null);
-
-      if (event === 'PASSWORD_RECOVERY') {
-        setIsRecoveryMode(true);
-      } else if (event === 'SIGNED_OUT') {
-        setIsRecoveryMode(false);
-        setProfile(null);
-        authService.clearToGuest();
-      }
-
-      if (nextSession?.user) {
-        // Defer profile query to avoid running PostgREST requests synchronously inside Supabase auth callback
-        window.setTimeout(() => {
-          if (mounted) {
-            void fetchProfile(nextSession.user);
-          }
-        }, 0);
-      } else if (event !== 'INITIAL_SESSION') {
-        setProfile(null);
-        authService.clearToGuest();
-      }
-
-      if (event === 'INITIAL_SESSION') {
-        initialResolved = true;
+    const finishIfReady = () => {
+      if (mounted && sbResolved && fbResolved) {
         setLoading(false);
       }
+    };
+
+    // Subscribe to Firebase Auth state changes
+    const unsubscribeFirebase = firebaseService.onAuthStateChanged((fbUser) => {
+      if (!mounted) return;
+      setFirebaseUser(fbUser);
+
+      if (fbUser) {
+        void syncFirebaseProfile(fbUser);
+      } else if (!getSupabaseClient() || !session?.user) {
+        // Only clear guest state if Supabase also isn't signed in
+        if (fbResolved && !session?.user) {
+          setProfile(null);
+          authService.clearToGuest();
+        }
+      }
+
+      fbResolved = true;
+      finishIfReady();
     });
 
-    // 2. Resolve initial session accurately
-    supabase.auth
-      .getSession()
-      .then(({ data, error }) => {
+    // Subscribe to Supabase Auth state changes
+    const initSupabase = async () => {
+      if (!getSupabaseClient()) {
+        await hydrateSupabaseFromServer();
+      }
+      if (!mounted) return;
+
+      const sb = getSupabaseClient();
+      setConfigured(isSupabaseConfigured());
+      setConfigErr(getSupabaseConfigError());
+
+      if (!sb) {
+        if (!firebaseAuth.currentUser) {
+          authService.clearToGuest();
+        }
+        sbResolved = true;
+        finishIfReady();
+        return;
+      }
+
+      const {
+        data: { subscription },
+      } = sb.auth.onAuthStateChange((event, nextSession) => {
+        if (!mounted) return;
+
+        setSession(nextSession);
+        setUser(nextSession?.user ?? null);
+
+        if (event === 'PASSWORD_RECOVERY') {
+          setIsRecoveryMode(true);
+        } else if (event === 'SIGNED_OUT') {
+          setIsRecoveryMode(false);
+          if (!firebaseAuth.currentUser) {
+            setProfile(null);
+            authService.clearToGuest();
+          }
+        }
+
+        if (nextSession?.user) {
+          window.setTimeout(() => {
+            if (mounted) {
+              void fetchProfile(nextSession.user);
+            }
+          }, 0);
+        } else if (event !== 'INITIAL_SESSION' && !firebaseAuth.currentUser) {
+          setProfile(null);
+          authService.clearToGuest();
+        }
+
+        if (event === 'INITIAL_SESSION') {
+          sbResolved = true;
+          finishIfReady();
+        }
+      });
+
+      authSub = subscription;
+
+      try {
+        const { data, error } = await sb.auth.getSession();
         if (!mounted) return;
         if (!error) {
           setSession(data.session);
           setUser(data.session?.user ?? null);
           if (data.session?.user) {
             void fetchProfile(data.session.user);
-          } else {
+          } else if (!firebaseAuth.currentUser) {
             setProfile(null);
             authService.clearToGuest();
           }
         }
-        if (!initialResolved) {
-          initialResolved = true;
-          setLoading(false);
+      } catch {
+        // Handled cleanly below
+      } finally {
+        if (mounted && !sbResolved) {
+          sbResolved = true;
+          finishIfReady();
         }
-      })
-      .catch(() => {
-        if (mounted && !initialResolved) {
-          initialResolved = true;
-          setLoading(false);
-        }
-      });
+      }
+    };
+
+    void initSupabase();
 
     return () => {
       mounted = false;
-      subscription.unsubscribe();
+      unsubscribeFirebase();
+      authSub?.unsubscribe();
     };
-  }, []);
+  }, [syncFirebaseProfile]);
 
   const checkUsernameAvailable = async (rawUsername: string, excludeUserId?: string): Promise<boolean> => {
-    if (!supabase) return true;
+    const sb = getSupabaseClient();
+    if (!sb) return true;
     const normalized = normalizeUsername(rawUsername);
     if (!normalized) return false;
 
     try {
-      const { data, error } = await supabase.rpc('is_username_available', {
+      const { data, error } = await sb.rpc('is_username_available', {
         candidate_username: normalized,
         exclude_user_id: excludeUserId ?? null,
       });
 
       if (error) {
-        // If RPC hasn't been installed yet in the live database, rely on unique index during write
         return true;
       }
       return Boolean(data);
@@ -278,8 +378,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const signUp = async (params: SignUpParams): Promise<SignUpResult> => {
-    if (!supabase) {
-      throw new Error(supabaseConfigError || 'Supabase authentication is not configured.');
+    const sb = getSupabaseClient();
+    if (!sb) {
+      throw new Error(getSupabaseConfigError() || 'Supabase authentication is not configured.');
     }
 
     const nameErr = validateFullName(params.fullName);
@@ -306,7 +407,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error('This username is already taken. Please choose a different username.');
     }
 
-    const { data, error } = await supabase.auth.signUp({
+    const { data, error } = await sb.auth.signUp({
       email: cleanEmail,
       password: params.password,
       options: {
@@ -323,7 +424,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error(formatSupabaseAuthError(error, 'Could not create your account.'));
     }
 
-    // Supabase returns a user with an empty identities array when email is already registered (if confirmation is enabled)
     if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
       throw new Error('An account with this email already exists. Please sign in or reset your password.');
     }
@@ -337,15 +437,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const signIn = async (email: string, password: string): Promise<SignInResult> => {
-    if (!supabase) {
-      throw new Error(supabaseConfigError || 'Supabase authentication is not configured.');
+    const sb = getSupabaseClient();
+    if (!sb) {
+      throw new Error(getSupabaseConfigError() || 'Supabase authentication is not configured.');
     }
 
     const emailErr = validateEmail(email);
     if (emailErr) throw new Error(emailErr);
     if (!password) throw new Error('Password is required.');
 
-    const { data, error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await sb.auth.signInWithPassword({
       email: email.trim().toLowerCase(),
       password,
     });
@@ -371,10 +472,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const signInWithGoogle = async (): Promise<void> => {
-    if (!supabase) {
-      throw new Error(supabaseConfigError || 'Supabase authentication is not configured.');
+    const sb = getSupabaseClient();
+    if (!sb) {
+      throw new Error(getSupabaseConfigError() || 'Supabase authentication is not configured.');
     }
-    const { error } = await supabase.auth.signInWithOAuth({
+    const { error } = await sb.auth.signInWithOAuth({
       provider: 'google',
       options: {
         redirectTo: getAuthCallbackUrl('/dashboard'),
@@ -389,13 +491,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const signInWithFirebaseGoogle = async (): Promise<FirebaseUser | null> => {
+    const fbUser = await firebaseService.signInWithGoogle();
+    if (!fbUser) return null;
+    setFirebaseUser(fbUser);
+    await syncFirebaseProfile(fbUser);
+    return fbUser;
+  };
+
   const signOut = async (): Promise<void> => {
-    if (supabase) {
-      const { error } = await supabase.auth.signOut();
+    const sb = getSupabaseClient();
+    if (sb) {
+      const { error } = await sb.auth.signOut();
       if (error) {
         throw new Error(formatSupabaseAuthError(error, 'Could not complete sign out.'));
       }
     }
+    if (firebaseAuth.currentUser) {
+      await firebaseService.signOut();
+    }
+    setFirebaseUser(null);
     setSession(null);
     setUser(null);
     setProfile(null);
@@ -404,13 +519,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const resendVerificationEmail = async (email: string): Promise<void> => {
-    if (!supabase) {
-      throw new Error(supabaseConfigError || 'Supabase authentication is not configured.');
+    const sb = getSupabaseClient();
+    if (!sb) {
+      throw new Error(getSupabaseConfigError() || 'Supabase authentication is not configured.');
     }
     const emailErr = validateEmail(email);
     if (emailErr) throw new Error(emailErr);
 
-    const { error } = await supabase.auth.resend({
+    const { error } = await sb.auth.resend({
       type: 'signup',
       email: email.trim().toLowerCase(),
       options: {
@@ -424,13 +540,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const sendPasswordReset = async (email: string): Promise<void> => {
-    if (!supabase) {
-      throw new Error(supabaseConfigError || 'Supabase authentication is not configured.');
+    const sb = getSupabaseClient();
+    if (!sb) {
+      throw new Error(getSupabaseConfigError() || 'Supabase authentication is not configured.');
     }
     const emailErr = validateEmail(email);
     if (emailErr) throw new Error(emailErr);
 
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+    const { error } = await sb.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
       redirectTo: getAuthCallbackUrl('/reset-password'),
     });
 
@@ -440,8 +557,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const updatePassword = async (newPassword: string, confirmPassword: string): Promise<void> => {
-    if (!supabase) {
-      throw new Error(supabaseConfigError || 'Supabase authentication is not configured.');
+    const sb = getSupabaseClient();
+    if (!sb) {
+      throw new Error(getSupabaseConfigError() || 'Supabase authentication is not configured.');
     }
 
     const passCheck = evaluatePasswordStrength(newPassword);
@@ -452,7 +570,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const confirmErr = validateConfirmPassword(newPassword, confirmPassword);
     if (confirmErr) throw new Error(confirmErr);
 
-    const { error } = await supabase.auth.updateUser({
+    const { error } = await sb.auth.updateUser({
       password: newPassword,
     });
 
@@ -464,23 +582,57 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const updateProfile = async (params: UpdateProfileParams): Promise<StudentProfile> => {
-    if (!supabase || !user) {
-      throw new Error('You must be signed in to update your profile.');
-    }
-
     const nameErr = validateFullName(params.fullName);
     if (nameErr) throw new Error(nameErr);
-
-    const usernameErr = validateUsername(params.username);
-    if (usernameErr) throw new Error(usernameErr);
 
     const avatarErr = validateSafeHttpUrl(params.avatarUrl || '');
     if (avatarErr) throw new Error(avatarErr);
 
     const cleanFullName = params.fullName.trim();
-    const cleanUsername = normalizeUsername(params.username);
     const cleanAvatar = (params.avatarUrl || '').trim() || null;
 
+    // Firebase Auth profile update path
+    if (firebaseUser && (!user || !session)) {
+      await updateFirebaseAuthProfile(firebaseUser, {
+        displayName: cleanFullName,
+        photoURL: cleanAvatar || undefined,
+      });
+
+      const currentAppUser = authService.getCurrentUser();
+      const updatedUserProfile = {
+        ...currentAppUser,
+        id: firebaseUser.uid,
+        name: cleanFullName,
+        email: firebaseUser.email || currentAppUser.email,
+        avatar: cleanAvatar || undefined,
+      };
+      await firebaseService.saveUserProfile(updatedUserProfile);
+      authService.syncFirebaseUser(firebaseUser, updatedUserProfile);
+
+      const mapped: StudentProfile = {
+        id: firebaseUser.uid,
+        username: normalizeUsername(params.username) || null,
+        full_name: cleanFullName,
+        avatar_url: cleanAvatar,
+        level: updatedUserProfile.level,
+        xp: updatedUserProfile.xp,
+        streak: updatedUserProfile.streak,
+        last_active_date: updatedUserProfile.lastActiveDate,
+        joined_date: updatedUserProfile.joinedDate,
+      };
+      setProfile(mapped);
+      return mapped;
+    }
+
+    const sb = getSupabaseClient();
+    if (!sb || !user) {
+      throw new Error('You must be signed in to update your profile.');
+    }
+
+    const usernameErr = validateUsername(params.username);
+    if (usernameErr) throw new Error(usernameErr);
+
+    const cleanUsername = normalizeUsername(params.username);
     const available = await checkUsernameAvailable(cleanUsername, user.id);
     if (!available) {
       throw new Error('This username is already taken. Please choose another.');
@@ -493,7 +645,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       updated_at: new Date().toISOString(),
     };
 
-    const { data, error } = await supabase
+    const { data, error } = await sb
       .from('profiles')
       .update(updatePayload)
       .eq('id', user.id)
@@ -506,9 +658,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     let updatedRow = data as Record<string, any> | null;
 
-    // Handle missing profile row gracefully (owner-scoped upsert allowed by RLS auth.uid() = id)
     if (!updatedRow) {
-      const { data: inserted, error: insertError } = await supabase
+      const { data: inserted, error: insertError } = await sb
         .from('profiles')
         .upsert(
           {
@@ -526,8 +677,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       updatedRow = inserted as Record<string, any>;
     }
 
-    // Keep auth metadata synced cleanly without granting any privileges
-    await supabase.auth
+    await sb.auth
       .updateUser({
         data: {
           full_name: cleanFullName,
@@ -544,16 +694,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return mapped;
   };
 
+  const hasSupabaseSession = Boolean(session && user);
+  const hasFirebaseSession = Boolean(firebaseUser);
+  const authProvider: 'firebase' | 'supabase' | null = hasSupabaseSession
+    ? 'supabase'
+    : hasFirebaseSession
+    ? 'firebase'
+    : null;
+
+  const isAuthenticated = hasSupabaseSession || hasFirebaseSession;
+  const isEmailVerified = hasSupabaseSession
+    ? checkIsEmailVerified(user)
+    : hasFirebaseSession
+    ? checkIsFirebaseVerified(firebaseUser)
+    : false;
+
   const value: AuthContextValue = {
     user,
+    firebaseUser,
+    authProvider,
     session,
     profile,
     loading,
     profileLoading,
     isConfigured: configured,
-    configError: supabaseConfigError,
-    isAuthenticated: Boolean(session && user),
-    isEmailVerified: checkIsEmailVerified(user),
+    isFirebaseConfigured: true,
+    configError: configErr,
+    isAuthenticated,
+    isEmailVerified,
     isRecoveryMode,
     clearRecoveryMode: () => setIsRecoveryMode(false),
     checkUsernameAvailable,
@@ -561,6 +729,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     signUp,
     signIn,
     signInWithGoogle,
+    signInWithFirebaseGoogle,
     signOut,
     resendVerificationEmail,
     sendPasswordReset,

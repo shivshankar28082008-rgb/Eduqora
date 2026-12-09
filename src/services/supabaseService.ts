@@ -1,6 +1,7 @@
 import type { AuthChangeEvent, Session, User as SupabaseAuthUser, RealtimeChannel } from '@supabase/supabase-js';
 import {
-  supabase,
+  getSupabaseClient,
+  getSupabaseConfigError,
   isSupabaseConfigured,
   SUPABASE_PROJECT_ID,
   SUPABASE_REGION,
@@ -81,7 +82,7 @@ function mapRowToProject(row: Record<string, any>): Project {
 
 export const supabaseService = {
   isConfigured(): boolean {
-    return isSupabaseConfigured() && supabase !== null;
+    return isSupabaseConfigured();
   },
 
   getConfigInfo() {
@@ -94,18 +95,21 @@ export const supabaseService = {
   },
 
   async testConnection(): Promise<{ connected: boolean; configured: boolean; projectId: string; region: string; message: string }> {
-    if (!supabase) {
+    const sb = getSupabaseClient();
+    if (!sb) {
       return {
         connected: false,
         configured: false,
         projectId: SUPABASE_PROJECT_ID,
         region: SUPABASE_REGION,
-        message: 'Add VITE_SUPABASE_PUBLISHABLE_KEY in environment secrets to enable live Supabase connection.',
+        message:
+          getSupabaseConfigError() ||
+          'Add VITE_SUPABASE_PUBLISHABLE_KEY in environment secrets to enable live Supabase connection.',
       };
     }
 
     try {
-      const { error } = await supabase.auth.getSession();
+      const { error } = await sb.auth.getSession();
       if (error) {
         return {
           connected: false,
@@ -134,8 +138,9 @@ export const supabaseService = {
   },
 
   async getCurrentSession(): Promise<Session | null> {
-    if (!supabase) return null;
-    const { data, error } = await supabase.auth.getSession();
+    const sb = getSupabaseClient();
+    if (!sb) return null;
+    const { data, error } = await sb.auth.getSession();
     if (error) return null;
     return data.session;
   },
@@ -143,9 +148,10 @@ export const supabaseService = {
   onAuthStateChanged(
     callback: (user: SupabaseAuthUser | null, event: AuthChangeEvent | 'INITIAL_SESSION') => void
   ): () => void {
-    if (!supabase) return () => {};
+    const sb = getSupabaseClient();
+    if (!sb) return () => {};
 
-    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+    const { data } = sb.auth.onAuthStateChange((event, session) => {
       callback(session?.user ?? null, event);
     });
 
@@ -155,8 +161,9 @@ export const supabaseService = {
   },
 
   async signInWithGoogle(): Promise<void> {
-    if (!supabase) {
-      throw new Error('Supabase configuration is missing.');
+    const sb = getSupabaseClient();
+    if (!sb) {
+      throw new Error(getSupabaseConfigError() || 'Supabase configuration is missing.');
     }
 
     const redirectTo =
@@ -164,7 +171,7 @@ export const supabaseService = {
         ? `${window.location.origin}/auth/callback`
         : undefined;
 
-    const { error } = await supabase.auth.signInWithOAuth({
+    const { error } = await sb.auth.signInWithOAuth({
       provider: 'google',
       options: {
         redirectTo,
@@ -181,8 +188,9 @@ export const supabaseService = {
   },
 
   async signOut(): Promise<void> {
-    if (!supabase) return;
-    const { error } = await supabase.auth.signOut();
+    const sb = getSupabaseClient();
+    if (!sb) return;
+    const { error } = await sb.auth.signOut();
     if (error) throw error;
   },
 
@@ -191,9 +199,10 @@ export const supabaseService = {
   },
 
   async getUserProfile(userId: string): Promise<UserProfile | null> {
-    if (!supabase || !isValidUuid(userId)) return null;
+    const sb = getSupabaseClient();
+    if (!sb || !isValidUuid(userId)) return null;
 
-    const { data, error } = await supabase
+    const { data, error } = await sb
       .from('profiles')
       .select('*')
       .eq('id', userId)
@@ -204,10 +213,11 @@ export const supabaseService = {
   },
 
   async saveUserProfile(user: UserProfile): Promise<void> {
-    if (!supabase || !isValidUuid(user.id)) return;
+    const sb = getSupabaseClient();
+    if (!sb || !isValidUuid(user.id)) return;
 
     // Inspect existing columns gently so updates never fail if only strict profile columns exist
-    const { data: existingRow } = await supabase
+    const { data: existingRow } = await sb
       .from('profiles')
       .select('id, level, xp, streak')
       .eq('id', user.id)
@@ -229,7 +239,7 @@ export const supabaseService = {
       payload.settings = user.settings || DEFAULT_SETTINGS;
     }
 
-    const { error } = await supabase
+    const { error } = await sb
       .from('profiles')
       .update(payload)
       .eq('id', user.id);
@@ -240,7 +250,8 @@ export const supabaseService = {
   },
 
   async saveProject(project: Project, userId: string): Promise<void> {
-    if (!supabase || !isValidUuid(userId)) return;
+    const sb = getSupabaseClient();
+    if (!sb || !isValidUuid(userId)) return;
 
     const payload = {
       id: project.id,
@@ -253,16 +264,17 @@ export const supabaseService = {
       updated_at: project.updatedAt || Date.now(),
     };
 
-    const { error } = await supabase.from('projects').upsert(payload, { onConflict: 'id' });
+    const { error } = await sb.from('projects').upsert(payload, { onConflict: 'id' });
     if (error) {
       throw error;
     }
   },
 
   async getUserProjects(userId: string): Promise<Project[]> {
-    if (!supabase || !isValidUuid(userId)) return [];
+    const sb = getSupabaseClient();
+    if (!sb || !isValidUuid(userId)) return [];
 
-    const { data, error } = await supabase
+    const { data, error } = await sb
       .from('projects')
       .select('id, title, description, language, files, created_at, updated_at')
       .eq('user_id', userId)
@@ -277,9 +289,10 @@ export const supabaseService = {
   },
 
   async deleteProject(projectId: string, userId: string): Promise<void> {
-    if (!supabase || !isValidUuid(userId)) return;
+    const sb = getSupabaseClient();
+    if (!sb || !isValidUuid(userId)) return;
 
-    const { error } = await supabase
+    const { error } = await sb
       .from('projects')
       .delete()
       .eq('id', projectId)
@@ -297,12 +310,13 @@ export const supabaseService = {
       onProjectsChange?: () => void;
     }
   ): () => void {
-    if (!supabase || !isValidUuid(userId)) return () => {};
+    const sb = getSupabaseClient();
+    if (!sb || !isValidUuid(userId)) return () => {};
 
     const channels: RealtimeChannel[] = [];
 
     if (handlers.onProfileChange) {
-      const profileChannel = supabase
+      const profileChannel = sb
         .channel(`realtime-profile-${userId}`)
         .on(
           'postgres_changes',
@@ -324,7 +338,7 @@ export const supabaseService = {
     }
 
     if (handlers.onProjectsChange) {
-      const projectsChannel = supabase
+      const projectsChannel = sb
         .channel(`realtime-projects-${userId}`)
         .on(
           'postgres_changes',
@@ -345,7 +359,7 @@ export const supabaseService = {
 
     return () => {
       channels.forEach((ch) => {
-        supabase?.removeChannel(ch);
+        sb.removeChannel(ch);
       });
     };
   },

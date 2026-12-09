@@ -6,7 +6,7 @@ import { validateEmail } from '../utils/authValidation';
 import { Logo } from '../components/Logo';
 
 export const ForgotPasswordPage: React.FC = () => {
-  const { sendPasswordReset, isConfigured, configError } = useAuth();
+  const { sendPasswordReset, loading, isConfigured, configError } = useAuth();
   const [email, setEmail] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -48,8 +48,12 @@ export const ForgotPasswordPage: React.FC = () => {
           </p>
         </div>
 
-        {!isConfigured && configError && (
-          <div className="mb-5 p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300">
+        {!loading && !isConfigured && configError && (
+          <div
+            role="alert"
+            className="mb-5 p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300"
+          >
+            <strong className="block mb-1">Supabase Configuration Needed</strong>
             {configError}
           </div>
         )}

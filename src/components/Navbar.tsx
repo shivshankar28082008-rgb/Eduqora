@@ -68,7 +68,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     return unsubscribe;
   }, []);
 
-  const { isAuthenticated, isEmailVerified, signOut, loading: authLoading, profile: sbProfile, user: sbUser } = useAuth();
+  const { isAuthenticated, isEmailVerified, signOut, loading: authLoading, profile: sbProfile, user: sbUser, firebaseUser } = useAuth();
 
   const navLinks = [
     { label: 'Home', route: '#/', icon: Home },
@@ -101,8 +101,15 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   const isLoggedIn = !authLoading && isAuthenticated && isEmailVerified;
-  const displayName = sbProfile?.full_name || sbProfile?.username || user.name || sbUser?.email?.split('@')[0] || 'Student';
-  const displayEmail = sbUser?.email || user.email;
+  const displayName =
+    sbProfile?.full_name ||
+    sbProfile?.username ||
+    firebaseUser?.displayName ||
+    user.name ||
+    sbUser?.email?.split('@')[0] ||
+    firebaseUser?.email?.split('@')[0] ||
+    'Student';
+  const displayEmail = sbUser?.email || firebaseUser?.email || user.email;
 
   return (
     <header

@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import express from 'express';
 import http from 'http';
 import path from 'path';
@@ -28,6 +29,7 @@ app.use((req, res, next) => {
   res.setHeader('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization');
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Max-Age', '86400');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
 
   if (req.method === 'OPTIONS') {
     return res.status(204).end();
@@ -166,15 +168,29 @@ app.head('/api/health', (_req, res) => res.status(200).end());
 // API: FIREBASE BACKEND INTEGRATION
 // ----------------------------------------------------
 const firebaseStatusHandler = (_req: express.Request, res: express.Response) => {
+  let projectId = 'gen-lang-client-0898051795';
+  let authDomain = 'gen-lang-client-0898051795.firebaseapp.com';
+  let storageBucket = 'gen-lang-client-0898051795.firebasestorage.app';
+  try {
+    const cfgPath = path.join(process.cwd(), 'firebase-applet-config.json');
+    if (fs.existsSync(cfgPath)) {
+      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+      projectId = parsed.projectId || projectId;
+      authDomain = parsed.authDomain || authDomain;
+      storageBucket = parsed.storageBucket || storageBucket;
+    }
+  } catch {
+    // Use defaults if config file unavailable
+  }
+
   res.json({
     status: 'connected',
-    projectId: 'eduqora-coding-learning-lab',
-    authDomain: 'eduqora-coding-learning-lab.firebaseapp.com',
-    storageBucket: 'eduqora-coding-learning-lab.firebasestorage.app',
+    projectId,
+    authDomain,
+    storageBucket,
     services: {
       auth: true,
       firestore: true,
-      analytics: true,
     },
     timestamp: Date.now(),
   });
@@ -237,6 +253,60 @@ app.get('/Eduqora/api/supabase/status', supabaseStatusHandler);
 // to block repeated coin/daily farming on the backend API.
 const serverClaimedDaily = new Map<string, Set<string>>();
 const serverClaimedLevelCoins = new Map<string, Set<number>>();
+
+// ----------------------------------------------------
+// API: PUBLIC SUPABASE CLIENT CONFIG (PUBLISHABLE KEY ONLY)
+// ----------------------------------------------------
+function isServerSecretKey(key: string): boolean {
+  const trimmed = key.trim();
+  if (!trimmed) return true;
+  if (trimmed.toLowerCase().includes('service_role') || trimmed.startsWith('sb_secret_')) {
+    return true;
+  }
+  const parts = trimmed.split('.');
+  if (parts.length === 3) {
+    try {
+      const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+      if (payload?.role === 'service_role' || payload?.role === 'supabase_admin') {
+        return true;
+      }
+    } catch {
+      // Allow non-JWT publishable key formats (e.g. sb_publishable_...)
+    }
+  }
+  return false;
+}
+
+const publicAuthConfigHandler = (_req: express.Request, res: express.Response) => {
+  const projectId = (process.env.VITE_SUPABASE_PROJECT_ID || process.env.SUPABASE_PROJECT_ID || 'xvupjdemgqwyvkaecvhw').trim();
+  const region = (process.env.VITE_SUPABASE_REGION || process.env.SUPABASE_REGION || 'ap-northeast-1').trim();
+  const url = (
+    process.env.VITE_SUPABASE_URL ||
+    process.env.SUPABASE_URL ||
+    `https://${projectId}.supabase.co`
+  ).trim();
+  const rawKey = (
+    process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.VITE_SUPABASE_ANON_KEY ||
+    process.env.SUPABASE_PUBLISHABLE_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    ''
+  ).trim();
+
+  const safeKey = rawKey && !isServerSecretKey(rawKey) ? rawKey : '';
+
+  res.json({
+    configured: Boolean(url && safeKey),
+    url,
+    publishableKey: safeKey,
+    projectId,
+    region,
+  });
+};
+
+app.get('/api/auth/public-config', publicAuthConfigHandler);
+app.get('/Codevaible/api/auth/public-config', publicAuthConfigHandler);
+app.get('/Eduqora/api/auth/public-config', publicAuthConfigHandler);
 
 const validateGameSubmissionHandler = (req: express.Request, res: express.Response) => {
   try {

@@ -3,7 +3,30 @@ import { PROJECT_TEMPLATES } from '../data/projectTemplates';
 import { storageService } from './storageService';
 import { authService } from './authService';
 import { firebaseService } from './firebaseService';
+import { auth as firebaseAuth } from './firebase';
 import { supabaseService } from './supabaseService';
+
+function syncProjectSaveToCloud(project: Project): void {
+  const fbUid = firebaseAuth.currentUser?.uid;
+  if (fbUid) {
+    firebaseService.saveProject(project, fbUid).catch(() => {});
+    return;
+  }
+  if (supabaseService.isConfigured() && authService.isLoggedIn()) {
+    supabaseService.saveProject(project, authService.getCurrentUser().id).catch(() => {});
+  }
+}
+
+function syncProjectDeleteToCloud(projectId: string): void {
+  const fbUid = firebaseAuth.currentUser?.uid;
+  if (fbUid) {
+    firebaseService.deleteProject(projectId).catch(() => {});
+    return;
+  }
+  if (supabaseService.isConfigured() && authService.isLoggedIn()) {
+    supabaseService.deleteProject(projectId, authService.getCurrentUser().id).catch(() => {});
+  }
+}
 
 export const projectService = {
   getProjects(): Project[] {
@@ -40,9 +63,7 @@ export const projectService = {
     const current = storageService.getProjects();
     storageService.saveProjects([newProject, ...current]);
 
-    if (supabaseService.isConfigured() && authService.isLoggedIn()) {
-      supabaseService.saveProject(newProject, authService.getCurrentUser().id).catch(() => {});
-    }
+    syncProjectSaveToCloud(newProject);
 
     authService.addXP(50, `Created Project ${newProject.title}`);
     storageService.addActivity({
@@ -144,9 +165,7 @@ export const projectService = {
     const current = storageService.getProjects();
     storageService.saveProjects([newProject, ...current]);
 
-    if (supabaseService.isConfigured() && authService.isLoggedIn()) {
-      supabaseService.saveProject(newProject, authService.getCurrentUser().id).catch(() => {});
-    }
+    syncProjectSaveToCloud(newProject);
 
     return newProject;
   },
@@ -163,9 +182,7 @@ export const projectService = {
       storageService.saveProjects([stamped, ...current]);
     }
 
-    if (supabaseService.isConfigured() && authService.isLoggedIn()) {
-      supabaseService.saveProject(stamped, authService.getCurrentUser().id).catch(() => {});
-    }
+    syncProjectSaveToCloud(stamped);
   },
 
   duplicateProject(id: string): Project | null {
@@ -188,9 +205,7 @@ export const projectService = {
     const current = storageService.getProjects();
     storageService.saveProjects([duplicated, ...current]);
 
-    if (supabaseService.isConfigured() && authService.isLoggedIn()) {
-      supabaseService.saveProject(duplicated, authService.getCurrentUser().id).catch(() => {});
-    }
+    syncProjectSaveToCloud(duplicated);
 
     return duplicated;
   },
@@ -201,9 +216,7 @@ export const projectService = {
     if (filtered.length === current.length) return false;
     storageService.saveProjects(filtered);
 
-    if (supabaseService.isConfigured() && authService.isLoggedIn()) {
-      supabaseService.deleteProject(id, authService.getCurrentUser().id).catch(() => {});
-    }
+    syncProjectDeleteToCloud(id);
 
     return true;
   },
@@ -233,11 +246,14 @@ export const projectService = {
     const localProjects = storageService.getProjects();
     const errors: string[] = [];
     let syncedCount = 0;
-    const useSupabase = supabaseService.isConfigured();
+    const useFirebase = Boolean(firebaseAuth.currentUser && firebaseAuth.currentUser.uid === userId);
+    const useSupabase = !useFirebase && supabaseService.isConfigured();
 
     for (const project of localProjects) {
       try {
-        if (useSupabase) {
+        if (useFirebase) {
+          await firebaseService.saveProject(project, userId);
+        } else if (useSupabase) {
           await supabaseService.saveProject(project, userId);
         } else {
           await firebaseService.saveProject(project, userId);
@@ -256,7 +272,10 @@ export const projectService = {
    */
   async fetchCloudProjects(userId: string): Promise<Project[]> {
     try {
-      const cloudProjects = supabaseService.isConfigured()
+      const useFirebase = Boolean(firebaseAuth.currentUser && firebaseAuth.currentUser.uid === userId);
+      const cloudProjects = useFirebase
+        ? await firebaseService.getUserProjects(userId)
+        : supabaseService.isConfigured()
         ? await supabaseService.getUserProjects(userId)
         : await firebaseService.getUserProjects(userId);
 
