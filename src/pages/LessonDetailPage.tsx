@@ -356,7 +356,7 @@ export const LessonDetailPage: React.FC<LessonDetailPageProps> = ({
         </aside>
 
         {/* CENTER COLUMN: Detailed Lesson Content & Live Interactive Editor (7 cols) */}
-        <main className="lg:col-span-7 space-y-10">
+        <article className="lg:col-span-7 space-y-10">
           
           {/* Header */}
           <div>
@@ -584,7 +584,7 @@ export const LessonDetailPage: React.FC<LessonDetailPageProps> = ({
               </button>
             )}
           </div>
-        </main>
+        </article>
 
         {/* RIGHT COLUMN: Table of Contents (2 cols) */}
         <aside className="lg:col-span-2 hidden lg:block sticky top-20 text-xs space-y-3">

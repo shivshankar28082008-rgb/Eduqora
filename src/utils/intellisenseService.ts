@@ -61,9 +61,11 @@ export function attachInactivitySuggestTrigger(editor: any, delayMs: number = 20
           clearTimeout(timer);
           timer = null;
         }
-        try {
-          editor.trigger('emmet-bang', 'editor.action.triggerSuggest', {});
-        } catch {}
+        setTimeout(() => {
+          try {
+            editor.trigger('emmet-bang', 'editor.action.triggerSuggest', {});
+          } catch {}
+        }, 10);
         return;
       }
     }
@@ -104,6 +106,106 @@ export function attachInactivitySuggestTrigger(editor: any, delayMs: number = 20
       clearTimeout(timer);
       timer = null;
     }
+    disposable.dispose();
+  };
+}
+
+const HTML_VOID_TAGS = new Set([
+  'area', 'base', 'br', 'col', 'embed', 'hr', 'img',
+  'input', 'link', 'meta', 'param', 'source', 'track', 'wbr',
+]);
+
+/**
+ * Automatically inserts matching closing HTML tag (e.g. typing <h1> -> <h1></h1>)
+ * with the cursor positioned right between the opening and closing tags.
+ * Skips HTML5 void tags, self-closing <tag />, comments, declarations, and script/style bodies.
+ */
+export function attachHtmlAutoCloseTag(editor: any, monaco: any): () => void {
+  if (!editor || !monaco) return () => {};
+
+  let isInsertingAutoClose = false;
+
+  const disposable = editor.onDidChangeModelContent((e: any) => {
+    if (isInsertingAutoClose || e.isUndo || e.isRedo) return;
+
+    const model = editor.getModel();
+    if (!model || model.getLanguageId() !== 'html') return;
+
+    // Only react when the user types '>'
+    if (!e.changes || e.changes.length !== 1 || e.changes[0].text !== '>') return;
+
+    const position = editor.getPosition();
+    if (!position) return;
+
+    const startLine = Math.max(1, position.lineNumber - 10);
+    const recentBeforeCursor = model.getValueInRange({
+      startLineNumber: startLine,
+      startColumn: 1,
+      endLineNumber: position.lineNumber,
+      endColumn: position.column,
+    });
+
+    if (
+      recentBeforeCursor.endsWith('/>') ||
+      recentBeforeCursor.endsWith('-->') ||
+      recentBeforeCursor.endsWith('?>')
+    ) {
+      return;
+    }
+
+    const openTagMatch = recentBeforeCursor.match(
+      /<([a-zA-Z][a-zA-Z0-9:-]*)(?:\s+(?:[^<>"']|"[^"]*"|'[^']*')*)?>$/
+    );
+    if (!openTagMatch) return;
+
+    const tagName = openTagMatch[1];
+    const tagLower = tagName.toLowerCase();
+    if (HTML_VOID_TAGS.has(tagLower)) return;
+
+    // Skip if cursor is inside a <script> or <style> block body (not the <script>/<style> tag itself)
+    if (tagLower !== 'script' && tagLower !== 'style') {
+      const fullBeforeCursor = model.getValueInRange({
+        startLineNumber: 1,
+        startColumn: 1,
+        endLineNumber: position.lineNumber,
+        endColumn: position.column,
+      });
+      const beforeThisTag = fullBeforeCursor.slice(0, fullBeforeCursor.length - openTagMatch[0].length);
+      const lastScriptOpen = beforeThisTag.search(/<script\b[^>]*>(?![\s\S]*<\/script>)/i);
+      const lastStyleOpen = beforeThisTag.search(/<style\b[^>]*>(?![\s\S]*<\/style>)/i);
+      if (lastScriptOpen !== -1 || lastStyleOpen !== -1) return;
+    }
+
+    // Avoid duplicating closing tag if already present immediately after cursor
+    const lineContent = model.getLineContent(position.lineNumber);
+    const afterCursor = lineContent.slice(position.column - 1);
+    if (afterCursor.trimStart().toLowerCase().startsWith(`</${tagLower}>`)) {
+      return;
+    }
+
+    const closeTag = `</${tagName}>`;
+    const insertPos = { lineNumber: position.lineNumber, column: position.column };
+
+    isInsertingAutoClose = true;
+    try {
+      editor.executeEdits('html-auto-close-tag', [
+        {
+          range: new monaco.Range(insertPos.lineNumber, insertPos.column, insertPos.lineNumber, insertPos.column),
+          text: closeTag,
+          forceMoveMarkers: false,
+        },
+      ]);
+      editor.setSelection(
+        new monaco.Selection(insertPos.lineNumber, insertPos.column, insertPos.lineNumber, insertPos.column)
+      );
+    } catch {
+      // ignore if editor disposed
+    } finally {
+      isInsertingAutoClose = false;
+    }
+  });
+
+  return () => {
     disposable.dispose();
   };
 }
@@ -275,6 +377,8 @@ function registerHtmlCompletions(monaco: any) {
       if (!hasExistingHtml && !isPartOfComparison) {
         suggestions.push({
           label: '!',
+          filterText: '!',
+          preselect: true,
           kind: CompletionItemKind.Snippet,
           detail: 'HTML5 Boilerplate (Emmet)',
           documentation: 'Complete modern HTML5 document structure with viewport and meta tags',
@@ -321,153 +425,61 @@ function registerHtmlCompletions(monaco: any) {
         sortText: '0_01_html5',
       });
 
-      // 2. Standard HTML Element Snippets with Emmet-like shortcuts
+      // 2. Standard HTML Element Tags (clean open/close tags only, no bloated boilerplate)
       const elementSnippets = [
-        {
-          trigger: 'div',
-          name: 'div',
-          snippet: '<div class="${1:container}">\n\t${0}\n</div>',
-          doc: 'Generic flow content division container',
-        },
-        {
-          trigger: 'img',
-          name: 'img',
-          snippet: '<img src="${1:https://images.unsplash.com/photo-1579546929518-9e396f3cc809?w=500}" alt="${2:Descriptive alternative text}" width="${3:400}" />',
-          doc: 'Embeds an image into the document with src, alt, and dimensions',
-        },
-        {
-          trigger: 'a',
-          name: 'a',
-          snippet: '<a href="${1:#}">\${2:Link Text}</a>',
-          doc: 'Hyperlink to another document or bookmark anchor',
-        },
-        {
-          trigger: 'button',
-          name: 'button',
-          snippet: '<button type="${1|button,submit|}">\${2:Click Me}</button>',
-          doc: 'Clickable button element used to submit forms or trigger JavaScript',
-        },
-        {
-          trigger: 'form',
-          name: 'form',
-          snippet: '<form action="${1:#}" method="${2|POST,GET|}">\n\t<label for="${3:input1}">\${4:Label}:</label>\n\t<input type="text" id="${3:input1}" name="${3:input1}" required />\n\t<button type="submit">\${5:Submit}</button>\n</form>',
-          doc: 'HTML form container with label, input, and submit button',
-        },
-        {
-          trigger: 'input',
-          name: 'input',
-          snippet: '<input type="${1|text,email,password,number,checkbox|}" name="${2:name}" placeholder="${3:Enter value...}" />',
-          doc: 'Void element representing a typed data field',
-        },
-        {
-          trigger: 'table',
-          name: 'table',
-          snippet: '<table>\n\t<thead>\n\t\t<tr>\n\t\t\t<th>\${1:Header 1}</th>\n\t\t\t<th>\${2:Header 2}</th>\n\t\t</tr>\n\t</thead>\n\t<tbody>\n\t\t<tr>\n\t\t\t<td>\${3:Data 1}</td>\n\t\t\t<td>\${4:Data 2}</td>\n\t\t</tr>\n\t</tbody>\n</table>',
-          doc: 'Structured tabular data matrix with thead, tbody, tr, th, and td',
-        },
-        {
-          trigger: 'ul',
-          name: 'ul',
-          snippet: '<ul>\n\t<li>\${1:First item}</li>\n\t<li>\${2:Second item}</li>\n\t<li>\${3:Third item}</li>\n</ul>',
-          doc: 'Unordered list rendered with bullet points',
-        },
-        {
-          trigger: 'ol',
-          name: 'ol',
-          snippet: '<ol>\n\t<li>\${1:Step One}</li>\n\t<li>\${2:Step Two}</li>\n\t<li>\${3:Step Three}</li>\n</ol>',
-          doc: 'Ordered list rendered with sequential numbers',
-        },
-        {
-          trigger: 'h1',
-          name: 'h1',
-          snippet: '<h1>\${1:Main Page Heading}</h1>',
-          doc: 'Top-level heading for the page hierarchy',
-        },
-        {
-          trigger: 'h2',
-          name: 'h2',
-          snippet: '<h2>\${1:Section Heading}</h2>',
-          doc: 'Second-level section heading',
-        },
-        {
-          trigger: 'h3',
-          name: 'h3',
-          snippet: '<h3>\${1:Sub-section Heading}</h3>',
-          doc: 'Third-level sub-section heading',
-        },
-        {
-          trigger: 'p',
-          name: 'p',
-          snippet: '<p>\${1:Paragraph of readable text...}</p>',
-          doc: 'Paragraph text container',
-        },
-        {
-          trigger: 'span',
-          name: 'span',
-          snippet: '<span class="${1:highlight}">\${2:inline text}</span>',
-          doc: 'Generic inline phrasing container for targeted styling',
-        },
-        {
-          trigger: 'header',
-          name: 'header',
-          snippet: '<header>\n\t<h1>\${1:Site Title}</h1>\n\t<nav>\n\t\t<a href="#">Home</a>\n\t</nav>\n</header>',
-          doc: 'Semantic introductory content or navigational banner',
-        },
-        {
-          trigger: 'nav',
-          name: 'nav',
-          snippet: '<nav>\n\t<a href="${1:#}">\${2:Nav Item 1}</a>\n\t<a href="${3:#}">\${4:Nav Item 2}</a>\n</nav>',
-          doc: 'Major navigation links section for document syndication',
-        },
-        {
-          trigger: 'main',
-          name: 'main',
-          snippet: '<main>\n\t<section>\n\t\t<h2>\${1:Main Content}</h2>\n\t\t<p>\${0}</p>\n\t</section>\n</main>',
-          doc: 'Dominant content unique to the document body',
-        },
-        {
-          trigger: 'footer',
-          name: 'footer',
-          snippet: '<footer>\n\t<p>&copy; \${1:2026} \${2:Codevaible}. All rights reserved.</p>\n</footer>',
-          doc: 'Closing footer container containing authorship, copyright, and links',
-        },
-        {
-          trigger: 'dialog',
-          name: 'dialog',
-          snippet: '<dialog id="${1:myModal}">\n\t<h3>\${2:Modal Title}</h3>\n\t<p>\${3:Modal content here...}</p>\n\t<button onclick="document.getElementById(\'${1:myModal}\').close()">Close</button>\n</dialog>',
-          doc: 'HTML5 native modal or popup dialog with built-in backdrop support',
-        },
-        {
-          trigger: 'details',
-          name: 'details',
-          snippet: '<details>\n\t<summary>\${1:Click to expand FAQ}</summary>\n\t<p>\${2:Detailed answer or accordion text.}</p>\n</details>',
-          doc: 'Native disclosure widget accordion (no JavaScript required)',
-        },
-        {
-          trigger: 'video',
-          name: 'video',
-          snippet: '<video controls width="${1:480}">\n\t<source src="${2:video.mp4}" type="video/mp4" />\n\tYour browser does not support HTML5 video.\n</video>',
-          doc: 'Embeds video media player into webpage',
-        },
-        {
-          trigger: 'audio',
-          name: 'audio',
-          snippet: '<audio controls src="${1:audio.mp3}">\n\tYour browser does not support audio playback.\n</audio>',
-          doc: 'Embeds sound content into webpage',
-        },
-        {
-          trigger: 'card',
-          name: 'card snippet',
-          snippet: '<div class="card">\n\t<h3>\${1:Card Title}</h3>\n\t<p>\${2:Card description text...}</p>\n\t<button class="btn">\${3:Action}</button>\n</div>',
-          doc: 'Responsive card UI component container',
-        },
+        { trigger: 'div', name: 'div', snippet: '<div>${0}</div>', doc: 'Generic container element' },
+        { trigger: 'p', name: 'p', snippet: '<p>${0}</p>', doc: 'Paragraph text element' },
+        { trigger: 'span', name: 'span', snippet: '<span>${0}</span>', doc: 'Inline phrasing container' },
+        { trigger: 'h1', name: 'h1', snippet: '<h1>${0}</h1>', doc: 'Top-level heading' },
+        { trigger: 'h2', name: 'h2', snippet: '<h2>${0}</h2>', doc: 'Second-level heading' },
+        { trigger: 'h3', name: 'h3', snippet: '<h3>${0}</h3>', doc: 'Third-level heading' },
+        { trigger: 'h4', name: 'h4', snippet: '<h4>${0}</h4>', doc: 'Fourth-level heading' },
+        { trigger: 'h5', name: 'h5', snippet: '<h5>${0}</h5>', doc: 'Fifth-level heading' },
+        { trigger: 'h6', name: 'h6', snippet: '<h6>${0}</h6>', doc: 'Sixth-level heading' },
+        { trigger: 'a', name: 'a', snippet: '<a>${0}</a>', doc: 'Hyperlink anchor element' },
+        { trigger: 'button', name: 'button', snippet: '<button>${0}</button>', doc: 'Clickable button element' },
+        { trigger: 'form', name: 'form', snippet: '<form>${0}</form>', doc: 'HTML form container' },
+        { trigger: 'label', name: 'label', snippet: '<label>${0}</label>', doc: 'Form input label' },
+        { trigger: 'textarea', name: 'textarea', snippet: '<textarea>${0}</textarea>', doc: 'Multi-line text input' },
+        { trigger: 'select', name: 'select', snippet: '<select>${0}</select>', doc: 'Dropdown selection menu' },
+        { trigger: 'option', name: 'option', snippet: '<option>${0}</option>', doc: 'Option inside a select menu' },
+        { trigger: 'table', name: 'table', snippet: '<table>${0}</table>', doc: 'HTML table container' },
+        { trigger: 'thead', name: 'thead', snippet: '<thead>${0}</thead>', doc: 'Table header group' },
+        { trigger: 'tbody', name: 'tbody', snippet: '<tbody>${0}</tbody>', doc: 'Table body group' },
+        { trigger: 'tfoot', name: 'tfoot', snippet: '<tfoot>${0}</tfoot>', doc: 'Table footer group' },
+        { trigger: 'tr', name: 'tr', snippet: '<tr>${0}</tr>', doc: 'Table row element' },
+        { trigger: 'th', name: 'th', snippet: '<th>${0}</th>', doc: 'Table header cell' },
+        { trigger: 'td', name: 'td', snippet: '<td>${0}</td>', doc: 'Table data cell' },
+        { trigger: 'ul', name: 'ul', snippet: '<ul>${0}</ul>', doc: 'Unordered list container' },
+        { trigger: 'ol', name: 'ol', snippet: '<ol>${0}</ol>', doc: 'Ordered list container' },
+        { trigger: 'li', name: 'li', snippet: '<li>${0}</li>', doc: 'List item element' },
+        { trigger: 'header', name: 'header', snippet: '<header>${0}</header>', doc: 'Introductory header section' },
+        { trigger: 'nav', name: 'nav', snippet: '<nav>${0}</nav>', doc: 'Navigation links container' },
+        { trigger: 'main', name: 'main', snippet: '<main>${0}</main>', doc: 'Main document content' },
+        { trigger: 'section', name: 'section', snippet: '<section>${0}</section>', doc: 'Thematic content section' },
+        { trigger: 'article', name: 'article', snippet: '<article>${0}</article>', doc: 'Self-contained article content' },
+        { trigger: 'aside', name: 'aside', snippet: '<aside>${0}</aside>', doc: 'Sidebar or complementary content' },
+        { trigger: 'footer', name: 'footer', snippet: '<footer>${0}</footer>', doc: 'Closing footer section' },
+        { trigger: 'dialog', name: 'dialog', snippet: '<dialog>${0}</dialog>', doc: 'Modal or popup dialog' },
+        { trigger: 'details', name: 'details', snippet: '<details>${0}</details>', doc: 'Disclosure widget container' },
+        { trigger: 'summary', name: 'summary', snippet: '<summary>${0}</summary>', doc: 'Summary heading for details' },
+        { trigger: 'video', name: 'video', snippet: '<video>${0}</video>', doc: 'Video media element' },
+        { trigger: 'audio', name: 'audio', snippet: '<audio>${0}</audio>', doc: 'Audio media element' },
+        { trigger: 'script', name: 'script', snippet: '<script>${0}</script>', doc: 'JavaScript code block' },
+        { trigger: 'style', name: 'style', snippet: '<style>${0}</style>', doc: 'CSS stylesheet block' },
+        { trigger: 'img', name: 'img', snippet: '<img src="${1}" alt="${2}">', doc: 'Image void element' },
+        { trigger: 'input', name: 'input', snippet: '<input type="${1:text}">', doc: 'Input void element' },
+        { trigger: 'br', name: 'br', snippet: '<br>', doc: 'Line break void element' },
+        { trigger: 'hr', name: 'hr', snippet: '<hr>', doc: 'Horizontal rule void element' },
       ];
 
       elementSnippets.forEach((item, idx) => {
         suggestions.push({
           label: item.trigger,
           kind: CompletionItemKind.Snippet,
-          detail: `<${item.name}> HTML Snippet`,
+          detail: item.trigger === 'img' || item.trigger === 'input' || item.trigger === 'br' || item.trigger === 'hr'
+            ? `<${item.name}> HTML Tag`
+            : `<${item.name}></${item.name}>`,
           documentation: item.doc,
           insertText: item.snippet,
           insertTextRules: CompletionItemInsertTextRule.InsertAsSnippet,

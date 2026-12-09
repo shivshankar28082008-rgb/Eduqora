@@ -1,4 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  HashRouter,
+  Routes,
+  Route,
+  Navigate,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom';
+import { AuthProvider } from './contexts/AuthContext';
+import { ProtectedRoute } from './components/auth/ProtectedRoute';
+import { GuestRoute } from './components/auth/GuestRoute';
 import { ToastProvider } from './components/Toast';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
@@ -13,7 +26,6 @@ import { CodeLabPage } from './pages/CodeLabPage';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ResourcesPage } from './pages/ResourcesPage';
-import { AuthPage } from './pages/AuthPage';
 import { AboutPage } from './pages/AboutPage';
 import { ContactPage } from './pages/ContactPage';
 import { DsaPage } from './pages/DsaPage';
@@ -21,6 +33,15 @@ import { HtmlReferencePage } from './pages/HtmlReferencePage';
 import { HtmlPracticePage } from './pages/HtmlPracticePage';
 import { DsaQuestionsPage } from './pages/DsaQuestionsPage';
 import { QuizPage } from './pages/QuizPage';
+import { GameZonePage } from './pages/GameZonePage';
+import { LoginPage } from './pages/LoginPage';
+import { SignupPage } from './pages/SignupPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
+import { VerifyEmailPage } from './pages/VerifyEmailPage';
+import { AuthCallbackPage } from './pages/AuthCallbackPage';
+import { ProfilePage } from './pages/ProfilePage';
+
 import { LanguageId } from './types';
 import { updatePageSEO, getRouteMetadata } from './services/seoService';
 
@@ -28,42 +49,244 @@ const KNOWN_ROUTES = new Set([
   'learn', 'languages', 'html-reference', 'html-tags', 'tags',
   'html-practice', 'practice', 'html-playground', 'playground', 'sandbox',
   'dsa', 'dsa-questions', 'dsa-qa', 'questions', 'interview-prep', 'coding-challenges',
-  'quiz', 'quizzes', 'code-lab', 'code', 'codelab', 'live',
-  'projects', 'dashboard', 'resources', 'login', 'account', 'auth', 'about', 'contact'
+  'quiz', 'quizzes', 'game-zone', 'games', 'gamezone', 'code-lab', 'code', 'codelab', 'live',
+  'projects', 'dashboard', 'resources', 'login', 'signup', 'register', 'forgot-password',
+  'reset-password', 'verify-email', 'profile', 'account', 'progress', 'certificates',
+  'auth', 'about', 'contact',
 ]);
 
-function getInitialRoute(): string {
-  if (typeof window === 'undefined') return '#/';
+function hasAuthCallbackParams(): boolean {
+  if (typeof window === 'undefined') return false;
+  const search = window.location.search || '';
+  const hash = window.location.hash || '';
+  const pathname = window.location.pathname || '';
+
+  if (pathname.endsWith('/auth/callback')) return true;
+  if (/[?&](code|token_hash|error|error_description)=/i.test(search)) return true;
+  if (/^#(access_token|refresh_token|provider_token|error)=/i.test(hash)) return true;
+  return false;
+}
+
+/**
+ * Converts direct clean path navigation (e.g. /dashboard, /login, /learn/html)
+ * into hash routes before HashRouter mounts, WITHOUT touching Supabase callback tokens.
+ */
+function normalizeDirectPathToHash(): void {
+  if (typeof window === 'undefined') return;
+  if (hasAuthCallbackParams()) return;
+
   try {
-    if (window.location.hash && window.location.hash !== '#') {
-      return window.location.hash;
-    }
-    // Check if pathname has a subroute past hosting base (e.g. Hostinger, GitHub Pages 404 fallback)
+    if (window.location.hash && window.location.hash !== '#') return;
     const pathname = window.location.pathname || '';
     const cleanPath = pathname
       .replace(/^\/(Codevaible|Eduqora)\/?/i, '')
       .replace(/^\//, '')
       .replace(/^(index|404)\.html\/?/i, '');
 
-    if (cleanPath) {
-      const parts = cleanPath.split('/').filter(Boolean);
-      // Find the first segment matching a known application route
-      const knownRouteIndex = parts.findIndex(p => KNOWN_ROUTES.has(p.toLowerCase()));
-      if (knownRouteIndex !== -1) {
-        const routeSegments = parts.slice(knownRouteIndex).join('/');
-        const search = window.location.search || '';
-        return `#/${routeSegments}${search}`;
-      }
+    if (!cleanPath) return;
+    const parts = cleanPath.split('/').filter(Boolean);
+    const knownRouteIndex = parts.findIndex((p) => KNOWN_ROUTES.has(p.toLowerCase()));
+    if (knownRouteIndex !== -1) {
+      const routeSegments = parts.slice(knownRouteIndex).join('/');
+      const search = window.location.search || '';
+      window.history.replaceState(null, '', `/#/${routeSegments}${search}`);
     }
   } catch {
-    return '#/';
+    // Ignore history API restrictions
   }
-  return '#/';
 }
 
-export default function App() {
-  const [currentHash, setCurrentHash] = useState<string>(getInitialRoute);
+normalizeDirectPathToHash();
+
+function toRouterPath(rawRoute: string): string {
+  if (!rawRoute) return '/';
+  const cleaned = rawRoute.replace(/^#/, '');
+  return cleaned.startsWith('/') ? cleaned : `/${cleaned}`;
+}
+
+// Route param adapter wrappers preserving all existing page component prop contracts
+const LanguageDetailWrapper: React.FC<{ onNavigate: (r: string) => void }> = ({ onNavigate }) => {
+  const { languageId } = useParams<{ languageId: string }>();
+  return <LanguageDetailPage languageId={(languageId || 'html') as LanguageId} onNavigate={onNavigate} />;
+};
+
+const LessonDetailWrapper: React.FC<{ onNavigate: (r: string) => void }> = ({ onNavigate }) => {
+  const { languageId, lessonId } = useParams<{ languageId: string; lessonId: string }>();
+  return (
+    <LessonDetailPage
+      languageId={(languageId || 'html') as LanguageId}
+      lessonId={lessonId || ''}
+      onNavigate={onNavigate}
+    />
+  );
+};
+
+const HtmlReferenceWrapper: React.FC<{ onNavigate: (r: string) => void }> = ({ onNavigate }) => {
+  const { tagId } = useParams<{ tagId?: string }>();
+  return <HtmlReferencePage initialTagId={tagId} onNavigate={onNavigate} />;
+};
+
+const DsaWrapper: React.FC<{ onNavigate: (r: string) => void }> = ({ onNavigate }) => {
+  const { topicId } = useParams<{ topicId?: string }>();
+  return <DsaPage initialTopicId={topicId} onNavigate={onNavigate} />;
+};
+
+const DsaQuestionsWrapper: React.FC<{ onNavigate: (r: string) => void }> = ({ onNavigate }) => {
+  const { questionId } = useParams<{ questionId?: string }>();
+  return <DsaQuestionsPage initialQuestionId={questionId} onNavigate={onNavigate} />;
+};
+
+const CodeLabWrapper: React.FC<{
+  onNavigate: (r: string) => void;
+  defaultLang?: LanguageId;
+}> = ({ onNavigate, defaultLang }) => {
+  const [searchParams] = useSearchParams();
+  const projectId = searchParams.get('project') || undefined;
+  const templateId = searchParams.get('template') || undefined;
+  const lang = (searchParams.get('lang') as LanguageId) || defaultLang;
+  return (
+    <CodeLabPage
+      projectId={projectId}
+      templateId={templateId}
+      initialLang={lang}
+      onNavigate={onNavigate}
+    />
+  );
+};
+
+interface AppShellProps {
+  theme: 'light' | 'dark';
+  onToggleTheme: () => void;
+}
+
+const AppShell: React.FC<AppShellProps> = ({ theme, onToggleTheme }) => {
+  const location = useLocation();
+  const routerNavigate = useNavigate();
   const [searchModalOpen, setSearchModalOpen] = useState(false);
+  const [handlingUrlCallback, setHandlingUrlCallback] = useState<boolean>(() =>
+    hasAuthCallbackParams()
+  );
+
+  const handleNavigate = useCallback(
+    (rawRoute: string) => {
+      const target = toRouterPath(rawRoute);
+      routerNavigate(target);
+      window.scrollTo(0, 0);
+    },
+    [routerNavigate]
+  );
+
+  // Sync SEO metadata & scroll on route changes
+  useEffect(() => {
+    const pathParts = location.pathname.split('/').filter(Boolean);
+    const meta = getRouteMetadata(pathParts);
+    updatePageSEO(meta);
+    window.scrollTo(0, 0);
+  }, [location.pathname, location.search]);
+
+  const currentHashRoute = `#${location.pathname}${location.search}`;
+  const firstSegment = location.pathname.split('/').filter(Boolean)[0] || '';
+  const isCodeLabRoute = ['code-lab', 'code', 'codelab', 'live', 'html-playground', 'playground', 'sandbox'].includes(firstSegment);
+
+  return (
+    <div className="min-h-[100dvh] w-full max-w-full overflow-x-hidden flex flex-col bg-[#fafbfc] dark:bg-[#090d16] text-slate-900 dark:text-slate-100 font-['Plus_Jakarta_Sans',sans-serif] selection:bg-indigo-500 selection:text-white transition-colors duration-200">
+      <Navbar
+        onOpenSearch={() => setSearchModalOpen(true)}
+        currentRoute={currentHashRoute}
+        onNavigate={handleNavigate}
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+      />
+
+      <main id="main-content" className="flex-1">
+        {handlingUrlCallback ? (
+          <AuthCallbackPage onProcessedUrl={() => setHandlingUrlCallback(false)} />
+        ) : (
+          <Routes>
+            {/* Public Core & Curriculum Routes */}
+            <Route path="/" element={<HomePage onNavigate={handleNavigate} />} />
+            <Route path="/learn" element={<LearnPage onNavigate={handleNavigate} />} />
+            <Route path="/languages" element={<LearnPage onNavigate={handleNavigate} />} />
+            <Route path="/learn/html/html-reference" element={<HtmlReferenceWrapper onNavigate={handleNavigate} />} />
+            <Route path="/learn/html/html-reference/:tagId" element={<HtmlReferenceWrapper onNavigate={handleNavigate} />} />
+            <Route path="/learn/html/reference" element={<HtmlReferenceWrapper onNavigate={handleNavigate} />} />
+            <Route path="/learn/html/reference/:tagId" element={<HtmlReferenceWrapper onNavigate={handleNavigate} />} />
+            <Route path="/learn/html/tags" element={<HtmlReferenceWrapper onNavigate={handleNavigate} />} />
+            <Route path="/learn/html/tags/:tagId" element={<HtmlReferenceWrapper onNavigate={handleNavigate} />} />
+            <Route path="/learn/:languageId" element={<LanguageDetailWrapper onNavigate={handleNavigate} />} />
+            <Route path="/languages/:languageId" element={<LanguageDetailWrapper onNavigate={handleNavigate} />} />
+            <Route path="/learn/:languageId/:lessonId" element={<LessonDetailWrapper onNavigate={handleNavigate} />} />
+            <Route path="/languages/:languageId/:lessonId" element={<LessonDetailWrapper onNavigate={handleNavigate} />} />
+
+            {/* Public Interactive Reference, Practice, DSA & Quiz Routes */}
+            <Route path="/html-reference" element={<HtmlReferenceWrapper onNavigate={handleNavigate} />} />
+            <Route path="/html-reference/:tagId" element={<HtmlReferenceWrapper onNavigate={handleNavigate} />} />
+            <Route path="/html-tags" element={<HtmlReferenceWrapper onNavigate={handleNavigate} />} />
+            <Route path="/tags" element={<HtmlReferenceWrapper onNavigate={handleNavigate} />} />
+            <Route path="/html-practice" element={<HtmlPracticePage onNavigate={handleNavigate} />} />
+            <Route path="/practice" element={<HtmlPracticePage onNavigate={handleNavigate} />} />
+            <Route path="/dsa" element={<DsaWrapper onNavigate={handleNavigate} />} />
+            <Route path="/dsa/:topicId" element={<DsaWrapper onNavigate={handleNavigate} />} />
+            <Route path="/dsa-questions" element={<DsaQuestionsWrapper onNavigate={handleNavigate} />} />
+            <Route path="/dsa-questions/:questionId" element={<DsaQuestionsWrapper onNavigate={handleNavigate} />} />
+            <Route path="/dsa-qa" element={<DsaQuestionsWrapper onNavigate={handleNavigate} />} />
+            <Route path="/questions" element={<DsaQuestionsWrapper onNavigate={handleNavigate} />} />
+            <Route path="/interview-prep" element={<DsaQuestionsWrapper onNavigate={handleNavigate} />} />
+            <Route path="/coding-challenges" element={<DsaQuestionsWrapper onNavigate={handleNavigate} />} />
+            <Route path="/quiz" element={<QuizPage onNavigate={handleNavigate} />} />
+            <Route path="/quizzes" element={<QuizPage onNavigate={handleNavigate} />} />
+            <Route path="/resources" element={<ResourcesPage onNavigate={handleNavigate} />} />
+            <Route path="/about" element={<AboutPage onNavigate={handleNavigate} />} />
+            <Route path="/contact" element={<ContactPage onNavigate={handleNavigate} />} />
+
+            {/* Auth Callback, Verification & Password Recovery */}
+            <Route path="/auth/callback" element={<AuthCallbackPage />} />
+            <Route path="/verify-email" element={<VerifyEmailPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
+
+            {/* Guest-Only Authentication Routes */}
+            <Route path="/login" element={<GuestRoute><LoginPage /></GuestRoute>} />
+            <Route path="/signup" element={<GuestRoute><SignupPage /></GuestRoute>} />
+            <Route path="/register" element={<GuestRoute><SignupPage /></GuestRoute>} />
+            <Route path="/forgot-password" element={<GuestRoute><ForgotPasswordPage /></GuestRoute>} />
+            <Route path="/auth" element={<GuestRoute><LoginPage /></GuestRoute>} />
+
+            {/* Protected Student Workspace Routes */}
+            <Route path="/dashboard" element={<ProtectedRoute><DashboardPage onNavigate={handleNavigate} /></ProtectedRoute>} />
+            <Route path="/game-zone" element={<ProtectedRoute><GameZonePage onNavigate={handleNavigate} /></ProtectedRoute>} />
+            <Route path="/games" element={<ProtectedRoute><GameZonePage onNavigate={handleNavigate} /></ProtectedRoute>} />
+            <Route path="/gamezone" element={<ProtectedRoute><GameZonePage onNavigate={handleNavigate} /></ProtectedRoute>} />
+            <Route path="/code-lab" element={<ProtectedRoute><CodeLabWrapper onNavigate={handleNavigate} /></ProtectedRoute>} />
+            <Route path="/code" element={<ProtectedRoute><CodeLabWrapper onNavigate={handleNavigate} /></ProtectedRoute>} />
+            <Route path="/codelab" element={<ProtectedRoute><CodeLabWrapper onNavigate={handleNavigate} /></ProtectedRoute>} />
+            <Route path="/live" element={<ProtectedRoute><CodeLabWrapper onNavigate={handleNavigate} /></ProtectedRoute>} />
+            <Route path="/html-playground" element={<ProtectedRoute><CodeLabWrapper onNavigate={handleNavigate} defaultLang="html" /></ProtectedRoute>} />
+            <Route path="/playground" element={<ProtectedRoute><CodeLabWrapper onNavigate={handleNavigate} defaultLang="html" /></ProtectedRoute>} />
+            <Route path="/sandbox" element={<ProtectedRoute><CodeLabWrapper onNavigate={handleNavigate} defaultLang="html" /></ProtectedRoute>} />
+            <Route path="/projects" element={<ProtectedRoute><ProjectsPage onNavigate={handleNavigate} /></ProtectedRoute>} />
+            <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+            <Route path="/account" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+            <Route path="/progress" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+            <Route path="/certificates" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+
+            {/* Fallback */}
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        )}
+      </main>
+
+      {!isCodeLabRoute && <Footer onNavigate={handleNavigate} />}
+
+      <SearchModal
+        isOpen={searchModalOpen}
+        onClose={() => setSearchModalOpen(false)}
+        onNavigate={handleNavigate}
+      />
+    </div>
+  );
+};
+
+export default function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
       if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
@@ -71,12 +294,11 @@ export default function App() {
         if (saved === 'light' || saved === 'dark') return saved;
       }
     } catch {
-      // Fallback if localStorage is inaccessible or throws SecurityError
+      // Fallback if localStorage is inaccessible
     }
-    return 'dark'; // Default to modern dark developer theme
+    return 'dark';
   });
 
-  // Apply theme to document
   useEffect(() => {
     try {
       const root = document.documentElement;
@@ -94,202 +316,21 @@ export default function App() {
         localStorage.setItem('eduqora-theme', theme);
       }
     } catch {
-      // ignore storage quota / security errors
+      // ignore storage quota errors
     }
   }, [theme]);
 
   const toggleTheme = () => {
-    setTheme(prev => (prev === 'dark' ? 'light' : 'dark'));
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
-
-  // Synchronize route hash changes & handle direct path navigation
-  useEffect(() => {
-    const initial = getInitialRoute();
-    if (initial !== '#/' && (!window.location.hash || window.location.hash === '#')) {
-      window.location.hash = initial;
-    }
-
-    const handleHashChange = () => {
-      setCurrentHash(window.location.hash || '#/');
-      window.scrollTo(0, 0);
-    };
-    window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
-  }, []);
-
-  const navigate = (route: string) => {
-    window.location.hash = route;
-    setCurrentHash(route);
-    window.scrollTo(0, 0);
-  };
-
-  // Parse current route and query parameters
-  const [routePath, queryString] = currentHash.split('?');
-  const queryParams = new URLSearchParams(queryString || '');
-  const pathParts = routePath.replace(/^#\/?/, '').split('/').filter(Boolean);
-
-  // Synchronize SEO Title, Meta Description, Canonical URL, OpenGraph & Structured Data
-  useEffect(() => {
-    const meta = getRouteMetadata(pathParts);
-    updatePageSEO(meta);
-  }, [currentHash]);
-
-  const renderRoute = () => {
-    // 1. Home
-    if (pathParts.length === 0) {
-      return <HomePage onNavigate={navigate} />;
-    }
-
-    const firstSegment = pathParts[0];
-
-    // 2. Learn tracks & lessons (also support /languages)
-    if (firstSegment === 'learn' || firstSegment === 'languages') {
-      if (pathParts.length === 1) {
-        return <LearnPage onNavigate={navigate} />;
-      }
-      if (pathParts.length === 2) {
-        return (
-          <LanguageDetailPage 
-            languageId={pathParts[1] as LanguageId} 
-            onNavigate={navigate} 
-          />
-        );
-      }
-      if (pathParts.length >= 3) {
-        if (pathParts[1] === 'html' && (pathParts[2] === 'html-reference' || pathParts[2] === 'reference' || pathParts[2] === 'tags')) {
-          const tagId = pathParts[3] || undefined;
-          return <HtmlReferencePage initialTagId={tagId} onNavigate={navigate} />;
-        }
-        return (
-          <LessonDetailPage
-            languageId={pathParts[1] as LanguageId}
-            lessonId={pathParts[2]}
-            onNavigate={navigate}
-          />
-        );
-      }
-    }
-
-    // 2.5. HTML Reference Hub
-    if (firstSegment === 'html-reference' || firstSegment === 'html-tags' || firstSegment === 'tags') {
-      const tagId = pathParts[1] || undefined;
-      return <HtmlReferencePage initialTagId={tagId} onNavigate={navigate} />;
-    }
-
-    // 2.6. HTML + CSS + JS Practice Workbench
-    if (firstSegment === 'html-practice' || firstSegment === 'practice') {
-      return <HtmlPracticePage onNavigate={navigate} />;
-    }
-
-    // Legacy/alias redirect to Code Lab
-    if (firstSegment === 'html-playground' || firstSegment === 'playground' || firstSegment === 'sandbox') {
-      return <CodeLabPage initialLang="html" onNavigate={navigate} />;
-    }
-
-    // 2.7. DSA with HTML — Learn, Visualize, and Practice
-    if (firstSegment === 'dsa') {
-      const topicId = pathParts[1] || undefined;
-      return <DsaPage initialTopicId={topicId} onNavigate={navigate} />;
-    }
-
-    // 2.8. DSA Questions & Answers Hub & Interactive Code Solver
-    if (
-      firstSegment === 'dsa-questions' || 
-      firstSegment === 'dsa-qa' || 
-      firstSegment === 'questions' || 
-      firstSegment === 'interview-prep' ||
-      firstSegment === 'coding-challenges'
-    ) {
-      const qId = pathParts[1] || undefined;
-      return <DsaQuestionsPage initialQuestionId={qId} onNavigate={navigate} />;
-    }
-
-    // 2.9. Topic-Wise Assessment Quiz System
-    if (firstSegment === 'quiz' || firstSegment === 'quizzes') {
-      return <QuizPage onNavigate={navigate} />;
-    }
-
-    // 3. Codevaible Code Lab IDE (supports code-lab, code, codelab, and live)
-    if (firstSegment === 'code-lab' || firstSegment === 'code' || firstSegment === 'codelab' || firstSegment === 'live') {
-      const projId = queryParams.get('project') || undefined;
-      const tmplId = queryParams.get('template') || undefined;
-      const lang = (queryParams.get('lang') as LanguageId) || undefined;
-      return (
-        <CodeLabPage
-          projectId={projId}
-          templateId={tmplId}
-          initialLang={lang}
-          onNavigate={navigate}
-        />
-      );
-    }
-
-    // 4. Projects Hub
-    if (firstSegment === 'projects') {
-      return <ProjectsPage onNavigate={navigate} />;
-    }
-
-    // 5. Dashboard
-    if (firstSegment === 'dashboard') {
-      return <DashboardPage onNavigate={navigate} />;
-    }
-
-    // 6. Resources & Cheat Sheets
-    if (firstSegment === 'resources') {
-      return <ResourcesPage onNavigate={navigate} />;
-    }
-
-    // 7. Auth & Account Profile
-    if (firstSegment === 'login' || firstSegment === 'account' || firstSegment === 'auth') {
-      return <AuthPage onNavigate={navigate} />;
-    }
-
-    // 8. About Page
-    if (firstSegment === 'about') {
-      return <AboutPage onNavigate={navigate} />;
-    }
-
-    // 9. Contact Page
-    if (firstSegment === 'contact') {
-      return <ContactPage onNavigate={navigate} />;
-    }
-
-    // Fallback to Home
-    return <HomePage onNavigate={navigate} />;
-  };
-
-  const isCodeLabRoute = ['code-lab', 'code', 'codelab', 'live'].includes(pathParts[0]);
 
   return (
-    <ToastProvider>
-      <div className="min-h-[100dvh] w-full max-w-full overflow-x-hidden flex flex-col bg-[#fafbfc] dark:bg-[#090d16] text-slate-900 dark:text-slate-100 font-['Plus_Jakarta_Sans',sans-serif] selection:bg-indigo-500 selection:text-white transition-colors duration-200">
-        
-        {/* Global Navigation Bar */}
-        <Navbar
-          onOpenSearch={() => setSearchModalOpen(true)}
-          currentRoute={currentHash}
-          onNavigate={navigate}
-          theme={theme}
-          onToggleTheme={toggleTheme}
-        />
-
-        {/* Page Content */}
-        <div className="flex-1">
-          {renderRoute()}
-        </div>
-
-        {/* Global Footer (hidden inside full IDE mode to maximize editor space) */}
-        {!isCodeLabRoute && (
-          <Footer onNavigate={navigate} />
-        )}
-
-        {/* Global Command/Search Palette (Ctrl+K / Cmd+K) */}
-        <SearchModal
-          isOpen={searchModalOpen}
-          onClose={() => setSearchModalOpen(false)}
-          onNavigate={navigate}
-        />
-      </div>
-    </ToastProvider>
+    <AuthProvider>
+      <ToastProvider>
+        <HashRouter>
+          <AppShell theme={theme} onToggleTheme={toggleTheme} />
+        </HashRouter>
+      </ToastProvider>
+    </AuthProvider>
   );
 }

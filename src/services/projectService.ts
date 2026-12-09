@@ -3,6 +3,7 @@ import { PROJECT_TEMPLATES } from '../data/projectTemplates';
 import { storageService } from './storageService';
 import { authService } from './authService';
 import { firebaseService } from './firebaseService';
+import { supabaseService } from './supabaseService';
 
 export const projectService = {
   getProjects(): Project[] {
@@ -38,6 +39,10 @@ export const projectService = {
 
     const current = storageService.getProjects();
     storageService.saveProjects([newProject, ...current]);
+
+    if (supabaseService.isConfigured() && authService.isLoggedIn()) {
+      supabaseService.saveProject(newProject, authService.getCurrentUser().id).catch(() => {});
+    }
 
     authService.addXP(50, `Created Project ${newProject.title}`);
     storageService.addActivity({
@@ -138,6 +143,11 @@ export const projectService = {
 
     const current = storageService.getProjects();
     storageService.saveProjects([newProject, ...current]);
+
+    if (supabaseService.isConfigured() && authService.isLoggedIn()) {
+      supabaseService.saveProject(newProject, authService.getCurrentUser().id).catch(() => {});
+    }
+
     return newProject;
   },
 
@@ -151,6 +161,10 @@ export const projectService = {
       storageService.saveProjects(current);
     } else {
       storageService.saveProjects([stamped, ...current]);
+    }
+
+    if (supabaseService.isConfigured() && authService.isLoggedIn()) {
+      supabaseService.saveProject(stamped, authService.getCurrentUser().id).catch(() => {});
     }
   },
 
@@ -173,6 +187,11 @@ export const projectService = {
 
     const current = storageService.getProjects();
     storageService.saveProjects([duplicated, ...current]);
+
+    if (supabaseService.isConfigured() && authService.isLoggedIn()) {
+      supabaseService.saveProject(duplicated, authService.getCurrentUser().id).catch(() => {});
+    }
+
     return duplicated;
   },
 
@@ -181,6 +200,11 @@ export const projectService = {
     const filtered = current.filter(p => p.id !== id);
     if (filtered.length === current.length) return false;
     storageService.saveProjects(filtered);
+
+    if (supabaseService.isConfigured() && authService.isLoggedIn()) {
+      supabaseService.deleteProject(id, authService.getCurrentUser().id).catch(() => {});
+    }
+
     return true;
   },
 
@@ -203,16 +227,21 @@ export const projectService = {
   },
 
   /**
-   * Syncs all local projects to Firebase Cloud Firestore for the authenticated user
+   * Syncs all local projects to Cloud Database (Supabase primary, Firebase fallback)
    */
   async syncAllToCloud(userId: string): Promise<{ syncedCount: number; errors: string[] }> {
     const localProjects = storageService.getProjects();
     const errors: string[] = [];
     let syncedCount = 0;
+    const useSupabase = supabaseService.isConfigured();
 
     for (const project of localProjects) {
       try {
-        await firebaseService.saveProject(project, userId);
+        if (useSupabase) {
+          await supabaseService.saveProject(project, userId);
+        } else {
+          await firebaseService.saveProject(project, userId);
+        }
         syncedCount++;
       } catch (err: any) {
         errors.push(`Failed to sync ${project.title}: ${err.message || String(err)}`);
@@ -223,11 +252,14 @@ export const projectService = {
   },
 
   /**
-   * Fetches projects stored in Firestore and merges them with local projects
+   * Fetches projects stored in Cloud Database and merges them with local projects
    */
   async fetchCloudProjects(userId: string): Promise<Project[]> {
     try {
-      const cloudProjects = await firebaseService.getUserProjects(userId);
+      const cloudProjects = supabaseService.isConfigured()
+        ? await supabaseService.getUserProjects(userId)
+        : await firebaseService.getUserProjects(userId);
+
       if (cloudProjects && cloudProjects.length > 0) {
         const localProjects = storageService.getProjects();
         const map = new Map<string, Project>();
@@ -245,7 +277,7 @@ export const projectService = {
         return merged;
       }
     } catch (err) {
-      console.warn('Could not fetch cloud projects from Firestore:', err);
+      console.warn('Could not fetch cloud projects:', err);
     }
     return storageService.getProjects();
   }

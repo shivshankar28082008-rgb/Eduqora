@@ -29,23 +29,23 @@ const HTML_SUGGESTIONS: CodeSuggestion[] = [
   {
     label: 'div',
     kind: 'tag',
-    detail: '<div>...</div>',
+    detail: '<div></div>',
     documentation: 'Generic flow container for grouping content and layout styling.',
-    insertText: '<div className="">\n  \n</div>',
-    cursorOffset: 17
+    insertText: '<div></div>',
+    cursorOffset: 5
   },
   {
     label: 'button',
     kind: 'tag',
-    detail: '<button>...</button>',
-    documentation: 'Clickable interactive button element with type, onclick, and classes.',
-    insertText: '<button type="button">\n  \n</button>',
-    cursorOffset: 24
+    detail: '<button></button>',
+    documentation: 'Clickable interactive button element.',
+    insertText: '<button></button>',
+    cursorOffset: 8
   },
   {
     label: 'h1',
     kind: 'tag',
-    detail: '<h1>...</h1>',
+    detail: '<h1></h1>',
     documentation: 'Top-level primary page heading.',
     insertText: '<h1></h1>',
     cursorOffset: 4
@@ -53,7 +53,7 @@ const HTML_SUGGESTIONS: CodeSuggestion[] = [
   {
     label: 'h2',
     kind: 'tag',
-    detail: '<h2>...</h2>',
+    detail: '<h2></h2>',
     documentation: 'Secondary sub-heading.',
     insertText: '<h2></h2>',
     cursorOffset: 4
@@ -61,7 +61,7 @@ const HTML_SUGGESTIONS: CodeSuggestion[] = [
   {
     label: 'p',
     kind: 'tag',
-    detail: '<p>...</p>',
+    detail: '<p></p>',
     documentation: 'Paragraph text element for prose and copy.',
     insertText: '<p></p>',
     cursorOffset: 3
@@ -69,7 +69,7 @@ const HTML_SUGGESTIONS: CodeSuggestion[] = [
   {
     label: 'span',
     kind: 'tag',
-    detail: '<span>...</span>',
+    detail: '<span></span>',
     documentation: 'Inline generic container for text phrasing.',
     insertText: '<span></span>',
     cursorOffset: 6
@@ -77,66 +77,66 @@ const HTML_SUGGESTIONS: CodeSuggestion[] = [
   {
     label: 'a',
     kind: 'tag',
-    detail: '<a href="...">...</a>',
-    documentation: 'Hyperlink anchor element pointing to an external or internal URL.',
-    insertText: '<a href="#" target="_blank"></a>',
-    cursorOffset: 27
+    detail: '<a></a>',
+    documentation: 'Hyperlink anchor element.',
+    insertText: '<a></a>',
+    cursorOffset: 3
   },
   {
     label: 'img',
     kind: 'tag',
-    detail: '<img src="" alt="" />',
+    detail: '<img src="" alt="">',
     documentation: 'Embeds an image from an absolute or relative source URI.',
-    insertText: '<img src="" alt="" />',
+    insertText: '<img src="" alt="">',
     cursorOffset: 10
   },
   {
     label: 'input',
     kind: 'tag',
-    detail: '<input type="text" />',
+    detail: '<input type="text">',
     documentation: 'Form input field accepting user data entry.',
-    insertText: '<input type="text" placeholder="" />',
-    cursorOffset: 27
+    insertText: '<input type="text">',
+    cursorOffset: 17
   },
   {
     label: 'form',
     kind: 'tag',
-    detail: '<form>...</form>',
+    detail: '<form></form>',
     documentation: 'Interactive form container for user submissions.',
-    insertText: '<form onsubmit="return false;">\n  \n</form>',
-    cursorOffset: 33
+    insertText: '<form></form>',
+    cursorOffset: 6
   },
   {
     label: 'ul',
     kind: 'tag',
-    detail: '<ul><li></li></ul>',
+    detail: '<ul></ul>',
     documentation: 'Unordered list container.',
-    insertText: '<ul>\n  <li>Item 1</li>\n  <li>Item 2</li>\n</ul>',
-    cursorOffset: 13
+    insertText: '<ul></ul>',
+    cursorOffset: 4
   },
   {
     label: 'table',
-    kind: 'snippet',
-    detail: '<table>...</table>',
-    documentation: 'Tabular data container with thead, tr, th, tbody, and td cells.',
-    insertText: '<table>\n  <thead>\n    <tr><th>Header</th></tr>\n  </thead>\n  <tbody>\n    <tr><td>Data</td></tr>\n  </tbody>\n</table>',
-    cursorOffset: 31
+    kind: 'tag',
+    detail: '<table></table>',
+    documentation: 'HTML table container.',
+    insertText: '<table></table>',
+    cursorOffset: 7
   },
   {
     label: 'script',
     kind: 'tag',
-    detail: '<script>...</script>',
+    detail: '<script></script>',
     documentation: 'Embeds client-side JavaScript execution block.',
-    insertText: '<script>\n  \n</script>',
-    cursorOffset: 10
+    insertText: '<script></script>',
+    cursorOffset: 8
   },
   {
     label: 'style',
     kind: 'tag',
-    detail: '<style>...</style>',
+    detail: '<style></style>',
     documentation: 'Embeds document stylesheet CSS rules.',
-    insertText: '<style>\n  \n</style>',
-    cursorOffset: 9
+    insertText: '<style></style>',
+    cursorOffset: 7
   }
 ];
 

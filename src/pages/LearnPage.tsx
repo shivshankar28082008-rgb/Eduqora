@@ -170,6 +170,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
                       className="w-full h-full"
                       src={lang.videoEmbedUrl}
                       title={`${lang.name} Video Tutorial`}
+                      loading="lazy"
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                       referrerPolicy="strict-origin-when-cross-origin"
                       allowFullScreen

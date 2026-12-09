@@ -518,6 +518,7 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
 
   return (
     <div className={`flex flex-col w-full ${isFullscreen ? 'fixed inset-0 z-50 bg-[#090d16]' : 'h-[calc(100dvh-57px)] sm:h-[calc(100dvh-64px)] max-h-[calc(100dvh-57px)] sm:max-h-[calc(100dvh-64px)] bg-[#090d16] text-[#f1f5f9]'}`}>
+      <h1 className="sr-only">Codevaible Code Lab — Online HTML &amp; CSS Code Editor and Live Preview</h1>
       
       {/* 1. CODE LAB TOOLBAR */}
       <div className="flex items-center justify-between px-2 sm:px-4 py-2 bg-[#090d16] border-b border-slate-800 text-xs gap-1.5 sm:gap-2 select-none shrink-0">

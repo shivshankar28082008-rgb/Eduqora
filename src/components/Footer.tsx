@@ -1,20 +1,31 @@
 import React from 'react';
 import { Logo } from './Logo';
+import { toCrawlableHref } from '../services/seoService';
 
 interface FooterProps {
   onNavigate: (route: string) => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
+  const handleLinkClick = (e: React.MouseEvent<HTMLAnchorElement>, route: string) => {
+    e.preventDefault();
+    onNavigate(route);
+  };
+
   return (
     <footer className="border-t border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#070b12] text-slate-600 dark:text-slate-400">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 lg:gap-12">
           {/* Brand Col */}
           <div className="md:col-span-2 space-y-4">
-            <button onClick={() => onNavigate('#/')} className="text-left" aria-label="Codevaible Home">
+            <a
+              href={toCrawlableHref('#/')}
+              onClick={(e) => handleLinkClick(e, '#/')}
+              className="inline-block text-left no-underline"
+              aria-label="Codevaible Home"
+            >
               <Logo size={38} showTagline={true} />
-            </button>
+            </a>
             <p className="text-sm leading-relaxed text-slate-500 dark:text-slate-400 max-w-sm">
               Learn programming, write code, run projects, and build real-world applications — all in one place.
             </p>
@@ -28,34 +39,54 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
 
           {/* Column: Company */}
           <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-200 mb-4">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-200 mb-4">
               Company
-            </h4>
+            </h2>
             <ul className="space-y-2.5 text-sm">
               <li>
-                <button onClick={() => onNavigate('#/about')} className="hover:text-indigo-600 dark:hover:text-indigo-400 transition">
+                <a
+                  href={toCrawlableHref('#/about')}
+                  onClick={(e) => handleLinkClick(e, '#/about')}
+                  className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
+                >
                   About Codevaible
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => onNavigate('#/contact')} className="hover:text-indigo-600 dark:hover:text-indigo-400 transition">
+                <a
+                  href={toCrawlableHref('#/contact')}
+                  onClick={(e) => handleLinkClick(e, '#/contact')}
+                  className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
+                >
                   Contact & Support
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => onNavigate('#/about')} className="hover:text-indigo-600 dark:hover:text-indigo-400 transition">
+                <a
+                  href={toCrawlableHref('#/about')}
+                  onClick={(e) => handleLinkClick(e, '#/about')}
+                  className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
+                >
                   Educational Mission
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => onNavigate('#/about')} className="hover:text-indigo-600 dark:hover:text-indigo-400 transition">
+                <a
+                  href={toCrawlableHref('#/about')}
+                  onClick={(e) => handleLinkClick(e, '#/about')}
+                  className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
+                >
                   Privacy Policy
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => onNavigate('#/about')} className="hover:text-indigo-600 dark:hover:text-indigo-400 transition">
+                <a
+                  href={toCrawlableHref('#/about')}
+                  onClick={(e) => handleLinkClick(e, '#/about')}
+                  className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
+                >
                   Terms of Service
-                </button>
+                </a>
               </li>
             </ul>
           </div>

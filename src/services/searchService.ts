@@ -25,6 +25,18 @@ export const searchService = {
       });
     }
 
+    // Quick Match: Game Zone & HTML Balloon Challenge
+    if ('game zone'.includes(q) || 'gamezone'.includes(q) || 'games'.includes(q) || 'balloon'.includes(q) || 'html'.includes(q)) {
+      results.push({
+        id: 'nav-game-zone',
+        type: 'resource',
+        title: 'Game Zone — HTML Balloon Challenge',
+        subtitle: 'Interactive HTML5 Coding Game & Daily Challenges',
+        description: 'Pop floating code balloons, arrange HTML structure, earn XP & coins across 10 progressive levels.',
+        url: '#/game-zone',
+      });
+    }
+
     // 1. Search Languages
     LANGUAGES_DATA.forEach(lang => {
       if (

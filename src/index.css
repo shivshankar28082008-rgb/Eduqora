@@ -142,3 +142,44 @@ body {
   background: rgba(148, 163, 184, 0.45);
 }
 
+/* Game Zone: Compositor-only balloon float & pop animations */
+@keyframes cvBalloonFloat {
+  0%, 100% {
+    transform: translateY(0px) rotate(-1.5deg);
+  }
+  50% {
+    transform: translateY(-14px) rotate(1.5deg);
+  }
+}
+
+@keyframes cvBalloonPop {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  60% {
+    transform: scale(1.24);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+
+.cv-balloon-float {
+  animation: cvBalloonFloat var(--float-dur, 6s) ease-in-out var(--float-delay, 0s) infinite;
+  will-change: transform;
+}
+
+.cv-balloon-pop {
+  animation: cvBalloonPop 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-balloon-float {
+    animation: none;
+  }
+}
+
+

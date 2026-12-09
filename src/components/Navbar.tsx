@@ -21,10 +21,12 @@ import {
   Network,
   FileCode,
   HelpCircle,
-  CheckSquare
+  CheckSquare,
+  Gamepad2
 } from 'lucide-react';
 import { authService } from '../services/authService';
-import { storageService } from '../services/storageService';
+import { useAuth } from '../contexts/AuthContext';
+import { toCrawlableHref } from '../services/seoService';
 import { UserProfile } from '../types';
 
 interface NavbarProps {
@@ -59,6 +61,15 @@ export const Navbar: React.FC<NavbarProps> = ({
     setUser(authService.getCurrentUser());
   }, [currentRoute]);
 
+  useEffect(() => {
+    const unsubscribe = authService.subscribeAuthState((updatedUser) => {
+      setUser(updatedUser);
+    });
+    return unsubscribe;
+  }, []);
+
+  const { isAuthenticated, isEmailVerified, signOut, loading: authLoading, profile: sbProfile, user: sbUser } = useAuth();
+
   const navLinks = [
     { label: 'Home', route: '#/', icon: Home },
     { label: 'Code Lab', route: '#/code-lab', icon: Code2, highlight: true, badge: 'LIVE' },
@@ -67,6 +78,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     { label: 'DSA', route: '#/dsa', icon: Network, highlight: true },
     { label: 'DSA Q&A', route: '#/dsa-questions', icon: HelpCircle, badge: 'SOLVE' },
     { label: 'Quizzes', route: '#/quiz', icon: CheckSquare },
+    { label: 'Game Zone', route: '#/game-zone', icon: Gamepad2 },
     { label: 'Projects', route: '#/projects', icon: FolderGit2 },
   ];
 
@@ -76,7 +88,21 @@ export const Navbar: React.FC<NavbarProps> = ({
     setUserDropdownOpen(false);
   };
 
-  const isLoggedIn = authService.isLoggedIn();
+  const handleLogoutClick = async () => {
+    setUserDropdownOpen(false);
+    setMobileMenuOpen(false);
+    try {
+      await signOut();
+      setUser(authService.getCurrentUser());
+      onNavigate('#/');
+    } catch {
+      // Ignore transient sign-out error
+    }
+  };
+
+  const isLoggedIn = !authLoading && isAuthenticated && isEmailVerified;
+  const displayName = sbProfile?.full_name || sbProfile?.username || user.name || sbUser?.email?.split('@')[0] || 'Student';
+  const displayEmail = sbUser?.email || user.email;
 
   return (
     <header
@@ -88,24 +114,33 @@ export const Navbar: React.FC<NavbarProps> = ({
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between">
         {/* Left: Codevaible Logo */}
-        <button
-          onClick={() => handleNav('#/')}
-          className="flex items-center gap-2 focus:outline-none group text-left"
+        <a
+          href={toCrawlableHref('#/')}
+          onClick={(e) => {
+            e.preventDefault();
+            handleNav('#/');
+          }}
+          className="flex items-center gap-2 focus:outline-none group text-left no-underline"
           aria-label="Codevaible Home"
         >
           <Logo />
-        </button>
+        </a>
 
         {/* Center: Desktop Navigation Links */}
-        <nav className="hidden md:flex items-center gap-1 bg-slate-100/70 dark:bg-slate-800/40 px-2 py-1 rounded-xl border border-slate-200/60 dark:border-slate-700/50">
+        <nav aria-label="Primary Navigation" className="hidden md:flex items-center gap-1 bg-slate-100/70 dark:bg-slate-800/40 px-2 py-1 rounded-xl border border-slate-200/60 dark:border-slate-700/50">
           {navLinks.map(link => {
             const isActive = currentRoute === link.route || (link.route !== '#/' && currentRoute.startsWith(link.route));
             const Icon = link.icon;
             return (
-              <button
+              <a
                 key={link.label}
-                onClick={() => handleNav(link.route)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                href={toCrawlableHref(link.route)}
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleNav(link.route);
+                }}
+                aria-current={isActive ? 'page' : undefined}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all no-underline whitespace-nowrap shrink-0 ${
                   isActive
                     ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-xs font-bold'
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/50 dark:hover:bg-slate-700/40'
@@ -118,7 +153,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     {link.badge}
                   </span>
                 )}
-              </button>
+              </a>
             );
           })}
         </nav>
@@ -157,11 +192,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                 className="flex items-center gap-2 pl-2 pr-2.5 py-1 rounded-xl bg-slate-100/90 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-indigo-400 transition"
               >
                 <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-indigo-500 to-violet-500 text-white text-xs font-bold flex items-center justify-center">
-                  {user.name.charAt(0).toUpperCase()}
+                  {displayName.charAt(0).toUpperCase()}
                 </div>
                 <div className="hidden sm:flex items-center gap-1.5 text-xs">
                   <span className="font-semibold text-slate-800 dark:text-slate-200 truncate max-w-[90px]">
-                    {user.name}
+                    {displayName}
                   </span>
                   <span className="flex items-center text-amber-500 font-bold">
                     <Flame className="w-3.5 h-3.5 fill-amber-500" />
@@ -177,8 +212,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onClick={e => e.stopPropagation()}
                 >
                   <div className="px-4 py-2 border-b border-slate-100 dark:border-slate-800">
-                    <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">{user.name}</p>
-                    <p className="text-[11px] text-slate-500 truncate">{user.email}</p>
+                    <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">{displayName}</p>
+                    <p className="text-[11px] text-slate-500 truncate">{displayEmail}</p>
                     <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 dark:border-slate-800/60 text-xs">
                       <span className="text-slate-500">Level {user.level}</span>
                       <span className="font-semibold text-indigo-600 dark:text-indigo-400">{user.xp} XP</span>
@@ -200,7 +235,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     My Projects
                   </button>
                   <button
-                    onClick={() => handleNav('#/login')}
+                    onClick={() => handleNav('#/profile')}
                     className="w-full text-left px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2"
                   >
                     <User className="w-4 h-4 text-slate-400" />
@@ -209,11 +244,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                   <div className="border-t border-slate-100 dark:border-slate-800 mt-1 pt-1">
                     <button
-                      onClick={() => {
-                        authService.logout();
-                        setUser(authService.getCurrentUser());
-                        setUserDropdownOpen(false);
-                      }}
+                      onClick={handleLogoutClick}
                       className="w-full text-left px-4 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/20"
                     >
                       Sign Out
@@ -231,10 +262,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                 Login
               </button>
               <button
-                onClick={() => handleNav('#/learn')}
+                onClick={() => handleNav(isAuthenticated && !isEmailVerified ? '#/verify-email' : '#/signup')}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs transition"
               >
-                <span>Get Started</span>
+                <span>{isAuthenticated && !isEmailVerified ? 'Verify Email' : 'Sign Up'}</span>
               </button>
             </div>
           )}
@@ -309,10 +340,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                 Dashboard
               </button>
               <button
-                onClick={() => handleNav('#/login')}
+                onClick={() => handleNav(isLoggedIn ? '#/profile' : '#/login')}
                 className="px-4 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold"
               >
-                {isLoggedIn ? 'Account' : 'Login / Register'}
+                {isLoggedIn ? 'Profile' : 'Login / Register'}
               </button>
             </div>
           </div>

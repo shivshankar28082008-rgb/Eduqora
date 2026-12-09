@@ -1,5 +1,70 @@
+import type { User as SupabaseAuthUser } from '@supabase/supabase-js';
 import { UserProfile } from '../types';
 import { storageService } from './storageService';
+import { supabaseService } from './supabaseService';
+
+type AuthListener = (user: UserProfile) => void;
+
+const authListeners = new Set<AuthListener>();
+let realtimeCleanup: (() => void) | null = null;
+
+function notifyAuthListeners(user: UserProfile): void {
+  authListeners.forEach((listener) => {
+    try {
+      listener(user);
+    } catch {
+      // Ignore subscriber errors
+    }
+  });
+}
+
+export function createGuestUser(): UserProfile {
+  return {
+    id: 'usr_guest',
+    name: 'Guest Learner',
+    email: '',
+    level: 1,
+    xp: 0,
+    streak: 0,
+    lastActiveDate: new Date().toISOString().split('T')[0],
+    joinedDate: new Date().toISOString().split('T')[0],
+    settings: {
+      theme: storageService.getTheme(),
+      editorFontSize: 14,
+      editorTheme: 'dark',
+      autoRun: true,
+    },
+  };
+}
+
+function stopUserRealtime(): void {
+  if (realtimeCleanup) {
+    realtimeCleanup();
+    realtimeCleanup = null;
+  }
+}
+
+function startUserRealtime(userId: string): void {
+  stopUserRealtime();
+  if (!supabaseService.isConfigured()) return;
+
+  realtimeCleanup = supabaseService.subscribeToUserRealtime(userId, {
+    onProfileChange: (updatedProfile) => {
+      const current = storageService.getUser();
+      const merged: UserProfile = {
+        ...updatedProfile,
+        email: updatedProfile.email || current.email,
+      };
+      storageService.saveUser(merged);
+      notifyAuthListeners(merged);
+    },
+    onProjectsChange: () => {
+      import('./projectService')
+        .then(({ projectService }) => projectService.fetchCloudProjects(userId))
+        .catch(() => {});
+    },
+  });
+}
 
 export const authService = {
   getCurrentUser(): UserProfile {
@@ -8,208 +73,90 @@ export const authService = {
 
   isLoggedIn(): boolean {
     const user = storageService.getUser();
-    return !!user && user.email !== '';
+    return !!user && user.email !== '' && user.id !== 'usr_guest';
+  },
+
+  subscribeAuthState(listener: AuthListener): () => void {
+    authListeners.add(listener);
+    return () => {
+      authListeners.delete(listener);
+    };
   },
 
   /**
-   * Real Google Authentication via Firebase Popup
+   * Synchronizes an authenticated Supabase user + database profile into app storage/subscribers.
+   * Called strictly by AuthContext after real Supabase session verification.
    */
-  async loginWithGoogle(): Promise<{ success: boolean; user: UserProfile }> {
-    try {
-      const { firebaseService } = await import('./firebaseService');
-      const fbUser = await firebaseService.signInWithGoogle();
-      const existing = storageService.getUser();
-      const updated: UserProfile = {
-        ...existing,
-        id: fbUser.uid,
-        name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Learner',
-        email: fbUser.email || 'user@codevaible.dev',
-        lastActiveDate: new Date().toISOString().split('T')[0],
-      };
-      storageService.saveUser(updated);
+  syncAuthenticatedUser(
+    sbUser: SupabaseAuthUser,
+    dbProfile?: {
+      username?: string | null;
+      full_name?: string | null;
+      avatar_url?: string | null;
+      level?: number;
+      xp?: number;
+      streak?: number;
+      last_active_date?: string;
+      joined_date?: string;
+      settings?: UserProfile['settings'];
+    } | null
+  ): UserProfile {
+    const existingLocal = storageService.getUser();
+    const isSameUser = existingLocal.id === sbUser.id;
+    const base = supabaseService.buildProfileFromAuthUser(
+      sbUser,
+      isSameUser ? existingLocal : undefined
+    );
 
-      // Attempt to load existing cloud profile or save new
-      try {
-        const cloudProfile = await firebaseService.getUserProfile(fbUser.uid);
-        if (cloudProfile) {
-          const merged: UserProfile = {
-            ...cloudProfile,
-            name: fbUser.displayName || cloudProfile.name,
-            email: fbUser.email || cloudProfile.email,
-            lastActiveDate: new Date().toISOString().split('T')[0],
-          };
-          storageService.saveUser(merged);
-          return { success: true, user: merged };
-        } else {
-          await firebaseService.saveUserProfile(updated);
-        }
-      } catch (err) {
-        console.warn('Could not sync user profile with Firestore:', err);
-      }
-
-      storageService.addActivity({
-        type: 'streak_maintained',
-        title: 'Logged in with Google',
-        detail: `Welcome back, ${updated.name}! Connected to Firebase cloud.`,
-        xpGained: 10,
-      });
-
-      return { success: true, user: updated };
-    } catch (err: any) {
-      console.error('Firebase Google Login failed:', err);
-      throw err;
-    }
-  },
-
-  /**
-   * Firebase Email & Password Login
-   */
-  async loginWithFirebase(email: string, pass: string): Promise<{ success: boolean; user: UserProfile }> {
-    try {
-      const { firebaseService } = await import('./firebaseService');
-      const fbUser = await firebaseService.signInWithEmail(email, pass);
-      const existing = storageService.getUser();
-      const updated: UserProfile = {
-        ...existing,
-        id: fbUser.uid,
-        name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Learner',
-        email: fbUser.email || email,
-        lastActiveDate: new Date().toISOString().split('T')[0],
-      };
-      storageService.saveUser(updated);
-
-      try {
-        const cloudProfile = await firebaseService.getUserProfile(fbUser.uid);
-        if (cloudProfile) {
-          storageService.saveUser(cloudProfile);
-          return { success: true, user: cloudProfile };
-        } else {
-          await firebaseService.saveUserProfile(updated);
-        }
-      } catch {
-        // Continue with local profile
-      }
-
-      return { success: true, user: updated };
-    } catch (err) {
-      throw err;
-    }
-  },
-
-  /**
-   * Firebase Email & Password Signup
-   */
-  async signupWithFirebase(name: string, email: string, pass: string): Promise<{ success: boolean; user: UserProfile }> {
-    try {
-      const { firebaseService } = await import('./firebaseService');
-      const fbUser = await firebaseService.signUpWithEmail(name, email, pass);
-      const newUser: UserProfile = {
-        id: fbUser.uid,
-        name: name || fbUser.displayName || 'New Learner',
-        email: email || fbUser.email || 'student@codevaible.dev',
-        level: 1,
-        xp: 50,
-        streak: 1,
-        lastActiveDate: new Date().toISOString().split('T')[0],
-        joinedDate: new Date().toISOString().split('T')[0],
-        settings: {
-          theme: 'dark',
-          editorFontSize: 14,
-          editorTheme: 'dark',
-          autoRun: true,
-        },
-      };
-      storageService.saveUser(newUser);
-
-      try {
-        await firebaseService.saveUserProfile(newUser);
-      } catch (err) {
-        console.warn('Could not save initial profile to Firestore:', err);
-      }
-
-      storageService.addActivity({
-        type: 'streak_maintained',
-        title: 'Welcome to Codevaible Cloud!',
-        detail: 'Firebase account registered. +50 Welcome XP.',
-        xpGained: 50,
-      });
-
-      return { success: true, user: newUser };
-    } catch (err) {
-      throw err;
-    }
-  },
-
-  login(email: string, _password?: string): { success: boolean; user: UserProfile } {
-    const user = storageService.getUser();
-    const updated: UserProfile = {
-      ...user,
-      email: email || 'student@codevaible.dev',
-      name: email.split('@')[0] || 'Learner',
+    const synced: UserProfile = {
+      ...base,
+      name:
+        dbProfile?.full_name ||
+        dbProfile?.username ||
+        base.name,
+      email: sbUser.email || base.email,
+      avatar: dbProfile?.avatar_url || base.avatar,
+      level: typeof dbProfile?.level === 'number' ? dbProfile.level : base.level,
+      xp: typeof dbProfile?.xp === 'number' ? dbProfile.xp : base.xp,
+      streak: typeof dbProfile?.streak === 'number' ? dbProfile.streak : base.streak,
+      lastActiveDate: dbProfile?.last_active_date || new Date().toISOString().split('T')[0],
+      joinedDate: dbProfile?.joined_date || base.joinedDate,
+      settings: dbProfile?.settings ? { ...base.settings, ...dbProfile.settings } : base.settings,
     };
-    storageService.saveUser(updated);
-    storageService.addActivity({
-      type: 'streak_maintained',
-      title: 'Logged in to Codevaible',
-      detail: `Welcome back, ${updated.name}! Ready to code.`,
-      xpGained: 5,
-    });
-    return { success: true, user: updated };
+
+    storageService.saveUser(synced);
+    notifyAuthListeners(synced);
+    startUserRealtime(sbUser.id);
+
+    import('./projectService')
+      .then(({ projectService }) => projectService.fetchCloudProjects(sbUser.id))
+      .catch(() => {});
+
+    return synced;
   },
 
-  signup(name: string, email: string): { success: boolean; user: UserProfile } {
-    const newUser: UserProfile = {
-      id: 'usr_' + Date.now(),
-      name: name || 'New Learner',
-      email: email || 'student@codevaible.dev',
-      level: 1,
-      xp: 50,
-      streak: 1,
-      lastActiveDate: new Date().toISOString().split('T')[0],
-      joinedDate: new Date().toISOString().split('T')[0],
-      settings: {
-        theme: 'dark',
-        editorFontSize: 14,
-        editorTheme: 'dark',
-        autoRun: true,
-      },
-    };
-    storageService.saveUser(newUser);
-    storageService.addActivity({
-      type: 'streak_maintained',
-      title: 'Welcome to Codevaible!',
-      detail: 'Account created. You earned +50 Welcome XP.',
-      xpGained: 50,
-    });
-    return { success: true, user: newUser };
+  clearToGuest(): UserProfile {
+    stopUserRealtime();
+    const guest = createGuestUser();
+    storageService.saveUser(guest);
+    notifyAuthListeners(guest);
+    return guest;
   },
 
-  logout(): void {
-    import('./firebaseService').then(({ firebaseService }) => firebaseService.signOut()).catch(() => {});
-    const guestUser: UserProfile = {
-      id: 'usr_guest',
-      name: 'Guest Learner',
-      email: '',
-      level: 1,
-      xp: 0,
-      streak: 0,
-      lastActiveDate: new Date().toISOString().split('T')[0],
-      joinedDate: new Date().toISOString().split('T')[0],
-      settings: {
-        theme: storageService.getTheme(),
-        editorFontSize: 14,
-        editorTheme: 'dark',
-        autoRun: true,
-      },
-    };
-    storageService.saveUser(guestUser);
+  async loginWithGoogle(): Promise<void> {
+    await supabaseService.signInWithGoogle();
   },
 
-  addXP(amount: number, reason: string): { newXp: number; newLevel: number; leveledUp: boolean } {
+  async logout(): Promise<void> {
+    stopUserRealtime();
+    await supabaseService.signOut();
+    this.clearToGuest();
+  },
+
+  addXP(amount: number, _reason: string): { newXp: number; newLevel: number; leveledUp: boolean } {
     const user = storageService.getUser();
     const prevLevel = user.level;
     const newXp = user.xp + amount;
-    // Each 100 XP is a level
     const newLevel = Math.max(1, Math.floor(newXp / 100) + 1);
     const leveledUp = newLevel > prevLevel;
 
@@ -219,6 +166,11 @@ export const authService = {
       level: newLevel,
     };
     storageService.saveUser(updated);
+    notifyAuthListeners(updated);
+
+    if (supabaseService.isConfigured() && this.isLoggedIn()) {
+      supabaseService.saveUserProfile(updated).catch(() => {});
+    }
 
     return { newXp, newLevel, leveledUp };
   },
@@ -242,6 +194,12 @@ export const authService = {
       lastActiveDate: today,
     };
     storageService.saveUser(updated);
+    notifyAuthListeners(updated);
+
+    if (supabaseService.isConfigured() && this.isLoggedIn()) {
+      supabaseService.saveUserProfile(updated).catch(() => {});
+    }
+
     return newStreak;
   },
 
@@ -255,9 +213,13 @@ export const authService = {
       },
     };
     storageService.saveUser(updated);
+    notifyAuthListeners(updated);
     if (settings.theme) {
       storageService.saveTheme(settings.theme);
     }
+    if (supabaseService.isConfigured() && this.isLoggedIn()) {
+      supabaseService.saveUserProfile(updated).catch(() => {});
+    }
     return updated;
-  }
+  },
 };

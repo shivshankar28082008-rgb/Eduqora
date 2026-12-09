@@ -3,10 +3,17 @@
 # Optimized for Google Search and Modern Web Crawlers
 # ====================================================================
 
+User-agent: Googlebot
+Allow: /
+Disallow: /account
+Disallow: /dashboard
+Disallow: /login
+Disallow: /auth
+Disallow: /api/
+
 User-agent: *
 Allow: /
 Allow: /assets/
-Allow: /dist/
 Allow: /*.js$
 Allow: /*.css$
 Allow: /*.png$
@@ -15,6 +22,7 @@ Allow: /*.jpeg$
 Allow: /*.webp$
 Allow: /*.svg$
 Allow: /*.json$
+Allow: /*.xml$
 
 # Disallow strictly private / user account dashboard paths
 Disallow: /account
@@ -23,5 +31,5 @@ Disallow: /login
 Disallow: /auth
 Disallow: /api/
 
-# Sitemap location
-Sitemap: https://codevaible.com/sitemap.xml
+# Canonical Sitemap Location
+Sitemap: https://codevaible.unigrova.com/sitemap.xml

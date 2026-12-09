@@ -6,6 +6,13 @@ import os from 'os';
 import { spawn, execFile } from 'child_process';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createServer as createViteServer } from 'vite';
+import { parseHtmlIntoFragments, validateFragmentArrangement } from './src/utils/htmlGameEngine';
+import {
+  GAME_LEVELS,
+  REWARD_CONFIG,
+  getDailyChallengeForDate,
+  getTodayDateKey,
+} from './src/data/gameData';
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '3000', 10);
@@ -198,6 +205,276 @@ const firebaseSyncHandler = (req: express.Request, res: express.Response) => {
 app.post('/api/firebase/sync', firebaseSyncHandler);
 app.post('/Codevaible/api/firebase/sync', firebaseSyncHandler);
 app.post('/Eduqora/api/firebase/sync', firebaseSyncHandler);
+
+// ----------------------------------------------------
+// API: SUPABASE DATABASE STATUS
+// ----------------------------------------------------
+const supabaseStatusHandler = (_req: express.Request, res: express.Response) => {
+  const projectId = process.env.VITE_SUPABASE_PROJECT_ID || 'xvupjdemgqwyvkaecvhw';
+  const region = process.env.VITE_SUPABASE_REGION || 'ap-northeast-1';
+  const url = process.env.VITE_SUPABASE_URL || `https://${projectId}.supabase.co`;
+  const configured = Boolean((process.env.VITE_SUPABASE_ANON_KEY || '').trim());
+
+  res.json({
+    status: configured ? 'connected' : 'awaiting_anon_key',
+    projectId,
+    region,
+    url,
+    configured,
+    realtimeAuth: true,
+    timestamp: Date.now(),
+  });
+};
+
+app.get('/api/supabase/status', supabaseStatusHandler);
+app.get('/Codevaible/api/supabase/status', supabaseStatusHandler);
+app.get('/Eduqora/api/supabase/status', supabaseStatusHandler);
+
+// ----------------------------------------------------
+// API: GAME ZONE SUBMISSION VALIDATION & REWARD ENGINE
+// ----------------------------------------------------
+// Tracks daily challenge claims and level coin claims per user during server lifetime
+// to block repeated coin/daily farming on the backend API.
+const serverClaimedDaily = new Map<string, Set<string>>();
+const serverClaimedLevelCoins = new Map<string, Set<number>>();
+
+const validateGameSubmissionHandler = (req: express.Request, res: express.Response) => {
+  try {
+    const body = req.body || {};
+    const {
+      userId = '',
+      mode = 'practice',
+      sourceType = 'custom',
+      levelNumber,
+      dailyDateKey,
+      sourceHtml = '',
+      submittedFragmentCodes = [],
+      mistakes = 0,
+      durationSeconds = 0,
+      heartsRemaining = 3,
+      currentStreak = 0,
+      clientClaimedCoinLevels = [],
+      clientCompletedDailyDates = [],
+      clientEarnedBadges = [],
+      clientCompletedLevels = [],
+      clientGamesPlayed = 0,
+    } = body;
+
+    if (mode !== 'practice' && mode !== 'challenge') {
+      return res.status(400).json({ valid: false, message: 'Invalid game mode.' });
+    }
+    if (!Array.isArray(submittedFragmentCodes) || submittedFragmentCodes.length === 0) {
+      return res.status(400).json({ valid: false, message: 'Submitted fragments cannot be empty.' });
+    }
+    if (typeof sourceHtml !== 'string' || sourceHtml.length > 15000) {
+      return res.status(400).json({ valid: false, message: 'Invalid HTML payload.' });
+    }
+
+    // Authoritative HTML source lookup for official levels and daily challenges
+    let authoritativeHtml = sourceHtml;
+    let parSeconds = 40;
+    let baseLevelXp = REWARD_CONFIG.challengeBaseXp;
+    let baseLevelCoins = REWARD_CONFIG.challengeBaseCoins;
+
+    if (sourceType === 'level') {
+      const lvl = GAME_LEVELS.find((l) => l.levelNumber === Number(levelNumber));
+      if (!lvl) {
+        return res.status(400).json({ valid: false, message: 'Unknown level number.' });
+      }
+      authoritativeHtml = lvl.starterHtml;
+      parSeconds = lvl.parSeconds;
+      baseLevelXp = lvl.baseXp;
+      baseLevelCoins = lvl.baseCoins;
+    } else if (sourceType === 'daily') {
+      const todayKey = getTodayDateKey();
+      const targetKey = typeof dailyDateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dailyDateKey)
+        ? dailyDateKey
+        : todayKey;
+      const daily = getDailyChallengeForDate(targetKey);
+      authoritativeHtml = daily.starterHtml;
+      parSeconds = 50;
+      baseLevelXp = daily.bonusXp;
+      baseLevelCoins = daily.bonusCoins;
+    }
+
+    const expectedFragments = parseHtmlIntoFragments(authoritativeHtml);
+    if (expectedFragments.length === 0) {
+      return res.status(400).json({ valid: false, message: 'Could not parse expected HTML fragments.' });
+    }
+
+    const mappedSubmitted = submittedFragmentCodes.map((code: unknown, idx: number) => {
+      const raw = typeof code === 'string' ? code : '';
+      const matchedExpected = expectedFragments.find((f) => f.normalized === raw.replace(/\s+/g, ' ').trim());
+      return {
+        id: `sub-${idx}`,
+        orderIndex: idx,
+        code: raw,
+        normalized: raw.replace(/\s+/g, ' ').trim(),
+        kind: matchedExpected?.kind || 'text',
+        tagName: matchedExpected?.tagName,
+        hint: '',
+        balloonColor: '#4f46e5',
+        floatDurationSec: 6,
+        floatDelaySec: 0,
+        xPercent: 50,
+      };
+    });
+
+    const validation = validateFragmentArrangement(mappedSubmitted, expectedFragments);
+    if (!validation.valid) {
+      return res.json({
+        valid: false,
+        won: false,
+        xpAwarded: 0,
+        coinsAwarded: 0,
+        score: 0,
+        accuracy: validation.accuracy,
+        speedBonusXp: 0,
+        accuracyBonusXp: 0,
+        newlyEarnedBadges: [],
+        duplicateCoinBlocked: false,
+        duplicateDailyBlocked: false,
+        validatedByBackend: true,
+        validation,
+        message: validation.feedbackTitle,
+      });
+    }
+
+    const safeMistakes = Math.max(0, Math.min(20, Math.floor(Number(mistakes) || 0)));
+    const safeDuration = Math.max(1, Math.min(3600, Math.floor(Number(durationSeconds) || 1)));
+    const safeHearts = Math.max(0, Math.min(3, Math.floor(Number(heartsRemaining) || 0)));
+
+    // Compute fair round accuracy accounting for wrong submissions
+    const totalAttempts = Math.max(1, 1 + safeMistakes);
+    const roundAccuracy = Math.max(25, Math.round((1 / totalAttempts) * 100));
+
+    let xpAwarded = 0;
+    let coinsAwarded = 0;
+    let speedBonusXp = 0;
+    let accuracyBonusXp = 0;
+    let duplicateCoinBlocked = false;
+    let duplicateDailyBlocked = false;
+
+    const uidKey = typeof userId === 'string' && userId.trim() ? userId.trim() : 'anon';
+
+    if (mode === 'practice') {
+      xpAwarded = REWARD_CONFIG.practiceBaseXp;
+      coinsAwarded = 0;
+    } else {
+      xpAwarded =
+        sourceType === 'level'
+          ? baseLevelXp
+          : sourceType === 'daily'
+          ? REWARD_CONFIG.challengeBaseXp + baseLevelXp
+          : REWARD_CONFIG.challengeBaseXp;
+
+      if (safeDuration <= parSeconds) {
+        speedBonusXp = REWARD_CONFIG.speedBonusXp;
+      }
+      if (safeMistakes === 0) {
+        accuracyBonusXp = REWARD_CONFIG.accuracyPerfectBonusXp;
+      } else if (safeMistakes === 1) {
+        accuracyBonusXp = REWARD_CONFIG.accuracySingleMistakeBonusXp;
+      }
+      xpAwarded += speedBonusXp + accuracyBonusXp;
+
+      if (sourceType === 'daily') {
+        const key = typeof dailyDateKey === 'string' ? dailyDateKey : getTodayDateKey();
+        const serverClaims = serverClaimedDaily.get(uidKey) || new Set<string>();
+        const alreadyClaimed =
+          serverClaims.has(key) ||
+          (Array.isArray(clientCompletedDailyDates) && clientCompletedDailyDates.includes(key));
+        if (alreadyClaimed) {
+          duplicateDailyBlocked = true;
+          coinsAwarded = 0;
+          xpAwarded = REWARD_CONFIG.practiceBaseXp;
+        } else {
+          serverClaims.add(key);
+          serverClaimedDaily.set(uidKey, serverClaims);
+          coinsAwarded = REWARD_CONFIG.dailyChallengeBonusCoins;
+        }
+      } else if (sourceType === 'level' && levelNumber) {
+        const lvlNum = Number(levelNumber);
+        const serverLevelClaims = serverClaimedLevelCoins.get(uidKey) || new Set<number>();
+        const alreadyClaimed =
+          serverLevelClaims.has(lvlNum) ||
+          (Array.isArray(clientClaimedCoinLevels) && clientClaimedCoinLevels.includes(lvlNum));
+        if (alreadyClaimed) {
+          duplicateCoinBlocked = true;
+          coinsAwarded = 0;
+        } else {
+          serverLevelClaims.add(lvlNum);
+          serverClaimedLevelCoins.set(uidKey, serverLevelClaims);
+          coinsAwarded = baseLevelCoins;
+        }
+      } else {
+        // Custom or AutoFill Challenge Mode
+        coinsAwarded = REWARD_CONFIG.challengeBaseCoins;
+      }
+    }
+
+    // Score calculation
+    const baseScore = expectedFragments.length * REWARD_CONFIG.scorePerFragmentPopped;
+    const score =
+      mode === 'challenge'
+        ? Math.max(50, baseScore + safeHearts * 50 + Math.max(0, 120 - safeDuration) - safeMistakes * 30)
+        : baseScore;
+
+    // Evaluate newly earned badges strictly from real achievement conditions
+    const existingBadgeSet = new Set<string>(Array.isArray(clientEarnedBadges) ? clientEarnedBadges : []);
+    const completedLevelSet = new Set<number>(Array.isArray(clientCompletedLevels) ? clientCompletedLevels : []);
+    if (sourceType === 'level' && levelNumber) {
+      completedLevelSet.add(Number(levelNumber));
+    }
+
+    const newlyEarnedBadges: string[] = [];
+    const checkAndAdd = (id: string, condition: boolean) => {
+      if (condition && !existingBadgeSet.has(id)) {
+        newlyEarnedBadges.push(id);
+      }
+    };
+
+    checkAndAdd('first-game', Number(clientGamesPlayed || 0) + 1 >= 1);
+    checkAndAdd('html-beginner', completedLevelSet.has(1) && completedLevelSet.has(2) && completedLevelSet.has(3));
+    checkAndAdd('html-master', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].every((n) => completedLevelSet.has(n)));
+    checkAndAdd(
+      'perfect-arrangement',
+      mode === 'challenge' && roundAccuracy === 100 && expectedFragments.length >= 5
+    );
+    checkAndAdd('no-mistakes', mode === 'challenge' && safeMistakes === 0 && safeHearts === 3);
+    checkAndAdd(
+      'speed-coder',
+      mode === 'challenge' && safeDuration <= 35 && roundAccuracy === 100
+    );
+    checkAndAdd('streak-7', Number(currentStreak || 0) >= 7);
+
+    res.json({
+      valid: true,
+      won: true,
+      xpAwarded,
+      coinsAwarded,
+      score,
+      accuracy: roundAccuracy,
+      speedBonusXp,
+      accuracyBonusXp,
+      newlyEarnedBadges,
+      duplicateCoinBlocked,
+      duplicateDailyBlocked,
+      validatedByBackend: true,
+      validation,
+      message: 'Verified & rewarded!',
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      valid: false,
+      message: err?.message || 'Submission validation error',
+    });
+  }
+};
+
+app.post('/api/games/validate-submission', validateGameSubmissionHandler);
+app.post('/Codevaible/api/games/validate-submission', validateGameSubmissionHandler);
+app.post('/Eduqora/api/games/validate-submission', validateGameSubmissionHandler);
 
 // ----------------------------------------------------
 // API: SECURE ISOLATED CODE EXECUTION

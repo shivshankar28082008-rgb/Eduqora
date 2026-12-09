@@ -30,6 +30,84 @@
         "updatedAt": { "type": "number" }
       },
       "required": ["id", "title", "language", "ownerId"]
+    },
+    "GameProfile": {
+      "title": "GameProfile",
+      "description": "Student Game Zone progression, coins, hearts, badges, and level unlocks",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "xp": { "type": "number" },
+        "coins": { "type": "number" },
+        "level": { "type": "number" },
+        "hearts": { "type": "number" },
+        "maxHearts": { "type": "number" },
+        "unlockedLevel": { "type": "number" },
+        "gamesPlayed": { "type": "number" },
+        "gamesWon": { "type": "number" },
+        "totalAccuracySum": { "type": "number" },
+        "weeklyXp": { "type": "number" },
+        "weekKey": { "type": "string", "maxLength": 20 },
+        "bestScore": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["userId", "displayName", "xp", "coins", "level"]
+    },
+    "GameHistoryEntry": {
+      "title": "GameHistoryEntry",
+      "description": "Immutable record of an individual completed or failed game attempt",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "gameId": { "type": "string", "maxLength": 80 },
+        "gameTitle": { "type": "string", "maxLength": 120 },
+        "mode": { "type": "string", "enum": ["practice", "challenge"] },
+        "sourceType": { "type": "string", "enum": ["custom", "autofill", "level", "daily"] },
+        "score": { "type": "number" },
+        "xpEarned": { "type": "number" },
+        "coinsEarned": { "type": "number" },
+        "accuracy": { "type": "number" },
+        "mistakes": { "type": "number" },
+        "durationSeconds": { "type": "number" },
+        "won": { "type": "boolean" },
+        "playedAt": { "type": "number" }
+      },
+      "required": ["id", "ownerId", "gameId", "mode", "score", "xpEarned", "coinsEarned", "accuracy", "won", "playedAt"]
+    },
+    "DailyChallengeClaim": {
+      "title": "DailyChallengeClaim",
+      "description": "Write-once daily challenge completion claim preventing duplicate daily rewards",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 160 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "dateKey": { "type": "string", "maxLength": 20 },
+        "challengeId": { "type": "string", "maxLength": 80 },
+        "xpAwarded": { "type": "number" },
+        "coinsAwarded": { "type": "number" },
+        "accuracy": { "type": "number" },
+        "completedAt": { "type": "number" }
+      },
+      "required": ["id", "ownerId", "dateKey", "challengeId", "completedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public non-PII Game Zone leaderboard record (no email addresses stored)",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "xp": { "type": "number" },
+        "weeklyXp": { "type": "number" },
+        "weekKey": { "type": "string", "maxLength": 20 },
+        "completedChallenges": { "type": "number" },
+        "accuracy": { "type": "number" },
+        "bestLevel": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["userId", "displayName", "xp", "weeklyXp", "weekKey", "completedChallenges", "accuracy"]
     }
   },
   "firestore": {
@@ -40,6 +118,22 @@
     "/projects/{projectId}": {
       "schema": "#/entities/Project",
       "description": "Coding projects created by users"
+    },
+    "/gameProfiles/{userId}": {
+      "schema": "#/entities/GameProfile",
+      "description": "Student Game Zone progression profile keyed by Firebase Auth UID"
+    },
+    "/gameHistory/{entryId}": {
+      "schema": "#/entities/GameHistoryEntry",
+      "description": "Game attempt history owned by authenticated student"
+    },
+    "/dailyChallenges/{claimId}": {
+      "schema": "#/entities/DailyChallengeClaim",
+      "description": "One-time daily challenge completion records keyed as {userId}_{YYYY-MM-DD}"
+    },
+    "/gameLeaderboard/{userId}": {
+      "schema": "#/entities/LeaderboardEntry",
+      "description": "Public non-PII Game Zone leaderboard rankings"
     }
   }
 }

@@ -12,7 +12,7 @@ import {
 import { useToast } from './Toast';
 import { LanguageIcon } from './LanguageIcon';
 import { normalizeLanguage } from '../utils/editorConfig';
-import { setupMonacoIntellisense, attachInactivitySuggestTrigger } from '../utils/intellisenseService';
+import { setupMonacoIntellisense, attachInactivitySuggestTrigger, attachHtmlAutoCloseTag } from '../utils/intellisenseService';
 
 interface CodeEditorProps {
   code: string;
@@ -146,8 +146,11 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
 
     // Attach 20-second typing-inactivity autocomplete trigger (resets on typing)
     const cleanupInactivity = attachInactivitySuggestTrigger(editor, 20000);
+    // Automatically close HTML opening tags when typing '>' (e.g. <h1> -> <h1></h1>)
+    const cleanupAutoCloseTag = attachHtmlAutoCloseTag(editor, monaco);
     editor.onDidDispose(() => {
       cleanupInactivity();
+      cleanupAutoCloseTag();
     });
 
     // Track cursor movements
@@ -304,9 +307,13 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
             readOnly: readOnly,
             automaticLayout: true,
             bracketPairColorization: {
-              enabled: true,
+              enabled: monacoLanguage !== 'html',
             },
-            matchBrackets: 'always',
+            guides: {
+              bracketPairs: false,
+              bracketPairsHorizontal: false,
+            },
+            matchBrackets: monacoLanguage === 'html' ? 'never' : 'always',
             autoClosingBrackets: 'always',
             autoClosingQuotes: 'always',
             autoClosingDelete: 'always',

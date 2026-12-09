@@ -26,7 +26,7 @@ import {
   Clock
 } from 'lucide-react';
 import { useToast } from '../Toast';
-import { setupMonacoIntellisense, attachInactivitySuggestTrigger } from '../../utils/intellisenseService';
+import { setupMonacoIntellisense, attachInactivitySuggestTrigger, attachHtmlAutoCloseTag } from '../../utils/intellisenseService';
 
 export interface ConsoleLogItem {
   id: string;
@@ -139,10 +139,13 @@ export const HtmlLivePlayground: React.FC<HtmlLivePlaygroundProps> = ({
   const handleEditorDidMount: OnMount = (editor, monaco) => {
     editorRef.current = editor;
 
-    // Attach 3-second typing-inactivity autocomplete trigger (resets on typing)
+    // Attach typing-inactivity autocomplete trigger (resets on typing)
     const cleanupInactivity = attachInactivitySuggestTrigger(editor, 3000);
+    // Automatically close HTML opening tags when typing '>' (e.g. <h1> -> <h1></h1>)
+    const cleanupAutoCloseTag = attachHtmlAutoCloseTag(editor, monaco);
     editor.onDidDispose(() => {
       cleanupInactivity();
+      cleanupAutoCloseTag();
     });
 
     // Track cursor movements for the status bar
@@ -544,8 +547,9 @@ export const HtmlLivePlayground: React.FC<HtmlLivePlaygroundProps> = ({
                 tabSize: 2,
                 insertSpaces: true,
                 automaticLayout: true,
-                bracketPairColorization: { enabled: true },
-                matchBrackets: 'always',
+                bracketPairColorization: { enabled: currentLang !== 'html' },
+                guides: { bracketPairs: false, bracketPairsHorizontal: false },
+                matchBrackets: currentLang === 'html' ? 'never' : 'always',
                 autoClosingBrackets: 'always',
                 autoClosingQuotes: 'always',
                 autoClosingDelete: 'always',

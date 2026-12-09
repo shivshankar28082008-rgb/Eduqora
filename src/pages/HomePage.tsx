@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { LANGUAGES_DATA } from '../data/languagesData';
 import { executionService } from '../services/executionService';
+import { toCrawlableHref } from '../services/seoService';
 import { ConsoleOutputMessage } from '../types';
 import { Logo } from '../components/Logo';
 import { LanguageIcon } from '../components/LanguageIcon';
@@ -166,29 +167,32 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
 
               {/* CTA Buttons */}
               <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3.5 pt-2">
-                <button
-                  onClick={() => onNavigate('#/learn')}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md shadow-indigo-500/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
+                <a
+                  href={toCrawlableHref('#/learn')}
+                  onClick={(e) => { e.preventDefault(); onNavigate('#/learn'); }}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md shadow-indigo-500/20 transition-all hover:scale-[1.02] active:scale-[0.98] no-underline"
                 >
                   Start Learning Free
                   <ArrowRight className="w-4 h-4" />
-                </button>
+                </a>
 
-                <button
-                  onClick={() => onNavigate('#/dsa')}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white font-semibold text-sm shadow-md shadow-violet-500/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
+                <a
+                  href={toCrawlableHref('#/dsa')}
+                  onClick={(e) => { e.preventDefault(); onNavigate('#/dsa'); }}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white font-semibold text-sm shadow-md shadow-violet-500/20 transition-all hover:scale-[1.02] active:scale-[0.98] no-underline"
                 >
                   <Network className="w-4 h-4 text-violet-200" />
                   DSA with HTML
-                </button>
+                </a>
 
-                <button
-                  onClick={() => onNavigate('#/code-lab')}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold text-sm border border-slate-200 dark:border-slate-700 transition-all"
+                <a
+                  href={toCrawlableHref('#/code-lab')}
+                  onClick={(e) => { e.preventDefault(); onNavigate('#/code-lab'); }}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold text-sm border border-slate-200 dark:border-slate-700 transition-all no-underline"
                 >
                   <Code2 className="w-4 h-4 text-indigo-500" />
                   Open Code Lab
-                </button>
+                </a>
               </div>
 
               {/* Trust Indicators */}
@@ -291,6 +295,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                     <iframe
                       srcDoc={heroCompiled}
                       title="Hero Live Output"
+                      loading="lazy"
                       sandbox="allow-scripts allow-modals"
                       className="w-full h-full border-none"
                     />
@@ -332,20 +337,22 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             </div>
 
             <div className="flex flex-col sm:flex-row lg:flex-col gap-3 w-full lg:w-auto relative z-10">
-              <button
-                onClick={() => onNavigate('#/dsa')}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white text-indigo-950 hover:bg-indigo-50 font-bold text-sm shadow-md transition-all hover:scale-105"
+              <a
+                href={toCrawlableHref('#/dsa')}
+                onClick={(e) => { e.preventDefault(); onNavigate('#/dsa'); }}
+                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white text-indigo-950 hover:bg-indigo-50 font-bold text-sm shadow-md transition-all hover:scale-105 no-underline"
               >
                 <span>Launch DSA Lab</span>
                 <ArrowRight className="w-4 h-4 text-indigo-600" />
-              </button>
-              <button
-                onClick={() => onNavigate('#/dsa')}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-indigo-800/60 hover:bg-indigo-800 text-white font-semibold text-sm border border-indigo-600/50 transition"
+              </a>
+              <a
+                href={toCrawlableHref('#/dsa')}
+                onClick={(e) => { e.preventDefault(); onNavigate('#/dsa'); }}
+                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-indigo-800/60 hover:bg-indigo-800 text-white font-semibold text-sm border border-indigo-600/50 transition no-underline"
               >
                 <Sliders className="w-4 h-4" />
                 <span>Open Visualizer Studio</span>
-              </button>
+              </a>
             </div>
           </div>
         </div>
@@ -363,13 +370,14 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                 Start with the language you want to learn. Step-by-step tracks with practical examples.
               </p>
             </div>
-            <button
-              onClick={() => onNavigate('#/learn')}
-              className="mt-4 md:mt-0 text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 flex items-center gap-1.5"
+            <a
+              href={toCrawlableHref('#/learn')}
+              onClick={(e) => { e.preventDefault(); onNavigate('#/learn'); }}
+              className="mt-4 md:mt-0 text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 flex items-center gap-1.5 no-underline"
             >
               Explore all 9 tracks
               <ArrowRight className="w-4 h-4" />
-            </button>
+            </a>
           </div>
 
           {/* Cards Grid */}
@@ -407,13 +415,14 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                 </div>
 
                 <div className="pt-6 mt-6 border-t border-slate-100 dark:border-slate-800">
-                  <button
-                    onClick={() => onNavigate(`#/learn/${lang.id}`)}
-                    className="w-full py-2.5 px-4 rounded-xl bg-slate-50 dark:bg-slate-800/80 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600 text-slate-800 dark:text-slate-200 font-semibold text-xs transition duration-150 flex items-center justify-center gap-2"
+                  <a
+                    href={toCrawlableHref(`#/learn/${lang.id}`)}
+                    onClick={(e) => { e.preventDefault(); onNavigate(`#/learn/${lang.id}`); }}
+                    className="w-full py-2.5 px-4 rounded-xl bg-slate-50 dark:bg-slate-800/80 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600 text-slate-800 dark:text-slate-200 font-semibold text-xs transition duration-150 flex items-center justify-center gap-2 no-underline"
                   >
                     Start Learning
                     <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
+                  </a>
                 </div>
               </div>
             ))}
@@ -464,13 +473,14 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                   <span>Run Code</span>
                 </button>
 
-                <button
-                  onClick={() => onNavigate('#/code-lab')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition"
+                <a
+                  href={toCrawlableHref('#/code-lab')}
+                  onClick={(e) => { e.preventDefault(); onNavigate('#/code-lab'); }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition no-underline"
                 >
                   <span>Try it now</span>
                   <ArrowRight className="w-3.5 h-3.5" />
-                </button>
+                </a>
               </div>
             </div>
 
@@ -482,6 +492,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                   value={quickCode}
                   onChange={e => setQuickCode(e.target.value)}
                   spellCheck={false}
+                  aria-label="Quick Code Lab Editor"
                   className="w-full h-64 bg-transparent outline-none resize-none font-mono text-xs leading-relaxed"
                 />
                 <div className="text-[11px] text-slate-500 pt-2 border-t border-slate-800">
@@ -500,6 +511,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                     <iframe
                       srcDoc={quickPreview}
                       title="Quick Code Lab Preview"
+                      loading="lazy"
                       sandbox="allow-scripts allow-modals"
                       className="w-full h-full border-none"
                     />
@@ -507,13 +519,14 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                 </div>
 
                 <div className="pt-2 text-right">
-                  <button
-                    onClick={() => onNavigate('#/code-lab')}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+                  <a
+                    href={toCrawlableHref('#/code-lab')}
+                    onClick={(e) => { e.preventDefault(); onNavigate('#/code-lab'); }}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline no-underline"
                   >
                     <span>Open Full IDE with Multi-File Explorer</span>
                     <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
+                  </a>
                 </div>
               </div>
             </div>
@@ -659,18 +672,20 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             Learn the fundamentals. Practice your skills. Build something real.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
-            <button
-              onClick={() => onNavigate('#/learn')}
-              className="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-lg shadow-indigo-500/20 transition"
+            <a
+              href={toCrawlableHref('#/learn')}
+              onClick={(e) => { e.preventDefault(); onNavigate('#/learn'); }}
+              className="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-lg shadow-indigo-500/20 transition no-underline"
             >
               Start Learning Free
-            </button>
-            <button
-              onClick={() => onNavigate('#/code-lab')}
-              className="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-semibold text-sm border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition"
+            </a>
+            <a
+              href={toCrawlableHref('#/code-lab')}
+              onClick={(e) => { e.preventDefault(); onNavigate('#/code-lab'); }}
+              className="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-semibold text-sm border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition no-underline"
             >
               Open Code Lab
-            </button>
+            </a>
           </div>
         </div>
       </section>
