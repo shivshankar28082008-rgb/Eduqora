@@ -32,4 +32,4 @@ Disallow: /auth
 Disallow: /api/
 
 # Canonical Sitemap Location
-Sitemap: https://codevaible.unigrova.com/sitemap.xml
+Sitemap: https://codevaible.in/sitemap.xml

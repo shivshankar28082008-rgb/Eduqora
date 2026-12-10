@@ -107,9 +107,14 @@ export const SignupPage: React.FC = () => {
 
       toast('Account created! Welcome to Codevaible.', undefined, 'success');
       const state = location.state as { from?: { pathname?: string; search?: string } } | null;
+      const redirectParam = new URLSearchParams(location.search).get('redirect');
+      const safeRedirect =
+        redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//')
+          ? redirectParam
+          : null;
       const target = state?.from?.pathname
         ? `${state.from.pathname}${state.from.search || ''}`
-        : '/dashboard';
+        : safeRedirect || '/dashboard';
       navigate(target, { replace: true });
     } catch (err: any) {
       setErrorMsg(err?.message || 'Registration failed. Please check your details.');
@@ -142,9 +147,14 @@ export const SignupPage: React.FC = () => {
       }
       toast('Signed in with Google! Welcome to Codevaible.', undefined, 'success');
       const state = location.state as { from?: { pathname?: string; search?: string } } | null;
+      const redirectParam = new URLSearchParams(location.search).get('redirect');
+      const safeRedirect =
+        redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//')
+          ? redirectParam
+          : null;
       const target = state?.from?.pathname
         ? `${state.from.pathname}${state.from.search || ''}`
-        : '/dashboard';
+        : safeRedirect || '/dashboard';
       navigate(target, { replace: true });
     } catch (err: any) {
       setErrorMsg(err?.message || 'Could not sign up with Google.');

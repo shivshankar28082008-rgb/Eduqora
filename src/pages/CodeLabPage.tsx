@@ -27,8 +27,12 @@ import {
   PanelLeft,
   MoreHorizontal,
   Columns,
-  Layers
+  Layers,
+  Cloud,
+  LogIn
 } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
 import { projectService } from '../services/projectService';
 import { executionService } from '../services/executionService';
 import { storageService } from '../services/storageService';
@@ -69,6 +73,11 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
   onNavigate,
 }) => {
   const { toast } = useToast();
+  const { isAuthenticated, isEmailVerified } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const isLoggedIn = isAuthenticated && isEmailVerified;
+  const [saveAuthPromptOpen, setSaveAuthPromptOpen] = useState<boolean>(false);
   const [project, setProject] = useState<Project | null>(null);
   const [activeFileId, setActiveFileId] = useState<string>('');
   const [compiledHtml, setCompiledHtml] = useState<string>('');
@@ -386,7 +395,27 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
   const handleSave = () => {
     if (!project) return;
     projectService.saveProject(project);
-    toast('Project saved successfully', `Updated ${project.title} at ${new Date().toLocaleTimeString()}`, 'success');
+    if (!isLoggedIn) {
+      setSaveAuthPromptOpen(true);
+      return;
+    }
+    toast('Project saved to your account', `Updated ${project.title} at ${new Date().toLocaleTimeString()}`, 'success');
+  };
+
+  const handleSignInToSave = () => {
+    if (project) {
+      projectService.saveProject(project);
+    }
+    setSaveAuthPromptOpen(false);
+    const search = project?.id ? `?project=${encodeURIComponent(project.id)}` : location.search;
+    navigate('/login', {
+      state: {
+        from: {
+          pathname: location.pathname,
+          search,
+        },
+      },
+    });
   };
 
   const handleDownload = () => {
@@ -671,10 +700,10 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
           <button
             onClick={handleSave}
             className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition shrink-0"
-            title="Save Project to Local Workspace"
+            title={isLoggedIn ? 'Save Project to Cloud Account' : 'Save Project (Sign in to save to cloud)'}
           >
             <Save className="w-3.5 h-3.5 text-indigo-400" />
-            <span className="hidden sm:inline">Save</span>
+            <span className="hidden sm:inline">{isLoggedIn ? 'Save' : 'Save'}</span>
           </button>
 
           {/* Download (Hidden on small mobile, accessible via More) */}
@@ -1354,6 +1383,52 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
                 className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-xs"
               >
                 Create File
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Optional Login Modal triggered ONLY when Guest clicks Save */}
+      {saveAuthPromptOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-in fade-in"
+          onClick={() => setSaveAuthPromptOpen(false)}
+        >
+          <div
+            className="bg-slate-900 border border-slate-700 rounded-2xl p-6 w-full max-w-md shadow-2xl text-slate-200 space-y-4"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center shrink-0 text-indigo-400">
+                <Cloud className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-white">Save Project to Your Account</h3>
+                <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                  Your code is saved locally in this browser right now. Sign in or create a free account when you want to permanently save and sync <strong className="text-slate-200">{project?.title || 'this project'}</strong> to your Codevaible cloud workspace.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  setSaveAuthPromptOpen(false);
+                  toast('Saved locally in browser', 'You can continue coding without signing in.', 'info');
+                }}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 bg-slate-800 hover:bg-slate-700 transition"
+              >
+                Keep Coding Without Login
+              </button>
+              <button
+                type="button"
+                onClick={handleSignInToSave}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-xs transition"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                Sign In to Save
               </button>
             </div>
           </div>

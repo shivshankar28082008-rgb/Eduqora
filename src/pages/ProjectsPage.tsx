@@ -15,8 +15,12 @@ import {
   CheckSquare, 
   Database,
   Search,
-  Sparkles
+  Sparkles,
+  Cloud,
+  LogIn
 } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
 import { projectService } from '../services/projectService';
 import { useToast } from '../components/Toast';
 import { LanguageIcon } from '../components/LanguageIcon';
@@ -28,9 +32,14 @@ interface ProjectsPageProps {
 
 export const ProjectsPage: React.FC<ProjectsPageProps> = ({ onNavigate }) => {
   const { toast } = useToast();
+  const { isAuthenticated, isEmailVerified } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const isLoggedIn = isAuthenticated && isEmailVerified;
   const [projects, setProjects] = useState<Project[]>(projectService.getProjects());
   const [templates, setTemplates] = useState<ProjectTemplate[]>(projectService.getTemplates());
   const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
+  const [deletingProject, setDeletingProject] = useState<{ id: string; title: string } | null>(null);
   const [customTitle, setCustomTitle] = useState('');
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('portfolio-starter');
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -61,11 +70,15 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({ onNavigate }) => {
 
   const handleDelete = (id: string, title: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (confirm(`Are you sure you want to delete project "${title}"?`)) {
-      projectService.deleteProject(id);
-      refreshProjects();
-      toast('Project Deleted', `Removed "${title}".`, 'info');
-    }
+    setDeletingProject({ id, title });
+  };
+
+  const confirmDeleteProject = () => {
+    if (!deletingProject) return;
+    projectService.deleteProject(deletingProject.id);
+    refreshProjects();
+    toast('Project Deleted', `Removed "${deletingProject.title}".`, 'info');
+    setDeletingProject(null);
   };
 
   const handleStartRename = (project: Project, e: React.MouseEvent) => {
@@ -120,6 +133,29 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({ onNavigate }) => {
           <span>New Project</span>
         </button>
       </div>
+
+      {!isLoggedIn && (
+        <div className="mb-8 p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/70 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-300">
+            <Cloud className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+            <span>
+              Using local browser workspace. Sign in only when you want to back up and sync your projects to the cloud.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              navigate('/login', {
+                state: { from: { pathname: location.pathname, search: location.search } },
+              })
+            }
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition whitespace-nowrap"
+          >
+            <LogIn className="w-3.5 h-3.5" />
+            Sign In to Save to Cloud
+          </button>
+        </div>
+      )}
 
       {/* Search Input */}
       <div className="relative mb-8 max-w-sm">
@@ -329,6 +365,39 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({ onNavigate }) => {
                 className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-xs transition"
               >
                 Launch in Code Lab
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deletingProject && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs"
+          onClick={() => setDeletingProject(null)}
+        >
+          <div
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 w-full max-w-sm shadow-2xl space-y-4"
+            onClick={e => e.stopPropagation()}
+          >
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">Delete Project?</h3>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Remove <strong className="text-slate-900 dark:text-white">{deletingProject.title}</strong> from your workspace? This action cannot be undone.
+            </p>
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setDeletingProject(null)}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmDeleteProject}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition"
+              >
+                Delete Project
               </button>
             </div>
           </div>

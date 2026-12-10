@@ -252,19 +252,21 @@ const AppShell: React.FC<AppShellProps> = ({ theme, onToggleTheme }) => {
             <Route path="/forgot-password" element={<GuestRoute><ForgotPasswordPage /></GuestRoute>} />
             <Route path="/auth" element={<GuestRoute><LoginPage /></GuestRoute>} />
 
+            {/* Public Interactive Game Zone & Code Lab Compiler (login optional, prompted on cloud save) */}
+            <Route path="/game-zone" element={<GameZonePage onNavigate={handleNavigate} />} />
+            <Route path="/games" element={<GameZonePage onNavigate={handleNavigate} />} />
+            <Route path="/gamezone" element={<GameZonePage onNavigate={handleNavigate} />} />
+            <Route path="/code-lab" element={<CodeLabWrapper onNavigate={handleNavigate} />} />
+            <Route path="/code" element={<CodeLabWrapper onNavigate={handleNavigate} />} />
+            <Route path="/codelab" element={<CodeLabWrapper onNavigate={handleNavigate} />} />
+            <Route path="/live" element={<CodeLabWrapper onNavigate={handleNavigate} />} />
+            <Route path="/html-playground" element={<CodeLabWrapper onNavigate={handleNavigate} defaultLang="html" />} />
+            <Route path="/playground" element={<CodeLabWrapper onNavigate={handleNavigate} defaultLang="html" />} />
+            <Route path="/sandbox" element={<CodeLabWrapper onNavigate={handleNavigate} defaultLang="html" />} />
+            <Route path="/projects" element={<ProjectsPage onNavigate={handleNavigate} />} />
+
             {/* Protected Student Workspace Routes */}
             <Route path="/dashboard" element={<ProtectedRoute><DashboardPage onNavigate={handleNavigate} /></ProtectedRoute>} />
-            <Route path="/game-zone" element={<ProtectedRoute><GameZonePage onNavigate={handleNavigate} /></ProtectedRoute>} />
-            <Route path="/games" element={<ProtectedRoute><GameZonePage onNavigate={handleNavigate} /></ProtectedRoute>} />
-            <Route path="/gamezone" element={<ProtectedRoute><GameZonePage onNavigate={handleNavigate} /></ProtectedRoute>} />
-            <Route path="/code-lab" element={<ProtectedRoute><CodeLabWrapper onNavigate={handleNavigate} /></ProtectedRoute>} />
-            <Route path="/code" element={<ProtectedRoute><CodeLabWrapper onNavigate={handleNavigate} /></ProtectedRoute>} />
-            <Route path="/codelab" element={<ProtectedRoute><CodeLabWrapper onNavigate={handleNavigate} /></ProtectedRoute>} />
-            <Route path="/live" element={<ProtectedRoute><CodeLabWrapper onNavigate={handleNavigate} /></ProtectedRoute>} />
-            <Route path="/html-playground" element={<ProtectedRoute><CodeLabWrapper onNavigate={handleNavigate} defaultLang="html" /></ProtectedRoute>} />
-            <Route path="/playground" element={<ProtectedRoute><CodeLabWrapper onNavigate={handleNavigate} defaultLang="html" /></ProtectedRoute>} />
-            <Route path="/sandbox" element={<ProtectedRoute><CodeLabWrapper onNavigate={handleNavigate} defaultLang="html" /></ProtectedRoute>} />
-            <Route path="/projects" element={<ProtectedRoute><ProjectsPage onNavigate={handleNavigate} /></ProtectedRoute>} />
             <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
             <Route path="/account" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
             <Route path="/progress" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />

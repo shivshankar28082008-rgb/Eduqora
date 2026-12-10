@@ -95,14 +95,14 @@ export const GAME_CATALOG: GameCatalogItem[] = [
   {
     id: 'bug-hunter',
     title: 'Bug Hunter',
-    subtitle: 'Spot logic & syntax defects fast',
+    subtitle: 'Fix real HTML, CSS & JS bugs live',
     description:
-      'Inspect multi-language snippets under pressure and click the exact line causing bugs.',
-    language: 'Multi-Lang',
+      'Diagnose and repair intentional syntax, layout, logic, and DOM bugs in a VS Code-inspired editor with isolated live preview, console output, and hidden tests.',
+    language: 'HTML · CSS · JS',
     difficulty: 'Intermediate',
-    status: 'coming_soon',
-    estimatedMinutes: '3–5 min',
-    skills: ['Debugging', 'Edge Cases', 'Syntax Audit'],
+    status: 'playable',
+    estimatedMinutes: '2–6 min',
+    skills: ['HTML Debugging', 'CSS Layout Fixes', 'JS Logic', 'Full-Stack Bugs'],
     accentColor: '#dc2626',
   },
   {

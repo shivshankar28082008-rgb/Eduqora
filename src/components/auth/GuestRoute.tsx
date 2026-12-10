@@ -32,9 +32,14 @@ export const GuestRoute: React.FC<GuestRouteProps> = ({ children }) => {
 
   if (isAuthenticated && isEmailVerified) {
     const state = location.state as { from?: { pathname?: string; search?: string } } | null;
+    const redirectParam = new URLSearchParams(location.search).get('redirect');
+    const safeRedirect =
+      redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//')
+        ? redirectParam
+        : null;
     const rawTarget = state?.from?.pathname
       ? `${state.from.pathname}${state.from.search || ''}`
-      : '/dashboard';
+      : safeRedirect || '/dashboard';
 
     // Prevent redirect loops back into auth screens
     const isAuthRoute = ['/login', '/signup', '/register', '/forgot-password', '/auth'].some((p) =>

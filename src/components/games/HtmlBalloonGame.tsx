@@ -61,6 +61,8 @@ interface HtmlBalloonGameProps {
   initialSourceType?: GameSourceType;
   initialLevel?: GameLevelConfig;
   initialDaily?: DailyChallengeConfig;
+  isLoggedIn?: boolean;
+  onRequestSaveLogin?: () => void;
 }
 
 export const HtmlBalloonGame: React.FC<HtmlBalloonGameProps> = ({
@@ -71,6 +73,8 @@ export const HtmlBalloonGame: React.FC<HtmlBalloonGameProps> = ({
   initialSourceType = 'custom',
   initialLevel,
   initialDaily,
+  isLoggedIn = true,
+  onRequestSaveLogin,
 }) => {
   const { toast } = useToast();
 
@@ -1192,7 +1196,17 @@ export const HtmlBalloonGame: React.FC<HtmlBalloonGameProps> = ({
               Back to Game Zone
             </button>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              {!isLoggedIn && onRequestSaveLogin && (
+                <button
+                  type="button"
+                  onClick={onRequestSaveLogin}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
+                >
+                  Sign In to Save Score to Cloud
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={handleStartGame}
@@ -1261,6 +1275,15 @@ export const HtmlBalloonGame: React.FC<HtmlBalloonGameProps> = ({
             >
               Back to Game Zone
             </button>
+            {!isLoggedIn && onRequestSaveLogin && (
+              <button
+                type="button"
+                onClick={onRequestSaveLogin}
+                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
+              >
+                Sign In to Save Progress
+              </button>
+            )}
           </div>
         </div>
       )}

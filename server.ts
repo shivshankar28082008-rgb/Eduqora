@@ -14,6 +14,8 @@ import {
   getDailyChallengeForDate,
   getTodayDateKey,
 } from './src/data/gameData';
+import { getBugHunterChallengeById } from './src/data/bugHunterData';
+import { evaluateBugHunterSubmission } from './src/utils/bugHunterScoring';
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '3000', 10);
@@ -253,6 +255,8 @@ app.get('/Eduqora/api/supabase/status', supabaseStatusHandler);
 // to block repeated coin/daily farming on the backend API.
 const serverClaimedDaily = new Map<string, Set<string>>();
 const serverClaimedLevelCoins = new Map<string, Set<number>>();
+const serverBugHunterDailyClaims = new Map<string, Set<string>>();
+const serverBugHunterChallengeCoins = new Map<string, Set<string>>();
 
 // ----------------------------------------------------
 // API: PUBLIC SUPABASE CLIENT CONFIG (PUBLISHABLE KEY ONLY)
@@ -545,6 +549,115 @@ const validateGameSubmissionHandler = (req: express.Request, res: express.Respon
 app.post('/api/games/validate-submission', validateGameSubmissionHandler);
 app.post('/Codevaible/api/games/validate-submission', validateGameSubmissionHandler);
 app.post('/Eduqora/api/games/validate-submission', validateGameSubmissionHandler);
+
+const validateBugHunterSubmissionHandler = (req: express.Request, res: express.Response) => {
+  try {
+    const body = req.body || {};
+    const {
+      userId = '',
+      challengeId = '',
+      mode = 'practice',
+      isDaily = false,
+      dailyDateKey,
+      code,
+      sandboxResult,
+      hintsUsed = 0,
+      wrongAttempts = 0,
+      heartsRemaining = 3,
+      durationSeconds = 0,
+      clientCompletedChallengeIds = [],
+      clientClaimedCoinChallengeIds = [],
+      clientCompletedDailyDates = [],
+      clientEarnedBadges = [],
+    } = body;
+
+    if (mode !== 'practice' && mode !== 'challenge') {
+      return res.status(400).json({ valid: false, passed: false, message: 'Invalid Bug Hunter mode.' });
+    }
+    if (typeof challengeId !== 'string' || !challengeId.trim()) {
+      return res.status(400).json({ valid: false, passed: false, message: 'Missing challengeId.' });
+    }
+    const challenge = getBugHunterChallengeById(challengeId.trim());
+    if (!challenge) {
+      return res.status(400).json({ valid: false, passed: false, message: 'Unknown Bug Hunter challenge.' });
+    }
+    if (!code || typeof code.html !== 'string' || typeof code.css !== 'string' || typeof code.js !== 'string') {
+      return res.status(400).json({ valid: false, passed: false, message: 'Invalid code bundle payload.' });
+    }
+    if (code.html.length > 20000 || code.css.length > 20000 || code.js.length > 20000) {
+      return res.status(400).json({ valid: false, passed: false, message: 'Code payload exceeds size limit.' });
+    }
+    if (!sandboxResult || !Array.isArray(sandboxResult.testResults)) {
+      return res.status(400).json({ valid: false, passed: false, message: 'Missing sandbox test execution results.' });
+    }
+
+    const uidKey = typeof userId === 'string' && userId.trim() ? userId.trim() : 'anon';
+    const targetDailyKey =
+      typeof dailyDateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dailyDateKey)
+        ? dailyDateKey
+        : getTodayDateKey();
+
+    const serverDailySet = serverBugHunterDailyClaims.get(uidKey) || new Set<string>();
+    const serverCoinSet = serverBugHunterChallengeCoins.get(uidKey) || new Set<string>();
+
+    const mergedClaimedCoinIds = Array.from(
+      new Set<string>([
+        ...(Array.isArray(clientClaimedCoinChallengeIds) ? clientClaimedCoinChallengeIds : []),
+        ...Array.from(serverCoinSet),
+      ])
+    );
+    const mergedCompletedDailyDates = Array.from(
+      new Set<string>([
+        ...(Array.isArray(clientCompletedDailyDates) ? clientCompletedDailyDates : []),
+        ...Array.from(serverDailySet),
+      ])
+    );
+
+    const evaluation = evaluateBugHunterSubmission({
+      challenge,
+      mode,
+      isDaily: Boolean(isDaily),
+      dailyDateKey: targetDailyKey,
+      code: {
+        html: code.html,
+        css: code.css,
+        js: code.js,
+      },
+      sandboxResult,
+      hintsUsed: Number(hintsUsed) || 0,
+      wrongAttempts: Number(wrongAttempts) || 0,
+      heartsRemaining: Number(heartsRemaining) || 0,
+      durationSeconds: Number(durationSeconds) || 0,
+      completedChallengeIds: Array.isArray(clientCompletedChallengeIds) ? clientCompletedChallengeIds : [],
+      claimedCoinChallengeIds: mergedClaimedCoinIds,
+      completedDailyDates: mergedCompletedDailyDates,
+      earnedBadges: Array.isArray(clientEarnedBadges) ? clientEarnedBadges : [],
+      validatedByBackend: true,
+    });
+
+    if (evaluation.valid && mode === 'challenge') {
+      if (isDaily && !evaluation.duplicateDailyBlocked) {
+        serverDailySet.add(targetDailyKey);
+        serverBugHunterDailyClaims.set(uidKey, serverDailySet);
+      } else if (!isDaily && !evaluation.duplicateCoinBlocked) {
+        serverCoinSet.add(challenge.id);
+        serverBugHunterChallengeCoins.set(uidKey, serverCoinSet);
+      }
+    }
+
+    res.json(evaluation);
+  } catch (err: any) {
+    res.status(500).json({
+      valid: false,
+      passed: false,
+      message: err?.message || 'Bug Hunter submission validation error.',
+    });
+  }
+};
+
+app.post('/api/bug-hunter/validate-submission', validateBugHunterSubmissionHandler);
+app.post('/Codevaible/api/bug-hunter/validate-submission', validateBugHunterSubmissionHandler);
+app.post('/Eduqora/api/bug-hunter/validate-submission', validateBugHunterSubmissionHandler);
 
 // ----------------------------------------------------
 // API: SECURE ISOLATED CODE EXECUTION
@@ -1520,6 +1633,30 @@ async function startServer() {
       req.url = '/';
     }
     next();
+  });
+
+  const resolvePublicFile = (fileName: string) => {
+    const distFile = path.join(process.cwd(), 'dist', fileName);
+    const pubFile = path.join(process.cwd(), 'public', fileName);
+    return process.env.NODE_ENV === 'production' && fs.existsSync(distFile) ? distFile : pubFile;
+  };
+
+  app.get('/sitemap.xml', (_req, res, next) => {
+    const filePath = resolvePublicFile('sitemap.xml');
+    if (fs.existsSync(filePath)) {
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      return res.sendFile(filePath);
+    }
+    return next();
+  });
+
+  app.get('/robots.txt', (_req, res, next) => {
+    const filePath = resolvePublicFile('robots.txt');
+    if (fs.existsSync(filePath)) {
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      return res.sendFile(filePath);
+    }
+    return next();
   });
 
   if (process.env.NODE_ENV !== 'production') {

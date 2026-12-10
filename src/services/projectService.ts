@@ -279,22 +279,36 @@ export const projectService = {
         ? await supabaseService.getUserProjects(userId)
         : await firebaseService.getUserProjects(userId);
 
+      const localProjects = storageService.getProjects();
+      const map = new Map<string, Project>();
+
       if (cloudProjects && cloudProjects.length > 0) {
-        const localProjects = storageService.getProjects();
-        const map = new Map<string, Project>();
-        // Add cloud projects first
         cloudProjects.forEach(p => map.set(p.id, p));
-        // Add local projects if not present or newer
-        localProjects.forEach(p => {
-          const existing = map.get(p.id);
-          if (!existing || (p.updatedAt && p.updatedAt > (existing.updatedAt || 0))) {
-            map.set(p.id, p);
-          }
-        });
-        const merged = Array.from(map.values());
-        storageService.saveProjects(merged);
-        return merged;
       }
+
+      const toUpload: Project[] = [];
+      localProjects.forEach(p => {
+        const existing = map.get(p.id);
+        if (!existing || (p.updatedAt && p.updatedAt > (existing.updatedAt || 0))) {
+          map.set(p.id, p);
+          toUpload.push(p);
+        }
+      });
+
+      const merged = Array.from(map.values());
+      if (merged.length > 0) {
+        storageService.saveProjects(merged);
+      }
+
+      for (const proj of toUpload) {
+        if (useFirebase) {
+          firebaseService.saveProject(proj, userId).catch(() => {});
+        } else if (supabaseService.isConfigured()) {
+          supabaseService.saveProject(proj, userId).catch(() => {});
+        }
+      }
+
+      return merged;
     } catch (err) {
       console.warn('Could not fetch cloud projects:', err);
     }

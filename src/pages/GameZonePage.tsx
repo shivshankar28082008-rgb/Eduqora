@@ -18,6 +18,7 @@ import {
   Zap,
   ChevronRight,
   Users,
+  Bug,
 } from 'lucide-react';
 import { DocumentSnapshot } from 'firebase/firestore';
 import { GAME_CATALOG } from '../data/gameCatalog';
@@ -28,6 +29,11 @@ import {
   getTodayDateKey,
 } from '../data/gameData';
 import {
+  BUG_HUNTER_BADGES,
+  BUG_HUNTER_CHALLENGES,
+  getDailyBugHunterChallenge,
+} from '../data/bugHunterData';
+import {
   DailyChallengeConfig,
   GameHistoryEntry,
   GameLevelConfig,
@@ -36,9 +42,20 @@ import {
   LeaderboardEntry,
   UserGameProfile,
 } from '../types/game';
+import {
+  BugHunterCategory,
+  BugHunterChallenge,
+  BugHunterHistoryEntry,
+  BugHunterLeaderboardEntry,
+  BugHunterMode,
+  BugHunterProfile,
+} from '../types/bugHunter';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
 import { gameService } from '../services/gameService';
-import { auth } from '../services/firebase';
+import { bugHunterService } from '../services/bugHunterService';
 import { HtmlBalloonGame } from '../components/games/HtmlBalloonGame';
+import { BugHunterGame } from '../components/games/BugHunterGame';
 import { useToast } from '../components/Toast';
 
 interface GameZonePageProps {
@@ -49,10 +66,22 @@ type ZoneTab = 'arcade' | 'levels' | 'badges-history' | 'leaderboard';
 
 export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
   const { toast } = useToast();
+  const { isAuthenticated, isEmailVerified, firebaseUser, user } = useAuth();
+  const navigate = useNavigate();
+  const isLoggedIn = isAuthenticated && isEmailVerified;
+  const activeUid = firebaseUser?.uid || user?.id || null;
+  const handleRequestSaveLogin = () => {
+    navigate('/login', { state: { from: { pathname: '/game-zone' } } });
+  };
   const [activeTab, setActiveTab] = useState<ZoneTab>('arcade');
   const [profile, setProfile] = useState<UserGameProfile>(() => gameService.getLocalGameProfile());
   const [history, setHistory] = useState<GameHistoryEntry[]>(() => gameService.getLocalHistory());
   const [dailyCompletedToday, setDailyCompletedToday] = useState<boolean>(false);
+
+  // Bug Hunter State
+  const [bhProfile, setBhProfile] = useState<BugHunterProfile>(() => bugHunterService.getLocalProfile());
+  const [bhHistory, setBhHistory] = useState<BugHunterHistoryEntry[]>(() => bugHunterService.getLocalHistory());
+  const [bhDailyDone, setBhDailyDone] = useState<boolean>(false);
 
   // Active Game Session Launch Props
   const [playingGame, setPlayingGame] = useState<{
@@ -62,9 +91,20 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
     daily?: DailyChallengeConfig;
   } | null>(null);
 
+  const [playingBugHunter, setPlayingBugHunter] = useState<{
+    challenge?: BugHunterChallenge;
+    mode?: BugHunterMode;
+    isDaily?: boolean;
+    category?: BugHunterCategory;
+  } | null>(null);
+
   // Leaderboard State (strictly real Firestore data)
-  const [lbTimeframe, setLbTimeframe] = useState<'weekly' | 'all'>('weekly');
+  const [lbGameFilter, setLbGameFilter] = useState<'html-balloon' | 'bug-hunter'>('html-balloon');
+  const [lbTimeframe, setLbTimeframe] = useState<'daily' | 'weekly' | 'all'>('weekly');
   const [lbEntries, setLbEntries] = useState<LeaderboardEntry[]>([]);
+  const [bhLbEntries, setBhLbEntries] = useState<BugHunterLeaderboardEntry[]>([]);
+  const [bhOwnEntry, setBhOwnEntry] = useState<BugHunterLeaderboardEntry | null>(null);
+  const [bhOwnRank, setBhOwnRank] = useState<number | null>(null);
   const [lbLoading, setLbLoading] = useState<boolean>(false);
   const [lbError, setLbError] = useState<string | null>(null);
   const [lbCursor, setLbCursor] = useState<DocumentSnapshot | null>(null);
@@ -72,46 +112,71 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
 
   const todayKey = getTodayDateKey();
   const dailyChallenge = getDailyChallengeForDate(todayKey);
+  const dailyBugHunter = getDailyBugHunterChallenge(todayKey);
 
   const refreshPlayerData = async () => {
-    const [loadedProfile, loadedHistory, dailyDone] = await Promise.all([
+    const [loadedProfile, loadedHistory, dailyDone, loadedBhProfile, loadedBhHistory, bhDailyCompleted] = await Promise.all([
       gameService.loadProfile(),
       gameService.loadHistory(),
       gameService.hasCompletedDailyChallenge(todayKey),
+      bugHunterService.loadProfile(),
+      bugHunterService.loadHistory(),
+      bugHunterService.hasCompletedDaily(todayKey),
     ]);
     setProfile(loadedProfile);
     setHistory(loadedHistory);
     setDailyCompletedToday(dailyDone);
+    setBhProfile(loadedBhProfile);
+    setBhHistory(loadedBhHistory);
+    setBhDailyDone(bhDailyCompleted);
   };
 
   useEffect(() => {
     refreshPlayerData();
   }, []);
 
-  const loadLeaderboard = async (timeframe: 'weekly' | 'all', append = false) => {
+  const loadLeaderboard = async (
+    gameFilter: 'html-balloon' | 'bug-hunter',
+    timeframe: 'daily' | 'weekly' | 'all',
+    append = false
+  ) => {
     setLbLoading(true);
     setLbError(null);
-    const res = await gameService.fetchLeaderboard({
-      timeframe,
-      pageSize: 15,
-      cursor: append ? lbCursor : null,
-    });
-    if (res.error) {
-      setLbError(res.error);
+    if (gameFilter === 'bug-hunter') {
+      const res = await bugHunterService.fetchLeaderboard({
+        timeframe,
+        pageSize: 20,
+        cursor: append ? lbCursor : null,
+      });
+      if (res.error) setLbError(res.error);
+      setBhLbEntries((prev) => (append ? [...prev, ...res.entries] : res.entries));
+      setBhOwnEntry(res.ownEntry);
+      setBhOwnRank(res.ownRank);
+      setLbCursor(res.lastDoc);
+      setLbHasMore(res.hasMore);
+    } else {
+      const htmlTf: 'weekly' | 'all' = timeframe === 'all' ? 'all' : 'weekly';
+      const res = await gameService.fetchLeaderboard({
+        timeframe: htmlTf,
+        pageSize: 15,
+        cursor: append ? lbCursor : null,
+      });
+      if (res.error) setLbError(res.error);
+      setLbEntries((prev) => (append ? [...prev, ...res.entries] : res.entries));
+      setLbCursor(res.lastDoc);
+      setLbHasMore(res.hasMore);
     }
-    setLbEntries((prev) => (append ? [...prev, ...res.entries] : res.entries));
-    setLbCursor(res.lastDoc);
-    setLbHasMore(res.hasMore);
     setLbLoading(false);
   };
 
   useEffect(() => {
     if (activeTab === 'leaderboard') {
-      loadLeaderboard(lbTimeframe, false);
+      loadLeaderboard(lbGameFilter, lbTimeframe, false);
     }
-  }, [activeTab, lbTimeframe]);
+  }, [activeTab, lbGameFilter, lbTimeframe]);
 
   const handleLaunchCustom = (mode: GameMode = 'challenge') => {
+    setPlayingBugHunter(null);
     setPlayingGame({ mode, sourceType: 'custom' });
   };
 
@@ -120,10 +185,12 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
       toast(`Complete Level ${lvl.levelNumber - 1} to unlock Level ${lvl.levelNumber}!`, undefined, 'info');
       return;
     }
+    setPlayingBugHunter(null);
     setPlayingGame({ mode, sourceType: 'level', level: lvl });
   };
 
   const handleLaunchDaily = () => {
+    setPlayingBugHunter(null);
     setPlayingGame({
       mode: 'challenge',
       sourceType: 'daily',
@@ -131,8 +198,19 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
     });
   };
 
+  const handleLaunchBugHunter = (opts?: {
+    challenge?: BugHunterChallenge;
+    mode?: BugHunterMode;
+    isDaily?: boolean;
+    category?: BugHunterCategory;
+  }) => {
+    setPlayingGame(null);
+    setPlayingBugHunter(opts || {});
+  };
+
   const handleExitGame = () => {
     setPlayingGame(null);
+    setPlayingBugHunter(null);
     refreshPlayerData();
   };
 
@@ -177,14 +255,15 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
           </p>
         </div>
 
-        {!playingGame && (
+        {!playingGame && !playingBugHunter && (
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={() => handleLaunchCustom('practice')}
-              className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-semibold transition whitespace-nowrap shrink-0"
+              onClick={() => handleLaunchBugHunter()}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md shadow-rose-500/20 transition whitespace-nowrap shrink-0"
             >
-              Practice Custom HTML
+              <Bug className="w-4 h-4" />
+              Play Bug Hunter
             </button>
             <button
               type="button"
@@ -192,7 +271,7 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md shadow-indigo-500/20 transition whitespace-nowrap shrink-0"
             >
               <Play className="w-4 h-4 fill-white" />
-              Play HTML Balloon Challenge
+              Play HTML Balloon
             </button>
           </div>
         )}
@@ -202,36 +281,38 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
         <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
           <div className="flex items-center justify-between text-slate-400 mb-1.5">
-            <span className="text-xs font-semibold">Game XP</span>
+            <span className="text-xs font-semibold">Game Zone XP</span>
             <Award className="w-4 h-4 text-indigo-500" />
           </div>
           <p className="text-2xl font-black text-slate-900 dark:text-white font-mono tabular-nums">
-            {profile.xp}
+            {profile.xp + bhProfile.xp}
           </p>
-          <span className="text-xs text-slate-500 mt-0.5 block">Level {profile.level}</span>
+          <span className="text-xs text-slate-500 mt-0.5 block">
+            Balloon L{profile.level} · Bug L{bhProfile.level}
+          </span>
         </div>
 
         <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
           <div className="flex items-center justify-between text-slate-400 mb-1.5">
-            <span className="text-xs font-semibold">Coins</span>
+            <span className="text-xs font-semibold">Total Coins</span>
             <Coins className="w-4 h-4 text-amber-500" />
           </div>
           <p className="text-2xl font-black text-slate-900 dark:text-white font-mono tabular-nums">
-            {profile.coins}
+            {profile.coins + bhProfile.coins}
           </p>
           <span className="text-xs text-slate-500 mt-0.5 block">Earned in Challenges</span>
         </div>
 
         <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
           <div className="flex items-center justify-between text-slate-400 mb-1.5">
-            <span className="text-xs font-semibold">HTML Level</span>
-            <Gamepad2 className="w-4 h-4 text-emerald-500" />
+            <span className="text-xs font-semibold">Bugs Fixed</span>
+            <Bug className="w-4 h-4 text-rose-500" />
           </div>
           <p className="text-2xl font-black text-slate-900 dark:text-white font-mono tabular-nums">
-            {profile.unlockedLevel} / {GAME_LEVELS.length}
+            {bhProfile.completedChallengeIds.length} / {BUG_HUNTER_CHALLENGES.length}
           </p>
           <span className="text-xs text-slate-500 mt-0.5 block">
-            {profile.completedLevels.length} completed
+            Best Score: {bhProfile.bestScore}
           </span>
         </div>
 
@@ -241,27 +322,47 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
             <Trophy className="w-4 h-4 text-violet-500" />
           </div>
           <p className="text-2xl font-black text-slate-900 dark:text-white font-mono tabular-nums">
-            {profile.earnedBadges.length} / {BADGE_DEFINITIONS.length}
+            {profile.earnedBadges.length + bhProfile.earnedBadges.length} / {BADGE_DEFINITIONS.length + BUG_HUNTER_BADGES.length}
           </p>
           <span className="text-xs text-slate-500 mt-0.5 block">Verified achievements</span>
         </div>
 
         <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 col-span-2 sm:col-span-1">
           <div className="flex items-center justify-between text-slate-400 mb-1.5">
-            <span className="text-xs font-semibold">Accuracy</span>
-            <CheckCircle2 className="w-4 h-4 text-sky-500" />
+            <span className="text-xs font-semibold">HTML Level</span>
+            <Gamepad2 className="w-4 h-4 text-sky-500" />
           </div>
           <p className="text-2xl font-black text-slate-900 dark:text-white font-mono tabular-nums">
-            {averageAccuracy}%
+            {profile.unlockedLevel} / {GAME_LEVELS.length}
           </p>
           <span className="text-xs text-slate-500 mt-0.5 block">
-            {profile.gamesWon} wins / {profile.gamesPlayed} games
+            Balloon accuracy: {averageAccuracy}%
           </span>
         </div>
       </div>
 
       {/* Active Game Session vs Hub Tabs */}
-      {playingGame ? (
+      {playingBugHunter ? (
+        <BugHunterGame
+          profile={bhProfile}
+          history={bhHistory}
+          dailyCompletedToday={bhDailyDone}
+          onProfileUpdated={(updated) => {
+            setBhProfile(updated);
+            if (updated.completedDailyDates.includes(todayKey)) {
+              setBhDailyDone(true);
+            }
+          }}
+          onHistoryUpdated={(entries) => setBhHistory(entries)}
+          onExitToZone={handleExitGame}
+          initialChallenge={playingBugHunter.challenge}
+          initialMode={playingBugHunter.mode}
+          initialIsDaily={playingBugHunter.isDaily}
+          initialCategory={playingBugHunter.category}
+          isLoggedIn={isLoggedIn}
+          onRequestSaveLogin={handleRequestSaveLogin}
+        />
+      ) : playingGame ? (
         <HtmlBalloonGame
           profile={profile}
           onProfileUpdated={(updated) => {
@@ -276,6 +377,8 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
           initialSourceType={playingGame.sourceType}
           initialLevel={playingGame.level}
           initialDaily={playingGame.daily}
+          isLoggedIn={isLoggedIn}
+          onRequestSaveLogin={handleRequestSaveLogin}
         />
       ) : (
         <div className="space-y-8">
@@ -305,13 +408,13 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
               ))}
             </div>
 
-            {!auth.currentUser && (
+            {!isLoggedIn && (
               <button
                 type="button"
-                onClick={() => onNavigate('#/login')}
+                onClick={handleRequestSaveLogin}
                 className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
               >
-                Sign in to save cloud progress & join the Leaderboard →
+                Playing as Guest · Sign in to save cloud progress &amp; join Leaderboard →
               </button>
             )}
           </div>
@@ -319,10 +422,55 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
           {/* TAB 1: GAMES & DAILY CHALLENGE */}
           {activeTab === 'arcade' && (
             <div className="space-y-10">
-              {/* Featured Daily Challenge + Featured Game Split */}
+              {/* Featured Dual Game Spotlights: Bug Hunter & HTML Balloon */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-                {/* HTML Balloon Challenge Primary Spotlight */}
-                <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex flex-col justify-between space-y-5">
+                {/* Bug Hunter Featured Card */}
+                <div className="lg:col-span-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex flex-col justify-between space-y-5">
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-medium">
+                      <span className="text-rose-600 dark:text-rose-400 font-bold">New Playable Game</span>
+                      <span aria-hidden="true">·</span>
+                      <span>HTML · CSS · JS · Mixed</span>
+                      <span aria-hidden="true">·</span>
+                      <span>18 Progressive Levels</span>
+                    </div>
+                    <h2 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2.5">
+                      <Bug className="w-6 h-6 text-rose-600" />
+                      Bug Hunter Debugging Arena
+                    </h2>
+                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                      Step into a VS Code-inspired sandbox editor to diagnose and fix broken markup, stylesheets, JavaScript logic, and full-stack DOM interactions against real test suites.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => handleLaunchBugHunter({ mode: 'challenge' })}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition whitespace-nowrap shrink-0"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-white" />
+                      Open Bug Hunter Arena
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleLaunchBugHunter({
+                          challenge: dailyBugHunter.challenge,
+                          mode: 'challenge',
+                          isDaily: true,
+                        })
+                      }
+                      className="px-4 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs font-semibold transition whitespace-nowrap shrink-0"
+                    >
+                      {bhDailyDone ? 'Daily Bug Done ✓' : 'Daily Bug Challenge (+60 XP)'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* HTML Balloon Challenge Card */}
+                <div className="lg:col-span-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex flex-col justify-between space-y-5">
                   <div className="space-y-3">
                     <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-medium">
                       <span className="text-indigo-600 dark:text-indigo-400 font-bold">Playable Now</span>
@@ -361,52 +509,15 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
                     >
                       Paste / Auto-Fill HTML
                     </button>
-                  </div>
-                </div>
 
-                {/* Daily Challenge Card */}
-                <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex flex-col justify-between space-y-5">
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="inline-flex items-center gap-1.5 font-bold text-amber-600 dark:text-amber-400">
-                        <Calendar className="w-3.5 h-3.5" />
-                        Daily Challenge · {todayKey}
-                      </span>
-                      <span
-                        className={`font-semibold ${
-                          dailyCompletedToday
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-slate-500 dark:text-slate-400'
-                        }`}
-                      >
-                        {dailyCompletedToday ? 'Completed Today' : 'Pending'}
-                      </span>
-                    </div>
-                    <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                      {dailyChallenge.title}
-                    </h3>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                      {dailyChallenge.description}
-                    </p>
-                    <p className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                      Reward: +{dailyChallenge.bonusXp} Bonus XP · +{dailyChallenge.bonusCoins} Coins
-                    </p>
+                    <button
+                      type="button"
+                      onClick={handleLaunchDaily}
+                      className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-semibold transition whitespace-nowrap shrink-0"
+                    >
+                      {dailyCompletedToday ? 'Daily Balloon Done ✓' : 'Daily Balloon Challenge'}
+                    </button>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={handleLaunchDaily}
-                    className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 ${
-                      dailyCompletedToday
-                        ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
-                        : 'bg-indigo-600 hover:bg-indigo-700 text-white'
-                    }`}
-                  >
-                    <Play className="w-3.5 h-3.5" />
-                    {dailyCompletedToday
-                      ? 'Replay Daily Challenge (No Duplicate Coins)'
-                      : 'Start Today’s Daily Challenge'}
-                  </button>
                 </div>
               </div>
 
@@ -417,7 +528,7 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
                     Coding Games Directory
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    HTML Balloon Challenge is live now. Additional language and DSA games are in development.
+                    HTML Balloon Challenge and Bug Hunter are live now. Additional language and DSA games are in development.
                   </p>
                 </div>
 
@@ -459,8 +570,16 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
                         {isPlayable ? (
                           <button
                             type="button"
-                            onClick={() => handleLaunchCustom('challenge')}
-                            className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition flex items-center justify-center gap-1.5"
+                            onClick={() =>
+                              game.id === 'bug-hunter'
+                                ? handleLaunchBugHunter({ mode: 'challenge' })
+                                : handleLaunchCustom('challenge')
+                            }
+                            className={`w-full py-2.5 px-4 rounded-xl text-white text-xs font-bold transition flex items-center justify-center gap-1.5 ${
+                              game.id === 'bug-hunter'
+                                ? 'bg-rose-600 hover:bg-rose-700'
+                                : 'bg-indigo-600 hover:bg-indigo-700'
+                            }`}
                           >
                             <Play className="w-3.5 h-3.5 fill-white" />
                             Play Now
@@ -559,103 +678,204 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
 
           {/* TAB 3: BADGES & GAME HISTORY */}
           {activeTab === 'badges-history' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              {/* Badges */}
-              <div className="lg:col-span-6 space-y-4">
-                <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                  Achievement Badges ({profile.earnedBadges.length}/{BADGE_DEFINITIONS.length})
-                </h2>
-                <div className="space-y-3">
-                  {BADGE_DEFINITIONS.map((badge) => {
-                    const earned = profile.earnedBadges.includes(badge.id);
-                    return (
-                      <div
-                        key={badge.id}
-                        className={`p-4 rounded-2xl border flex items-start gap-3.5 ${
-                          earned
-                            ? 'bg-white dark:bg-slate-900 border-indigo-300 dark:border-indigo-700'
-                            : 'bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 opacity-75'
-                        }`}
-                      >
+            <div className="space-y-8">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                {/* Bug Hunter Badges */}
+                <div className="lg:col-span-6 space-y-4">
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <Bug className="w-4 h-4 text-rose-500" />
+                    Bug Hunter Badges ({bhProfile.earnedBadges.length}/{BUG_HUNTER_BADGES.length})
+                  </h2>
+                  <div className="space-y-3">
+                    {BUG_HUNTER_BADGES.map((badge) => {
+                      const earned = bhProfile.earnedBadges.includes(badge.id);
+                      return (
                         <div
-                          className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                          key={badge.id}
+                          className={`p-4 rounded-2xl border flex items-start gap-3.5 ${
                             earned
-                              ? 'bg-indigo-600 text-white'
-                              : 'bg-slate-200 dark:bg-slate-800 text-slate-400'
+                              ? 'bg-white dark:bg-slate-900 border-rose-300 dark:border-rose-700'
+                              : 'bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 opacity-75'
                           }`}
                         >
-                          {renderBadgeIcon(badge.iconName)}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between gap-2">
-                            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                              {badge.name}
-                            </h3>
-                            <span
-                              className={`text-xs font-semibold ${
-                                earned
-                                  ? 'text-emerald-600 dark:text-emerald-400'
-                                  : 'text-slate-400'
-                              }`}
-                            >
-                              {earned ? 'Earned' : 'Locked'}
-                            </span>
+                          <div
+                            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                              earned
+                                ? 'bg-rose-600 text-white'
+                                : 'bg-slate-200 dark:bg-slate-800 text-slate-400'
+                            }`}
+                          >
+                            <Bug className="w-5 h-5" />
                           </div>
-                          <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                            {badge.description}
-                          </p>
-                          <p className="text-[11px] text-slate-400 mt-1">
-                            Requirement: {badge.requirementText}
-                          </p>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-2">
+                              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                                {badge.name}
+                              </h3>
+                              <span
+                                className={`text-xs font-semibold ${
+                                  earned ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'
+                                }`}
+                              >
+                                {earned ? 'Earned' : 'Locked'}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                              {badge.description}
+                            </p>
+                            <p className="text-[11px] text-slate-400 mt-1">
+                              Requirement: {badge.requirementText}
+                            </p>
+                          </div>
                         </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Bug Hunter History */}
+                <div className="lg:col-span-6 space-y-4">
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <History className="w-4 h-4 text-rose-500" />
+                    Bug Hunter Attempt History
+                  </h2>
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
+                    {bhHistory.length === 0 ? (
+                      <div className="py-10 text-center space-y-2">
+                        <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                          No Bug Hunter attempts yet
+                        </p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          Launch Bug Hunter to debug HTML, CSS, JavaScript, or Mixed challenges.
+                        </p>
                       </div>
-                    );
-                  })}
+                    ) : (
+                      <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {bhHistory.slice(0, 10).map((item) => (
+                          <div key={item.id} className="py-3 flex items-center justify-between gap-3 text-xs">
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-900 dark:text-white truncate">
+                                {item.challengeTitle}
+                              </p>
+                              <p className="text-slate-500 dark:text-slate-400 mt-0.5">
+                                {item.category.toUpperCase()} L{item.levelNumber} ·{' '}
+                                {item.mode === 'challenge' ? 'Challenge' : 'Practice'} ·{' '}
+                                {item.passed ? 'Passed' : 'Failed'} ({item.testsPassed}/{item.testsTotal} tests) ·{' '}
+                                {new Date(item.playedAt).toLocaleDateString()}
+                              </p>
+                            </div>
+                            <div className="text-right font-mono tabular-nums shrink-0">
+                              <span className="font-bold text-rose-600 dark:text-rose-400 block">
+                                +{item.xpEarned} XP
+                              </span>
+                              <span className="text-[11px] text-slate-500">Score {item.score}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              {/* Game History */}
-              <div className="lg:col-span-6 space-y-4">
-                <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <History className="w-4 h-4 text-indigo-500" />
-                  Recent Game History
-                </h2>
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
-                  {history.length === 0 ? (
-                    <div className="py-12 text-center space-y-2">
-                      <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                        No game attempts recorded yet
-                      </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Complete or attempt any HTML Balloon Challenge round to see your history here.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {history.map((item) => (
-                        <div key={item.id} className="py-3 flex items-center justify-between gap-3 text-xs">
-                          <div className="min-w-0">
-                            <p className="font-bold text-slate-900 dark:text-white truncate">
-                              {item.gameTitle}
-                            </p>
-                            <p className="text-slate-500 dark:text-slate-400 mt-0.5">
-                              {item.mode === 'challenge' ? 'Challenge' : 'Practice'} ·{' '}
-                              {item.won ? 'Won' : 'Game Over'} · {item.accuracy}% accuracy ·{' '}
-                              {new Date(item.playedAt).toLocaleDateString()}
-                            </p>
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                {/* HTML Balloon Badges */}
+                <div className="lg:col-span-6 space-y-4">
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                    HTML Balloon Badges ({profile.earnedBadges.length}/{BADGE_DEFINITIONS.length})
+                  </h2>
+                  <div className="space-y-3">
+                    {BADGE_DEFINITIONS.map((badge) => {
+                      const earned = profile.earnedBadges.includes(badge.id);
+                      return (
+                        <div
+                          key={badge.id}
+                          className={`p-4 rounded-2xl border flex items-start gap-3.5 ${
+                            earned
+                              ? 'bg-white dark:bg-slate-900 border-indigo-300 dark:border-indigo-700'
+                              : 'bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 opacity-75'
+                          }`}
+                        >
+                          <div
+                            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                              earned
+                                ? 'bg-indigo-600 text-white'
+                                : 'bg-slate-200 dark:bg-slate-800 text-slate-400'
+                            }`}
+                          >
+                            {renderBadgeIcon(badge.iconName)}
                           </div>
-                          <div className="text-right font-mono tabular-nums shrink-0">
-                            <span className="font-bold text-indigo-600 dark:text-indigo-400 block">
-                              +{item.xpEarned} XP
-                            </span>
-                            <span className="text-[11px] text-slate-500">
-                              Score {item.score}
-                            </span>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-2">
+                              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                                {badge.name}
+                              </h3>
+                              <span
+                                className={`text-xs font-semibold ${
+                                  earned
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : 'text-slate-400'
+                                }`}
+                              >
+                                {earned ? 'Earned' : 'Locked'}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                              {badge.description}
+                            </p>
+                            <p className="text-[11px] text-slate-400 mt-1">
+                              Requirement: {badge.requirementText}
+                            </p>
                           </div>
                         </div>
-                      ))}
-                    </div>
-                  )}
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* HTML Balloon History */}
+                <div className="lg:col-span-6 space-y-4">
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <History className="w-4 h-4 text-indigo-500" />
+                    HTML Balloon Game History
+                  </h2>
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
+                    {history.length === 0 ? (
+                      <div className="py-12 text-center space-y-2">
+                        <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                          No game attempts recorded yet
+                        </p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          Complete or attempt any HTML Balloon Challenge round to see your history here.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {history.map((item) => (
+                          <div key={item.id} className="py-3 flex items-center justify-between gap-3 text-xs">
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-900 dark:text-white truncate">
+                                {item.gameTitle}
+                              </p>
+                              <p className="text-slate-500 dark:text-slate-400 mt-0.5">
+                                {item.mode === 'challenge' ? 'Challenge' : 'Practice'} ·{' '}
+                                {item.won ? 'Won' : 'Game Over'} · {item.accuracy}% accuracy ·{' '}
+                                {new Date(item.playedAt).toLocaleDateString()}
+                              </p>
+                            </div>
+                            <div className="text-right font-mono tabular-nums shrink-0">
+                              <span className="font-bold text-indigo-600 dark:text-indigo-400 block">
+                                +{item.xpEarned} XP
+                              </span>
+                              <span className="text-[11px] text-slate-500">
+                                Score {item.score}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
@@ -675,13 +895,56 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* Game Selector */}
                   <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLbGameFilter('html-balloon');
+                        if (lbTimeframe === 'daily') setLbTimeframe('weekly');
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                        lbGameFilter === 'html-balloon'
+                          ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      HTML Balloon
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLbGameFilter('bug-hunter')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                        lbGameFilter === 'bug-hunter'
+                          ? 'bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      Bug Hunter
+                    </button>
+                  </div>
+
+                  {/* Timeframe Selector (Daily supported for Bug Hunter; Weekly & All-Time for both) */}
+                  <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+                    {lbGameFilter === 'bug-hunter' && (
+                      <button
+                        type="button"
+                        onClick={() => setLbTimeframe('daily')}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                          lbTimeframe === 'daily'
+                            ? 'bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-xs'
+                            : 'text-slate-600 dark:text-slate-400'
+                        }`}
+                      >
+                        Daily
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setLbTimeframe('weekly')}
                       className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-                        lbTimeframe === 'weekly'
+                        lbTimeframe === 'weekly' || (lbGameFilter === 'html-balloon' && lbTimeframe === 'daily')
                           ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
                           : 'text-slate-600 dark:text-slate-400'
                       }`}
@@ -703,7 +966,7 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
 
                   <button
                     type="button"
-                    onClick={() => loadLeaderboard(lbTimeframe, false)}
+                    onClick={() => loadLeaderboard(lbGameFilter, lbTimeframe, false)}
                     disabled={lbLoading}
                     aria-label="Refresh leaderboard"
                     className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition"
@@ -719,7 +982,109 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
                 </div>
               )}
 
-              {lbLoading && lbEntries.length === 0 ? (
+              {/* Signed-In Student's Own Bug Hunter Rank Card */}
+              {lbGameFilter === 'bug-hunter' && bhOwnEntry && (
+                <div className="p-4 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div>
+                    <span className="font-bold text-rose-700 dark:text-rose-300">
+                      Your Bug Hunter Ranking: {bhOwnRank ? `#${bhOwnRank}` : 'Ranked'}
+                    </span>
+                    <span className="ml-2 text-slate-600 dark:text-slate-400">
+                      ({bhOwnEntry.displayName})
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-4 font-mono tabular-nums font-bold text-slate-800 dark:text-slate-200">
+                    <span>
+                      {lbTimeframe === 'daily'
+                        ? `${bhOwnEntry.dailyXp} Daily XP`
+                        : lbTimeframe === 'weekly'
+                        ? `${bhOwnEntry.weeklyXp} Weekly XP`
+                        : `${bhOwnEntry.xp} Total XP`}
+                    </span>
+                    <span>Best {bhOwnEntry.bestScore}</span>
+                    <span>{bhOwnEntry.accuracy}% acc</span>
+                  </div>
+                </div>
+              )}
+
+              {lbGameFilter === 'bug-hunter' ? (
+                lbLoading && bhLbEntries.length === 0 ? (
+                  <div className="py-12 text-center text-xs text-slate-500">
+                    Loading Bug Hunter leaderboard rankings...
+                  </div>
+                ) : bhLbEntries.length === 0 ? (
+                  <div className="py-12 text-center space-y-3 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
+                    <Bug className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
+                    <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                      No {lbTimeframe === 'daily' ? 'daily' : lbTimeframe === 'weekly' ? 'weekly' : 'all-time'} Bug Hunter Challenge scores recorded yet
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                      Sign in and solve a Bug Hunter challenge in Challenge Mode to post your real verified score here.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                      <thead>
+                        <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-xs">
+                          <th className="py-3 px-3 font-semibold">Rank</th>
+                          <th className="py-3 px-3 font-semibold">Student</th>
+                          <th className="py-3 px-3 font-semibold text-right">
+                            {lbTimeframe === 'daily' ? 'Daily XP' : lbTimeframe === 'weekly' ? 'Weekly XP' : 'Total XP'}
+                          </th>
+                          <th className="py-3 px-3 font-semibold text-right">Best Score</th>
+                          <th className="py-3 px-3 font-semibold text-right">Bugs Fixed</th>
+                          <th className="py-3 px-3 font-semibold text-right">Accuracy</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono tabular-nums">
+                        {bhLbEntries.map((entry, idx) => {
+                          const isSelf = Boolean(activeUid && activeUid === entry.userId);
+                          return (
+                            <tr
+                              key={entry.userId}
+                              className={
+                                isSelf
+                                  ? 'bg-rose-50/50 dark:bg-rose-950/20'
+                                  : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                              }
+                            >
+                              <td className="py-3 px-3 font-bold text-slate-700 dark:text-slate-200">
+                                #{idx + 1}
+                              </td>
+                              <td className="py-3 px-3 font-sans font-semibold text-slate-900 dark:text-white">
+                                {entry.displayName}
+                                {isSelf && (
+                                  <span className="ml-2 text-xs text-rose-600 dark:text-rose-400">
+                                    (You)
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-3 px-3 text-right font-bold text-rose-600 dark:text-rose-400">
+                                {lbTimeframe === 'daily'
+                                  ? entry.dailyXp
+                                  : lbTimeframe === 'weekly'
+                                  ? entry.weeklyXp
+                                  : entry.xp}{' '}
+                                XP
+                              </td>
+                              <td className="py-3 px-3 text-right text-slate-700 dark:text-slate-300">
+                                {entry.bestScore}
+                              </td>
+                              <td className="py-3 px-3 text-right text-slate-700 dark:text-slate-300">
+                                {entry.solvedCount}
+                              </td>
+                              <td className="py-3 px-3 text-right text-emerald-600 dark:text-emerald-400 font-bold">
+                                {entry.accuracy}%
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )
+              ) : lbLoading && lbEntries.length === 0 ? (
                 <div className="py-12 text-center text-xs text-slate-500">
                   Loading leaderboard rankings...
                 </div>
@@ -727,7 +1092,7 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
                 <div className="py-12 text-center space-y-3 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
                   <Trophy className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
                   <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                    No {lbTimeframe === 'weekly' ? 'weekly' : 'all-time'} Challenge Mode scores recorded yet
+                    No {lbTimeframe === 'all' ? 'all-time' : 'weekly'} Challenge Mode scores recorded yet
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
                     Sign in with Google or Email and complete a Challenge Mode game to post your real score here.
@@ -741,7 +1106,7 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
                         <th className="py-3 px-3 font-semibold">Rank</th>
                         <th className="py-3 px-3 font-semibold">Student</th>
                         <th className="py-3 px-3 font-semibold text-right">
-                          {lbTimeframe === 'weekly' ? 'Weekly XP' : 'Total XP'}
+                          {lbTimeframe === 'all' ? 'Total XP' : 'Weekly XP'}
                         </th>
                         <th className="py-3 px-3 font-semibold text-right">Completed</th>
                         <th className="py-3 px-3 font-semibold text-right">Accuracy</th>
@@ -749,7 +1114,7 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono tabular-nums">
                       {lbEntries.map((entry, idx) => {
-                        const isSelf = auth.currentUser?.uid === entry.userId;
+                        const isSelf = Boolean(activeUid && activeUid === entry.userId);
                         return (
                           <tr
                             key={entry.userId}
@@ -771,7 +1136,7 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
                               )}
                             </td>
                             <td className="py-3 px-3 text-right font-bold text-indigo-600 dark:text-indigo-400">
-                              {lbTimeframe === 'weekly' ? entry.weeklyXp : entry.xp} XP
+                              {lbTimeframe === 'all' ? entry.xp : entry.weeklyXp} XP
                             </td>
                             <td className="py-3 px-3 text-right text-slate-700 dark:text-slate-300">
                               {entry.completedChallenges}
@@ -791,7 +1156,7 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
                 <div className="pt-2 text-center">
                   <button
                     type="button"
-                    onClick={() => loadLeaderboard(lbTimeframe, true)}
+                    onClick={() => loadLeaderboard(lbGameFilter, lbTimeframe, true)}
                     disabled={lbLoading}
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 transition"
                   >

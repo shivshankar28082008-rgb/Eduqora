@@ -157,6 +157,98 @@ service cloud.firestore {
              (!('updatedAt' in data) || data.updatedAt is number);
     }
 
+    // Validation Blueprint: BugHunterProfile
+    function isValidBugHunterProfile(data) {
+      return data.keys().hasAll(['userId', 'displayName', 'xp', 'coins', 'level']) &&
+             data.keys().hasOnly([
+               'userId', 'displayName', 'xp', 'coins', 'level', 'bestScore',
+               'totalCorrectSubmissions', 'totalIncorrectSubmissions',
+               'completedChallengeIds', 'claimedCoinChallengeIds',
+               'completedDailyDates', 'earnedBadges', 'categoryProgress',
+               'dailyXp', 'dailyDateKey', 'weeklyXp', 'weekKey', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             data.xp is number && data.xp >= 0 &&
+             data.coins is number && data.coins >= 0 &&
+             data.level is number && data.level >= 1 && data.level <= 500 &&
+             (!('bestScore' in data) || (data.bestScore is number && data.bestScore >= 0)) &&
+             (!('totalCorrectSubmissions' in data) || (data.totalCorrectSubmissions is number && data.totalCorrectSubmissions >= 0)) &&
+             (!('totalIncorrectSubmissions' in data) || (data.totalIncorrectSubmissions is number && data.totalIncorrectSubmissions >= 0)) &&
+             (!('completedChallengeIds' in data) || (data.completedChallengeIds is list && data.completedChallengeIds.size() <= 100 && (data.completedChallengeIds.size() == 0 || data.completedChallengeIds[0] is string))) &&
+             (!('claimedCoinChallengeIds' in data) || (data.claimedCoinChallengeIds is list && data.claimedCoinChallengeIds.size() <= 100 && (data.claimedCoinChallengeIds.size() == 0 || data.claimedCoinChallengeIds[0] is string))) &&
+             (!('completedDailyDates' in data) || (data.completedDailyDates is list && data.completedDailyDates.size() <= 400 && (data.completedDailyDates.size() == 0 || data.completedDailyDates[0] is string))) &&
+             (!('earnedBadges' in data) || (data.earnedBadges is list && data.earnedBadges.size() <= 30 && (data.earnedBadges.size() == 0 || data.earnedBadges[0] is string))) &&
+             (!('categoryProgress' in data) || data.categoryProgress is map) &&
+             (!('dailyXp' in data) || (data.dailyXp is number && data.dailyXp >= 0)) &&
+             (!('dailyDateKey' in data) || (data.dailyDateKey is string && data.dailyDateKey.size() <= 20)) &&
+             (!('weeklyXp' in data) || (data.weeklyXp is number && data.weeklyXp >= 0)) &&
+             (!('weekKey' in data) || (data.weekKey is string && data.weekKey.size() <= 20)) &&
+             (!('updatedAt' in data) || data.updatedAt is number);
+    }
+
+    // Validation Blueprint: BugHunterHistoryEntry
+    function isValidBugHunterHistory(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'challengeId', 'category', 'mode', 'passed', 'score', 'xpEarned', 'coinsEarned', 'playedAt']) &&
+             data.keys().hasOnly([
+               'id', 'ownerId', 'challengeId', 'challengeTitle', 'category', 'levelNumber',
+               'mode', 'isDaily', 'dailyDateKey', 'passed', 'score', 'xpEarned', 'coinsEarned',
+               'hintsUsed', 'wrongAttempts', 'durationSeconds', 'testsPassed', 'testsTotal', 'playedAt'
+             ]) &&
+             data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.challengeId is string && data.challengeId.size() >= 1 && data.challengeId.size() <= 80 &&
+             (!('challengeTitle' in data) || (data.challengeTitle is string && data.challengeTitle.size() <= 140)) &&
+             data.category in ['html', 'css', 'javascript', 'mixed'] &&
+             (!('levelNumber' in data) || (data.levelNumber is number && data.levelNumber >= 1 && data.levelNumber <= 10)) &&
+             data.mode in ['practice', 'challenge'] &&
+             (!('isDaily' in data) || data.isDaily is bool) &&
+             (!('dailyDateKey' in data) || (data.dailyDateKey is string && data.dailyDateKey.size() <= 20)) &&
+             data.passed is bool &&
+             data.score is number && data.score >= 0 && data.score <= 5000 &&
+             data.xpEarned is number && data.xpEarned >= 0 && data.xpEarned <= 500 &&
+             data.coinsEarned is number && data.coinsEarned >= 0 && data.coinsEarned <= 200 &&
+             (!('hintsUsed' in data) || (data.hintsUsed is number && data.hintsUsed >= 0 && data.hintsUsed <= 10)) &&
+             (!('wrongAttempts' in data) || (data.wrongAttempts is number && data.wrongAttempts >= 0)) &&
+             (!('durationSeconds' in data) || (data.durationSeconds is number && data.durationSeconds >= 0)) &&
+             (!('testsPassed' in data) || (data.testsPassed is number && data.testsPassed >= 0)) &&
+             (!('testsTotal' in data) || (data.testsTotal is number && data.testsTotal >= 0)) &&
+             data.playedAt is number;
+    }
+
+    // Validation Blueprint: BugHunterDailyClaim
+    function isValidBugHunterDailyClaim(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'dateKey', 'challengeId', 'completedAt']) &&
+             data.keys().hasOnly(['id', 'ownerId', 'dateKey', 'challengeId', 'xpAwarded', 'coinsAwarded', 'completedAt']) &&
+             data.id is string && data.id.size() >= 1 && data.id.size() <= 160 &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.dateKey is string && data.dateKey.size() <= 20 && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+             data.challengeId is string && data.challengeId.size() >= 1 && data.challengeId.size() <= 80 &&
+             (!('xpAwarded' in data) || (data.xpAwarded is number && data.xpAwarded >= 0 && data.xpAwarded <= 500)) &&
+             (!('coinsAwarded' in data) || (data.coinsAwarded is number && data.coinsAwarded >= 0 && data.coinsAwarded <= 200)) &&
+             data.completedAt is number;
+    }
+
+    // Validation Blueprint: BugHunterLeaderboardEntry (strictly non-PII)
+    function isValidBugHunterLeaderboard(data) {
+      return data.keys().hasAll(['userId', 'displayName', 'xp', 'dailyXp', 'dailyDateKey', 'weeklyXp', 'weekKey', 'bestScore', 'solvedCount', 'accuracy']) &&
+             data.keys().hasOnly([
+               'userId', 'displayName', 'xp', 'dailyXp', 'dailyDateKey',
+               'weeklyXp', 'weekKey', 'bestScore', 'solvedCount', 'accuracy', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             data.xp is number && data.xp >= 0 &&
+             data.dailyXp is number && data.dailyXp >= 0 &&
+             data.dailyDateKey is string && data.dailyDateKey.size() >= 1 && data.dailyDateKey.size() <= 20 &&
+             data.weeklyXp is number && data.weeklyXp >= 0 &&
+             data.weekKey is string && data.weekKey.size() >= 1 && data.weekKey.size() <= 20 &&
+             data.bestScore is number && data.bestScore >= 0 &&
+             data.solvedCount is number && data.solvedCount >= 0 &&
+             data.accuracy is number && data.accuracy >= 0 && data.accuracy <= 100 &&
+             (!('updatedAt' in data) || data.updatedAt is number);
+    }
+
     // Startup connectivity check doc (single-doc get only)
     match /test/{testId} {
       allow get: if testId == 'connection';
@@ -260,6 +352,73 @@ service cloud.firestore {
                        incoming().diff(existing()).affectedKeys().hasOnly([
                          'displayName', 'xp', 'weeklyXp', 'weekKey',
                          'completedChallenges', 'accuracy', 'bestLevel', 'updatedAt'
+                       ]);
+      allow delete: if false;
+    }
+
+    // Bug Hunter Profiles (bounded XP/coin increments block inflation)
+    match /bugHunterProfiles/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser() && isOwner(userId) && isValidId(userId) &&
+                       isValidBugHunterProfile(incoming()) &&
+                       incoming().userId == userId &&
+                       incoming().xp <= 500 &&
+                       incoming().coins <= 250;
+      allow update: if isVerifiedUser() && isOwner(userId) && isValidId(userId) &&
+                       isValidBugHunterProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().xp >= existing().xp &&
+                       (incoming().xp - existing().xp) <= 500 &&
+                       incoming().coins >= existing().coins &&
+                       (incoming().coins - existing().coins) <= 200 &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'xp', 'coins', 'level', 'bestScore',
+                         'totalCorrectSubmissions', 'totalIncorrectSubmissions',
+                         'completedChallengeIds', 'claimedCoinChallengeIds',
+                         'completedDailyDates', 'earnedBadges', 'categoryProgress',
+                         'dailyXp', 'dailyDateKey', 'weeklyXp', 'weekKey', 'updatedAt'
+                       ]);
+      allow delete: if false;
+    }
+
+    // Bug Hunter History (append-only per verified owner)
+    match /bugHunterHistory/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(entryId) &&
+                       isValidBugHunterHistory(incoming()) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().id == entryId;
+      allow update, delete: if false;
+    }
+
+    // Bug Hunter Daily Claims (strict write-once per user + YYYY-MM-DD dateKey)
+    match /bugHunterDailyClaims/{claimId} {
+      allow get: if isSignedIn() && isValidId(claimId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(claimId) &&
+                       isValidBugHunterDailyClaim(incoming()) &&
+                       incoming().ownerId == request.auth.uid &&
+                       claimId == (request.auth.uid + '_' + incoming().dateKey);
+      allow update, delete: if false;
+    }
+
+    // Bug Hunter Leaderboard (public non-PII stats, bounded verified owner writes)
+    match /bugHunterLeaderboard/{userId} {
+      allow get, list: if true;
+      allow create: if isVerifiedUser() && isOwner(userId) && isValidId(userId) &&
+                       isValidBugHunterLeaderboard(incoming()) &&
+                       incoming().userId == userId &&
+                       incoming().xp <= 500;
+      allow update: if isVerifiedUser() && isOwner(userId) && isValidId(userId) &&
+                       isValidBugHunterLeaderboard(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().xp >= existing().xp &&
+                       (incoming().xp - existing().xp) <= 500 &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'xp', 'dailyXp', 'dailyDateKey',
+                         'weeklyXp', 'weekKey', 'bestScore', 'solvedCount', 'accuracy', 'updatedAt'
                        ]);
       allow delete: if false;
     }

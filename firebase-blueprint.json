@@ -117,6 +117,93 @@
         "updatedAt": { "type": "number" }
       },
       "required": ["userId", "displayName", "xp", "weeklyXp", "weekKey", "completedChallenges", "accuracy"]
+    },
+    "BugHunterProfile": {
+      "title": "BugHunterProfile",
+      "description": "Student Bug Hunter debugging progression, XP, coins, solved challenges, category unlocks, and badges",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "xp": { "type": "number" },
+        "coins": { "type": "number" },
+        "level": { "type": "number" },
+        "bestScore": { "type": "number" },
+        "totalCorrectSubmissions": { "type": "number" },
+        "totalIncorrectSubmissions": { "type": "number" },
+        "completedChallengeIds": { "type": "array" },
+        "claimedCoinChallengeIds": { "type": "array" },
+        "completedDailyDates": { "type": "array" },
+        "earnedBadges": { "type": "array" },
+        "categoryProgress": { "type": "object" },
+        "dailyXp": { "type": "number" },
+        "dailyDateKey": { "type": "string", "maxLength": 20 },
+        "weeklyXp": { "type": "number" },
+        "weekKey": { "type": "string", "maxLength": 20 },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["userId", "displayName", "xp", "coins", "level"]
+    },
+    "BugHunterHistoryEntry": {
+      "title": "BugHunterHistoryEntry",
+      "description": "Immutable record of an individual Bug Hunter submission or Challenge timeout",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "challengeId": { "type": "string", "maxLength": 80 },
+        "challengeTitle": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "enum": ["html", "css", "javascript", "mixed"] },
+        "levelNumber": { "type": "number" },
+        "mode": { "type": "string", "enum": ["practice", "challenge"] },
+        "isDaily": { "type": "boolean" },
+        "dailyDateKey": { "type": "string", "maxLength": 20 },
+        "passed": { "type": "boolean" },
+        "score": { "type": "number" },
+        "xpEarned": { "type": "number" },
+        "coinsEarned": { "type": "number" },
+        "hintsUsed": { "type": "number" },
+        "wrongAttempts": { "type": "number" },
+        "durationSeconds": { "type": "number" },
+        "testsPassed": { "type": "number" },
+        "testsTotal": { "type": "number" },
+        "playedAt": { "type": "number" }
+      },
+      "required": ["id", "ownerId", "challengeId", "category", "mode", "passed", "score", "xpEarned", "coinsEarned", "playedAt"]
+    },
+    "BugHunterDailyClaim": {
+      "title": "BugHunterDailyClaim",
+      "description": "Write-once daily Bug Hunter completion record keyed as {userId}_{YYYY-MM-DD}",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 160 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "dateKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 20 },
+        "challengeId": { "type": "string", "maxLength": 80 },
+        "xpAwarded": { "type": "number" },
+        "coinsAwarded": { "type": "number" },
+        "completedAt": { "type": "number" }
+      },
+      "required": ["id", "ownerId", "dateKey", "challengeId", "completedAt"]
+    },
+    "BugHunterLeaderboardEntry": {
+      "title": "BugHunterLeaderboardEntry",
+      "description": "Public non-PII Bug Hunter leaderboard rankings (Daily, Weekly, All-Time)",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "xp": { "type": "number" },
+        "dailyXp": { "type": "number" },
+        "dailyDateKey": { "type": "string", "maxLength": 20 },
+        "weeklyXp": { "type": "number" },
+        "weekKey": { "type": "string", "maxLength": 20 },
+        "bestScore": { "type": "number" },
+        "solvedCount": { "type": "number" },
+        "accuracy": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["userId", "displayName", "xp", "dailyXp", "dailyDateKey", "weeklyXp", "weekKey", "bestScore", "solvedCount", "accuracy"]
     }
   },
   "firestore": {
@@ -143,6 +230,22 @@
     "/gameLeaderboard/{userId}": {
       "schema": "#/entities/LeaderboardEntry",
       "description": "Public non-PII Game Zone leaderboard rankings"
+    },
+    "/bugHunterProfiles/{userId}": {
+      "schema": "#/entities/BugHunterProfile",
+      "description": "Bug Hunter per-user progression keyed by Firebase Auth UID"
+    },
+    "/bugHunterHistory/{entryId}": {
+      "schema": "#/entities/BugHunterHistoryEntry",
+      "description": "Immutable Bug Hunter attempt history owned by authenticated student"
+    },
+    "/bugHunterDailyClaims/{claimId}": {
+      "schema": "#/entities/BugHunterDailyClaim",
+      "description": "One-time daily Bug Hunter completion claims"
+    },
+    "/bugHunterLeaderboard/{userId}": {
+      "schema": "#/entities/BugHunterLeaderboardEntry",
+      "description": "Public non-PII Bug Hunter Daily/Weekly/All-Time leaderboard rankings"
     }
   }
 }

@@ -33,9 +33,15 @@ export const LoginPage: React.FC = () => {
   } = useAuth();
 
   const state = location.state as { from?: { pathname?: string; search?: string } } | null;
+  const searchParams = new URLSearchParams(location.search);
+  const redirectParam = searchParams.get('redirect');
+  const safeRedirectParam =
+    redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//')
+      ? redirectParam
+      : null;
   const intendedTarget = state?.from?.pathname
     ? `${state.from.pathname}${state.from.search || ''}`
-    : '/dashboard';
+    : safeRedirectParam || '/dashboard';
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

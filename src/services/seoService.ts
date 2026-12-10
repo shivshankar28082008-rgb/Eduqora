@@ -4,7 +4,7 @@
  * OpenGraph, Twitter cards, and BreadcrumbList + page Schema.org JSON-LD upon route transitions.
  */
 
-const PRIMARY_ORIGIN = 'https://codevaible.unigrova.com';
+const PRIMARY_ORIGIN = 'https://codevaible.in';
 const SOCIAL_IMAGE_PATH = '/assets/aistudio/51df364f-7587-436e-8c6e-7cd13ccd11f6_f68bf07f.jpg';
 
 export function toCrawlableHref(route: string): string {
@@ -40,7 +40,7 @@ function resolveCanonicalOrigin(): string {
     return PRIMARY_ORIGIN;
   }
   const hostname = window.location.hostname?.toLowerCase() || '';
-  if (hostname === 'codevaible.unigrova.com' || hostname === 'www.codevaible.unigrova.com') {
+  if (hostname === 'codevaible.in' || hostname === 'www.codevaible.in') {
     return PRIMARY_ORIGIN;
   }
   return window.location.origin;
