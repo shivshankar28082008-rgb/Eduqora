@@ -27,7 +27,7 @@ const DEFAULT_USER: UserProfile = {
   lastActiveDate: new Date().toISOString().split('T')[0],
   joinedDate: '2026-01-15',
   settings: {
-    theme: 'dark',
+    theme: 'light',
     editorFontSize: 14,
     editorTheme: 'dark',
     autoRun: true,
@@ -204,17 +204,22 @@ export const storageService = {
 
   getTheme(): 'light' | 'dark' {
     try {
-      const val = localStorage.getItem(KEYS.THEME);
-      if (val === 'light' || val === 'dark') return val;
-      return 'dark'; // Defaulting to sleek developer dark mode
+      const explicit = localStorage.getItem('codevaible-theme-explicit') === '1';
+      const val =
+        localStorage.getItem('codevaible-theme') ||
+        localStorage.getItem(KEYS.THEME);
+      if (explicit && (val === 'light' || val === 'dark')) return val;
+      return 'light';
     } catch {
-      return 'dark';
+      return 'light';
     }
   },
 
   saveTheme(theme: 'light' | 'dark'): void {
     try {
       localStorage.setItem(KEYS.THEME, theme);
+      localStorage.setItem('codevaible-theme', theme);
+      localStorage.setItem('codevaible-theme-explicit', '1');
       if (theme === 'dark') {
         document.documentElement.classList.add('dark');
       } else {

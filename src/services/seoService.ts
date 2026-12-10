@@ -109,6 +109,7 @@ export function updatePageSEO(metadata: PageMetadata): void {
   canonicalLink.setAttribute('href', canonicalUrl);
 
   // 6. OpenGraph Tags
+  updateMetaProperty('og:site_name', 'Codevaible');
   updateMetaProperty('og:title', metadata.title);
   updateMetaProperty('og:description', metadata.description);
   updateMetaProperty('og:url', canonicalUrl);
@@ -116,10 +117,12 @@ export function updatePageSEO(metadata: PageMetadata): void {
   updateMetaProperty('og:image', absoluteOgImage);
   updateMetaProperty('og:image:secure_url', absoluteOgImage);
 
-  // 7. Twitter Card Tags
+  // 7. Twitter / X Card Tags
+  updateMetaName('twitter:card', 'summary_large_image');
   updateMetaName('twitter:title', metadata.title);
   updateMetaName('twitter:description', metadata.description);
   updateMetaName('twitter:image', absoluteOgImage);
+  updateMetaName('twitter:url', canonicalUrl);
 
   // 8. Dynamic JSON-LD Structured Data (Page Schema + BreadcrumbList)
   const graphItems: Array<Record<string, unknown>> = [];
@@ -459,20 +462,25 @@ export function getRouteMetadata(pathParts: string[]): PageMetadata {
     case 'games':
     case 'gamezone':
       return {
-        title: 'Coding Game Zone – HTML Balloon Challenge | Codevaible',
-        description: 'Learn HTML interactively in Codevaible Game Zone. Play HTML Balloon Challenge across 10 progressive levels, daily challenges, XP rewards, and live leaderboards.',
+        title: 'Game Zone – Bug Hunter & Coding Games | Codevaible',
+        description: 'Play 9 interactive coding games including Bug Hunter, HTML Balloon, CSS Color Master, JS Logic Battle, Python, C, C++, DSA Race, and Code Maze on Codevaible.',
         canonicalPath: '/game-zone',
-        keywords: 'coding games, html game, html balloon challenge, learn html game, codevaible game zone',
+        keywords: 'bug hunter game, coding games, html balloon challenge, css flexbox game, python puzzle, dsa race, codevaible game zone',
         breadcrumbs: [
           { name: 'Home', path: '/' },
           { name: 'Game Zone', path: '/game-zone' },
         ],
         schema: {
           '@type': 'WebApplication',
-          'name': 'Codevaible Game Zone — HTML Balloon Challenge',
+          'name': 'Codevaible Game Zone — Bug Hunter & 9 Coding Games',
           'applicationCategory': 'EducationalApplication',
           'operatingSystem': 'Web Browser',
-          'description': 'Interactive HTML5 learning game with 10 progressive levels, daily challenges, 3-heart Challenge Mode, and Practice Mode.',
+          'description': 'Interactive coding arcade featuring Bug Hunter debugging, HTML Balloon Challenge, CSS Color Master, JavaScript Logic Battle, Python, C, C++, DSA Algorithm Race, and Code Maze.',
+          'offers': {
+            '@type': 'Offer',
+            'price': '0',
+            'priceCurrency': 'USD',
+          },
         },
       };
 

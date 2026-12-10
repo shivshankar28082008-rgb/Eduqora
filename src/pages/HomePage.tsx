@@ -49,8 +49,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   const [quickCode, setQuickCode] = useState(`<!-- Codevaible Fast HTML5 Canvas -->
 <div style="text-align: center; padding: 24px; font-family: sans-serif;">
   <h2 style="color: #4338ca; margin-bottom: 8px;">Interactive Browser Lab</h2>
-  <p style="color: #64748b; font-size: 14px;">Edit this markup and watch changes take effect instantly.</p>
-  <button style="background: #4f46e5; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer;" onclick="alert('Codevaible Lab is live!')">
+  <p id="evtOut" style="color: #64748b; font-size: 14px;">Edit this markup and watch changes take effect instantly.</p>
+  <button style="background: #4f46e5; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer;" onclick="document.getElementById('evtOut').innerText = 'Codevaible Lab is live!'">
     Click for Event
   </button>
 </div>`);
@@ -237,14 +237,14 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                 </div>
 
                 {/* Editor & File Explorer Split */}
-                <div className="grid grid-cols-12 border-b border-slate-800 min-h-[220px]">
+                <div className="grid grid-cols-1 sm:grid-cols-12 border-b border-slate-800 min-h-[220px]">
                   {/* File Explorer column */}
-                  <div className="col-span-4 sm:col-span-3 bg-[#070b13] border-r border-slate-800 p-3 select-none">
+                  <div className="sm:col-span-4 bg-[#070b13] border-b sm:border-b-0 sm:border-r border-slate-800 p-3 select-none">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2">Files</p>
-                    <div className="space-y-1 text-xs font-mono">
+                    <div className="flex sm:flex-col gap-1 overflow-x-auto text-xs font-mono">
                       <button 
                         onClick={() => setActiveFileTab('index.html')}
-                        className={`w-full text-left px-2 py-1.5 rounded-lg transition flex items-center gap-2 ${
+                        className={`sm:w-full text-left px-2 py-1.5 rounded-lg transition flex items-center gap-2 shrink-0 ${
                           activeFileTab === 'index.html'
                             ? 'bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 font-semibold'
                             : 'text-slate-400 hover:text-slate-200'
@@ -255,14 +255,14 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                       </button>
                       <button 
                         onClick={() => setActiveFileTab('styles.css')}
-                        className="w-full text-left px-2 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 transition flex items-center gap-2"
+                        className="sm:w-full text-left px-2 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 transition flex items-center gap-2 shrink-0"
                       >
                         <LanguageIcon id="css" size={14} />
                         <span className="truncate">styles.css</span>
                       </button>
                       <button 
                         onClick={() => setActiveFileTab('script.js')}
-                        className="w-full text-left px-2 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 transition flex items-center gap-2"
+                        className="sm:w-full text-left px-2 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 transition flex items-center gap-2 shrink-0"
                       >
                         <LanguageIcon id="javascript" size={14} />
                         <span className="truncate">script.js</span>
@@ -271,7 +271,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                   </div>
 
                   {/* Code Editor */}
-                  <div className="col-span-8 sm:col-span-9 p-3 font-mono text-xs overflow-auto bg-[#0d121f]">
+                  <div className="sm:col-span-8 p-3 font-mono text-xs overflow-auto bg-[#0d121f]">
                     <div className="flex items-center justify-between text-[11px] text-slate-500 pb-2 mb-2 border-b border-slate-800">
                       <span>{activeFileTab}</span>
                       <span className="text-emerald-400">Live Editable</span>

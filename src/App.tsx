@@ -293,13 +293,14 @@ export default function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
       if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
-        const saved = localStorage.getItem('codevaible-theme') || localStorage.getItem('eduqora-theme');
-        if (saved === 'light' || saved === 'dark') return saved;
+        const isExplicit = localStorage.getItem('codevaible-theme-explicit') === '1';
+        const saved = localStorage.getItem('codevaible-theme');
+        if (isExplicit && (saved === 'light' || saved === 'dark')) return saved;
       }
     } catch {
       // Fallback if localStorage is inaccessible
     }
-    return 'dark';
+    return 'light';
   });
 
   useEffect(() => {
@@ -324,7 +325,15 @@ export default function App() {
   }, [theme]);
 
   const toggleTheme = () => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+    setTheme((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      try {
+        localStorage.setItem('codevaible-theme-explicit', '1');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
   };
 
   return (

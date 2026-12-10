@@ -16,6 +16,7 @@ import {
 } from './src/data/gameData';
 import { getBugHunterChallengeById } from './src/data/bugHunterData';
 import { evaluateBugHunterSubmission } from './src/utils/bugHunterScoring';
+import { getRouteMetadata } from './src/services/seoService';
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '3000', 10);
@@ -1659,6 +1660,38 @@ async function startServer() {
     return next();
   });
 
+  const escapeHtmlAttr = (str: string) =>
+    str
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+
+  const injectRouteSeoIntoHtml = (html: string, reqPath: string) => {
+    const parts = (reqPath || '/').split('?')[0].split('/').filter(Boolean);
+    const meta = getRouteMetadata(parts);
+    const safeTitle = escapeHtmlAttr(meta.title);
+    const safeDesc = escapeHtmlAttr(meta.description);
+    const canonicalPath = meta.canonicalPath || '/';
+    const canonicalUrl = `https://codevaible.in${canonicalPath.startsWith('/') ? canonicalPath : `/${canonicalPath}`}`;
+    const robotsVal = meta.noindex
+      ? 'noindex, nofollow'
+      : 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1';
+
+    return html
+      .replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`)
+      .replace(/<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i, `<meta name="description" content="${safeDesc}" />`)
+      .replace(/<meta\s+name="robots"\s+content="[^"]*"\s*\/?>/i, `<meta name="robots" content="${robotsVal}" />`)
+      .replace(/<meta\s+name="googlebot"\s+content="[^"]*"\s*\/?>/i, `<meta name="googlebot" content="${robotsVal}" />`)
+      .replace(/<link\s+rel="canonical"\s+href="[^"]*"[^>]*\/?>/i, `<link rel="canonical" href="${canonicalUrl}" id="canonical-url" />`)
+      .replace(/<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:url" content="${canonicalUrl}" />`)
+      .replace(/<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:title" content="${safeTitle}" />`)
+      .replace(/<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:description" content="${safeDesc}" />`)
+      .replace(/<meta\s+name="twitter:url"\s+content="[^"]*"\s*\/?>/i, `<meta name="twitter:url" content="${canonicalUrl}" />`)
+      .replace(/<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i, `<meta name="twitter:title" content="${safeTitle}" />`)
+      .replace(/<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i, `<meta name="twitter:description" content="${safeDesc}" />`);
+  };
+
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false },
@@ -1670,8 +1703,16 @@ async function startServer() {
     app.use('/Codevaible', express.static(distPath));
     app.use('/Eduqora', express.static(distPath));
     app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+    app.get('*', (req, res) => {
+      const indexPath = path.join(distPath, 'index.html');
+      try {
+        const rawHtml = fs.readFileSync(indexPath, 'utf-8');
+        const seoHtml = injectRouteSeoIntoHtml(rawHtml, req.path);
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        return res.send(seoHtml);
+      } catch {
+        return res.sendFile(indexPath);
+      }
     });
   }
 

@@ -19,7 +19,8 @@
     <meta name="application-name" content="Codevaible Coding Learning Lab" />
     <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
     <meta name="googlebot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
-    <meta name="keywords" content="Codevaible, coding learning lab, learn HTML5 CSS3, online code editor, live HTML compiler, DSA visualizer, coding interview questions, interactive coding projects, developer cheat sheets" />
+    <meta name="keywords" content="Codevaible, coding learning lab, learn HTML5 CSS3, online code editor, live HTML compiler, DSA visualizer, Bug Hunter debugging game, coding interview questions, interactive coding projects, developer cheat sheets" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
     <link rel="canonical" href="https://codevaible.in/" id="canonical-url" />
     <link rel="sitemap" type="application/xml" title="Sitemap" href="https://codevaible.in/sitemap.xml" />
 
@@ -43,6 +44,7 @@
 
     <!-- Twitter / X Card Meta Tags -->
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="https://codevaible.in/" />
     <meta name="twitter:title" content="Codevaible – Interactive Coding Lab, HTML5 &amp; DSA Platform" />
     <meta name="twitter:description" content="Learn HTML, CSS, JavaScript, Python, SQL, and DSA with interactive lessons, live Code Lab compiler, and real-world projects on Codevaible." />
     <meta name="twitter:image" content="https://codevaible.in/assets/aistudio/51df364f-7587-436e-8c6e-7cd13ccd11f6_f68bf07f.jpg" />
@@ -146,12 +148,13 @@
     }
     </script>
 
-    <!-- Theme State Initializer (Fast inline execution before repaint) -->
+    <!-- Theme State Initializer (Fast inline execution before repaint; defaults to crisp Light/White) -->
     <script>
       (function() {
         try {
-          var saved = localStorage.getItem('codevaible-theme') || localStorage.getItem('eduqora-theme');
-          var theme = (saved === 'light' || saved === 'dark') ? saved : 'dark';
+          var isExplicit = localStorage.getItem('codevaible-theme-explicit') === '1';
+          var saved = localStorage.getItem('codevaible-theme');
+          var theme = (isExplicit && (saved === 'light' || saved === 'dark')) ? saved : 'light';
           if (theme === 'dark') {
             document.documentElement.classList.add('dark');
             document.documentElement.style.colorScheme = 'dark';
@@ -176,8 +179,10 @@
           <nav aria-label="Primary Sitemap Navigation">
             <ul>
               <li><a href="https://codevaible.in/">Home — Codevaible Coding Learning Lab</a></li>
-              <li><a href="https://codevaible.in/code-lab">Code Lab — Online HTML &amp; CSS Editor and Live Preview</a></li>
+              <li><a href="https://codevaible.in/code-lab">Code Lab — Online HTML, CSS, Python, C, C++ &amp; JS Editor</a></li>
+              <li><a href="https://codevaible.in/game-zone">Game Zone — Bug Hunter &amp; 9 Interactive Coding Games</a></li>
               <li><a href="https://codevaible.in/learn">Learn Hub — Structured Programming Tracks</a></li>
+              <li><a href="https://codevaible.in/learn/html">HTML5 Course</a> · <a href="https://codevaible.in/learn/css">CSS3 Course</a> · <a href="https://codevaible.in/learn/javascript">JavaScript Course</a> · <a href="https://codevaible.in/learn/python">Python Course</a></li>
               <li><a href="https://codevaible.in/html-reference">HTML5 Tag Reference &amp; Cheat Sheet Guide</a></li>
               <li><a href="https://codevaible.in/html-practice">HTML &amp; CSS Practice Workbench</a></li>
               <li><a href="https://codevaible.in/dsa">DSA with HTML — Interactive Data Structures &amp; Algorithms Visualizer</a></li>

@@ -6,7 +6,7 @@ import { validateEmail } from '../utils/authValidation';
 import { Logo } from '../components/Logo';
 
 export const ForgotPasswordPage: React.FC = () => {
-  const { sendPasswordReset, loading, isConfigured, configError } = useAuth();
+  const { sendPasswordReset, loading } = useAuth();
   const [email, setEmail] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -34,36 +34,26 @@ export const ForgotPasswordPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
-      <div className="max-w-md mx-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-sm">
+    <div className="min-h-[calc(100dvh-160px)] flex items-center justify-center px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+      <div className="w-full max-w-md mx-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl p-5 sm:p-8 shadow-sm">
         <div className="text-center mb-6">
           <div className="inline-block mb-3">
             <Logo size={46} showText={false} />
           </div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
             Reset Your Password
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
             Enter your account email and we will send a secure recovery link.
           </p>
         </div>
-
-        {!loading && !isConfigured && configError && (
-          <div
-            role="alert"
-            className="mb-5 p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300"
-          >
-            <strong className="block mb-1">Supabase Configuration Needed</strong>
-            {configError}
-          </div>
-        )}
 
         {sentTo ? (
           <div className="space-y-5 text-center">
             <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-700 dark:text-emerald-300 space-y-2">
               <CheckCircle2 className="w-6 h-6 mx-auto" />
               <p className="font-bold">Password Reset Email Sent</p>
-              <p>
+              <p className="break-words">
                 If an account exists for <strong>{sentTo}</strong>, you will receive an email with
                 instructions to set a new password.
               </p>
@@ -71,9 +61,9 @@ export const ForgotPasswordPage: React.FC = () => {
 
             <Link
               to="/login"
-              className="inline-flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition no-underline"
+              className="inline-flex items-center justify-center gap-2 w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold transition no-underline"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
+              <ArrowLeft className="w-4 h-4" />
               Return to Sign In
             </Link>
           </div>
@@ -85,7 +75,7 @@ export const ForgotPasswordPage: React.FC = () => {
                 className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2"
               >
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{errorMsg}</span>
+                <span className="break-words">{errorMsg}</span>
               </div>
             )}
 
@@ -106,15 +96,15 @@ export const ForgotPasswordPage: React.FC = () => {
                   placeholder="student@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs border border-slate-200 dark:border-slate-700 focus:border-indigo-500 outline-none transition"
+                  className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm border border-slate-200 dark:border-slate-700 focus:border-indigo-500 outline-none transition"
                 />
               </div>
             </div>
 
             <button
               type="submit"
-              disabled={isSubmitting || !isConfigured}
-              className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-md shadow-indigo-500/25 transition disabled:opacity-50 flex items-center justify-center gap-2"
+              disabled={isSubmitting || loading}
+              className="w-full min-h-[46px] py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md shadow-indigo-500/20 transition disabled:opacity-50 flex items-center justify-center gap-2"
             >
               {isSubmitting ? (
                 <>
@@ -123,7 +113,7 @@ export const ForgotPasswordPage: React.FC = () => {
                 </>
               ) : (
                 <>
-                  <KeyRound className="w-3.5 h-3.5" />
+                  <KeyRound className="w-4 h-4" />
                   <span>Send Recovery Link</span>
                 </>
               )}
@@ -132,7 +122,7 @@ export const ForgotPasswordPage: React.FC = () => {
             <div className="text-center pt-2">
               <Link
                 to="/login"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 no-underline"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 no-underline py-1"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 Back to Sign In

@@ -2,6 +2,9 @@ import {
   signInWithPopup,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
+  sendEmailVerification,
+  reload,
   signOut,
   onAuthStateChanged,
   GoogleAuthProvider,
@@ -76,7 +79,7 @@ export function handleFirestoreError(
 }
 
 const DEFAULT_SETTINGS: UserProfile['settings'] = {
-  theme: 'dark',
+  theme: 'light',
   editorFontSize: 14,
   editorTheme: 'dark',
   autoRun: true,
@@ -115,10 +118,30 @@ function formatFirebaseAuthError(error: any, fallback: string): string {
     return 'Browser blocked the sign-in popup. Please allow popups for this site and try again.';
   }
   if (code === 'auth/unauthorized-domain') {
-    return 'This domain is not yet authorized in Firebase Authentication settings.';
+    const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+    return `Domain "${host}" is not yet authorized in Firebase Console (Authentication -> Settings -> Authorized domains).`;
   }
   if (code === 'auth/operation-not-allowed') {
-    return 'Google Sign-In provider is not enabled yet in Firebase Console.';
+    return 'Email/Password sign-in is not enabled in Firebase Console yet (Authentication -> Sign-in method). Please use Continue with Google or enable Email/Password in Firebase Console.';
+  }
+  if (
+    code === 'auth/invalid-credential' ||
+    code === 'auth/wrong-password' ||
+    code === 'auth/user-not-found'
+  ) {
+    return 'Invalid email or password. Please check your credentials or continue with Google.';
+  }
+  if (code === 'auth/email-already-in-use') {
+    return 'An account with this email already exists. Please sign in or reset your password.';
+  }
+  if (code === 'auth/weak-password') {
+    return 'Password is too weak. Use at least 8 characters with letters, numbers, and symbols.';
+  }
+  if (code === 'auth/too-many-requests') {
+    return 'Too many attempts. Please wait a few moments before trying again.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Network error while connecting to Firebase Auth. Check your connection and retry.';
   }
   return msg || fallback;
 }
@@ -176,7 +199,7 @@ export const firebaseService = {
    */
   async signInWithEmail(email: string, pass: string): Promise<FirebaseUser> {
     try {
-      const result = await signInWithEmailAndPassword(auth, email, pass);
+      const result = await signInWithEmailAndPassword(auth, email.trim(), pass);
       return result.user;
     } catch (error: any) {
       throw new Error(formatFirebaseAuthError(error, 'Unable to sign in.'));
@@ -184,18 +207,55 @@ export const firebaseService = {
   },
 
   /**
-   * Create account with Email, Password, and Display Name
+   * Create account with Email, Password, and Display Name + trigger verification email
    */
   async signUpWithEmail(name: string, email: string, pass: string): Promise<FirebaseUser> {
     try {
-      const result = await createUserWithEmailAndPassword(auth, email, pass);
+      const result = await createUserWithEmailAndPassword(auth, email.trim(), pass);
       if (result.user && name) {
         await updateProfile(result.user, { displayName: name.trim().slice(0, 100) });
+      }
+      if (result.user && !result.user.emailVerified) {
+        await sendEmailVerification(result.user).catch(() => {});
       }
       return result.user;
     } catch (error: any) {
       throw new Error(formatFirebaseAuthError(error, 'Unable to create account.'));
     }
+  },
+
+  /**
+   * Send password reset email via Firebase Auth
+   */
+  async sendPasswordReset(email: string): Promise<void> {
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+    } catch (error: any) {
+      throw new Error(formatFirebaseAuthError(error, 'Unable to send password reset email.'));
+    }
+  },
+
+  /**
+   * Resend verification email to active Firebase user
+   */
+  async sendVerificationEmail(): Promise<void> {
+    if (!auth.currentUser) {
+      throw new Error('Please sign in first to resend your verification email.');
+    }
+    try {
+      await sendEmailVerification(auth.currentUser);
+    } catch (error: any) {
+      throw new Error(formatFirebaseAuthError(error, 'Could not resend verification email.'));
+    }
+  },
+
+  /**
+   * Reload current Firebase user to check updated emailVerified status
+   */
+  async reloadCurrentUser(): Promise<FirebaseUser | null> {
+    if (!auth.currentUser) return null;
+    await reload(auth.currentUser);
+    return auth.currentUser;
   },
 
   /**

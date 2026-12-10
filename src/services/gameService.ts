@@ -34,7 +34,16 @@ import {
 const LOCAL_KEYS = {
   PROFILE: 'codevaible_game_profile',
   HISTORY: 'codevaible_game_history',
+  ARCADE_PROGRESS: 'codevaible_arcade_progress',
 };
+
+export interface ArcadeGameProgressMap {
+  [gameId: string]: {
+    completedLevelIds: string[];
+    bestScore: number;
+    lastPlayedAt: number;
+  };
+}
 
 function getDefaultGameProfile(userId = 'usr_guest', displayName = 'Guest Learner'): UserGameProfile {
   return {
@@ -62,6 +71,16 @@ function getDefaultGameProfile(userId = 'usr_guest', displayName = 'Guest Learne
 
 function getActiveFirebaseUid(): string | null {
   return auth.currentUser?.uid || null;
+}
+
+function isVerifiedFirebaseSession(): boolean {
+  const u = auth.currentUser;
+  if (!u) return false;
+  return Boolean(
+    u.emailVerified ||
+      (Array.isArray(u.providerData) &&
+        u.providerData.some((p) => p.providerId === 'google.com'))
+  );
 }
 
 export const gameService = {
@@ -666,5 +685,178 @@ export const gameService = {
         error: err?.message || 'Unable to load leaderboard from Firestore.',
       };
     }
+  },
+
+  /**
+   * Returns per-game completed level IDs and best scores for all arcade games.
+   */
+  getLocalArcadeProgress(): ArcadeGameProgressMap {
+    const uid = getActiveFirebaseUid() || authService.getCurrentUser().id || 'usr_guest';
+    try {
+      const raw = localStorage.getItem(`${LOCAL_KEYS.ARCADE_PROGRESS}_${uid}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed as ArcadeGameProgressMap;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return {};
+  },
+
+  /**
+   * Persists results from CSS Color Master, Code Maze, JavaScript Logic Battle,
+   * Python Code Puzzle, C Challenge, C++ Challenge, and DSA Algorithm Race.
+   * Respects Firestore security rules bounds and verified-user checks.
+   */
+  async recordArcadeResult(payload: {
+    gameId: string;
+    gameTitle: string;
+    levelId: string;
+    levelTitle: string;
+    levelNumber: number;
+    mode: 'practice' | 'challenge';
+    score: number;
+    xpEarned: number;
+    coinsEarned: number;
+    accuracy: number;
+    mistakes: number;
+    durationSeconds: number;
+    won: boolean;
+  }): Promise<{
+    updatedProfile: UserGameProfile;
+    arcadeProgress: ArcadeGameProgressMap;
+    xpAwarded: number;
+    coinsAwarded: number;
+  }> {
+    const profile = await this.loadProfile();
+    const firebaseUid = getActiveFirebaseUid();
+    const uid = firebaseUid || profile.userId || 'usr_guest';
+
+    const existingArcade = this.getLocalArcadeProgress();
+    const gameEntry = existingArcade[payload.gameId] || {
+      completedLevelIds: [],
+      bestScore: 0,
+      lastPlayedAt: Date.now(),
+    };
+    const isRepeatLevel = gameEntry.completedLevelIds.includes(payload.levelId);
+
+    // Clamp rewards strictly within Firestore security rule bounds
+    const safeXp = payload.won
+      ? Math.min(500, Math.max(0, isRepeatLevel ? Math.min(20, payload.xpEarned) : payload.xpEarned))
+      : 0;
+    const safeCoins =
+      payload.won && !isRepeatLevel
+        ? Math.min(200, Math.max(0, payload.coinsEarned))
+        : 0;
+    const safeScore = Math.min(5000, Math.max(0, Math.round(payload.score)));
+    const safeAccuracy = Math.min(100, Math.max(0, Math.round(payload.accuracy)));
+    const safeLevelNumber = Math.min(20, Math.max(1, Math.round(payload.levelNumber)));
+
+    const nextArcade: ArcadeGameProgressMap = {
+      ...existingArcade,
+      [payload.gameId]: {
+        completedLevelIds:
+          payload.won && !isRepeatLevel
+            ? [...gameEntry.completedLevelIds, payload.levelId]
+            : gameEntry.completedLevelIds,
+        bestScore: Math.max(gameEntry.bestScore, safeScore),
+        lastPlayedAt: Date.now(),
+      },
+    };
+
+    try {
+      localStorage.setItem(`${LOCAL_KEYS.ARCADE_PROGRESS}_${uid}`, JSON.stringify(nextArcade));
+    } catch {
+      // ignore storage errors
+    }
+
+    const currentWeek = getCurrentWeekKey();
+    const newXp = profile.xp + safeXp;
+    const newCoins = profile.coins + safeCoins;
+    const newLevel = Math.max(1, Math.min(500, Math.floor(newXp / 150) + 1));
+    const nextWeeklyXp = (profile.weekKey === currentWeek ? profile.weeklyXp : 0) + safeXp;
+
+    const updatedProfile: UserGameProfile = {
+      ...profile,
+      xp: newXp,
+      coins: newCoins,
+      level: newLevel,
+      hearts: REWARD_CONFIG.maxHeartsChallengeMode,
+      gamesPlayed: profile.gamesPlayed + 1,
+      gamesWon: profile.gamesWon + (payload.won ? 1 : 0),
+      totalAccuracySum: profile.totalAccuracySum + safeAccuracy,
+      weeklyXp: nextWeeklyXp,
+      weekKey: currentWeek,
+      bestScore: Math.max(profile.bestScore, safeScore),
+      updatedAt: Date.now(),
+    };
+
+    this.saveLocalGameProfile(updatedProfile);
+
+    if (safeXp > 0) {
+      authService.addXP(safeXp, `Completed ${payload.gameTitle}: ${payload.levelTitle}`);
+    }
+
+    const historyEntry: GameHistoryEntry = {
+      id: `gh_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      ownerId: uid,
+      gameId: payload.gameId.slice(0, 80),
+      gameTitle: `${payload.gameTitle} · ${payload.levelTitle}`.slice(0, 120),
+      mode: payload.mode,
+      sourceType: 'level',
+      levelNumber: safeLevelNumber,
+      score: safeScore,
+      xpEarned: safeXp,
+      coinsEarned: safeCoins,
+      accuracy: safeAccuracy,
+      mistakes: Math.max(0, Math.round(payload.mistakes)),
+      durationSeconds: Math.max(0, Math.round(payload.durationSeconds)),
+      won: payload.won,
+      playedAt: Date.now(),
+    };
+
+    this.saveLocalHistory([historyEntry, ...this.getLocalHistory()]);
+
+    if (firebaseUid && isVerifiedFirebaseSession()) {
+      try {
+        await setDoc(doc(db, 'gameProfiles', firebaseUid), updatedProfile, { merge: true });
+        await setDoc(doc(db, 'gameHistory', historyEntry.id), historyEntry);
+
+        if (payload.won && payload.mode === 'challenge') {
+          const avgAccuracy =
+            updatedProfile.gamesPlayed > 0
+              ? Math.round(updatedProfile.totalAccuracySum / updatedProfile.gamesPlayed)
+              : safeAccuracy;
+
+          const totalCompleted =
+            updatedProfile.completedLevels.length +
+            updatedProfile.completedDailyDates.length +
+            Object.values(nextArcade).reduce((acc, g) => acc + g.completedLevelIds.length, 0);
+
+          const leaderboardPayload: LeaderboardEntry = {
+            userId: firebaseUid,
+            displayName: (auth.currentUser?.displayName || updatedProfile.displayName || 'Coder').slice(0, 100),
+            xp: updatedProfile.xp,
+            weeklyXp: updatedProfile.weeklyXp,
+            weekKey: currentWeek,
+            completedChallenges: totalCompleted,
+            accuracy: Math.min(100, Math.max(0, avgAccuracy)),
+            bestLevel: Math.max(1, ...updatedProfile.completedLevels, safeLevelNumber),
+            updatedAt: Date.now(),
+          };
+          await setDoc(doc(db, 'gameLeaderboard', firebaseUid), leaderboardPayload, { merge: true });
+        }
+      } catch (err) {
+        console.warn('Firestore arcade game persistence notice:', err);
+      }
+    }
+
+    return {
+      updatedProfile,
+      arcadeProgress: nextArcade,
+      xpAwarded: safeXp,
+      coinsAwarded: safeCoins,
+    };
   },
 };

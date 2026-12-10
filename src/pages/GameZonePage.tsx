@@ -52,10 +52,14 @@ import {
 } from '../types/bugHunter';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { gameService } from '../services/gameService';
+import { gameService, ArcadeGameProgressMap } from '../services/gameService';
 import { bugHunterService } from '../services/bugHunterService';
 import { HtmlBalloonGame } from '../components/games/HtmlBalloonGame';
 import { BugHunterGame } from '../components/games/BugHunterGame';
+import { CssColorMasterGame } from '../components/games/CssColorMasterGame';
+import { CodeMazeGame } from '../components/games/CodeMazeGame';
+import { CodingArenaGame } from '../components/games/CodingArenaGame';
+import { ArcadeCodingGameId } from '../data/arcadeGamesData';
 import { useToast } from '../components/Toast';
 
 interface GameZonePageProps {
@@ -82,6 +86,12 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
   const [bhProfile, setBhProfile] = useState<BugHunterProfile>(() => bugHunterService.getLocalProfile());
   const [bhHistory, setBhHistory] = useState<BugHunterHistoryEntry[]>(() => bugHunterService.getLocalHistory());
   const [bhDailyDone, setBhDailyDone] = useState<boolean>(false);
+
+  // Arcade multi-game progress & active session
+  const [arcadeProgress, setArcadeProgress] = useState<ArcadeGameProgressMap>(() =>
+    gameService.getLocalArcadeProgress()
+  );
+  const [playingArcadeGameId, setPlayingArcadeGameId] = useState<string | null>(null);
 
   // Active Game Session Launch Props
   const [playingGame, setPlayingGame] = useState<{
@@ -129,6 +139,7 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
     setBhProfile(loadedBhProfile);
     setBhHistory(loadedBhHistory);
     setBhDailyDone(bhDailyCompleted);
+    setArcadeProgress(gameService.getLocalArcadeProgress());
   };
 
   useEffect(() => {
@@ -177,6 +188,7 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
 
   const handleLaunchCustom = (mode: GameMode = 'challenge') => {
     setPlayingBugHunter(null);
+    setPlayingArcadeGameId(null);
     setPlayingGame({ mode, sourceType: 'custom' });
   };
 
@@ -186,11 +198,13 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
       return;
     }
     setPlayingBugHunter(null);
+    setPlayingArcadeGameId(null);
     setPlayingGame({ mode, sourceType: 'level', level: lvl });
   };
 
   const handleLaunchDaily = () => {
     setPlayingBugHunter(null);
+    setPlayingArcadeGameId(null);
     setPlayingGame({
       mode: 'challenge',
       sourceType: 'daily',
@@ -205,12 +219,28 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
     category?: BugHunterCategory;
   }) => {
     setPlayingGame(null);
+    setPlayingArcadeGameId(null);
     setPlayingBugHunter(opts || {});
+  };
+
+  const handleLaunchCatalogGame = (gameId: string) => {
+    if (gameId === 'bug-hunter') {
+      handleLaunchBugHunter({ mode: 'challenge' });
+      return;
+    }
+    if (gameId === 'html-balloon-challenge') {
+      handleLaunchCustom('challenge');
+      return;
+    }
+    setPlayingGame(null);
+    setPlayingBugHunter(null);
+    setPlayingArcadeGameId(gameId);
   };
 
   const handleExitGame = () => {
     setPlayingGame(null);
     setPlayingBugHunter(null);
+    setPlayingArcadeGameId(null);
     refreshPlayerData();
   };
 
@@ -251,16 +281,16 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
             Play. Debug. Master Code.
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1 max-w-2xl">
-            Build real HTML structure under Challenge Mode with 3 hearts or explore freely in Practice Mode.
+            Play 9 interactive coding games across HTML, CSS, JavaScript, Python, C, C++, DSA, and Logic — no login required to play.
           </p>
         </div>
 
-        {!playingGame && !playingBugHunter && (
+        {!playingGame && !playingBugHunter && !playingArcadeGameId && (
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={() => handleLaunchBugHunter()}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md shadow-rose-500/20 transition whitespace-nowrap shrink-0"
+              className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md shadow-rose-500/20 transition whitespace-nowrap shrink-0"
             >
               <Bug className="w-4 h-4" />
               Play Bug Hunter
@@ -268,7 +298,7 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
             <button
               type="button"
               onClick={() => handleLaunchCustom('challenge')}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md shadow-indigo-500/20 transition whitespace-nowrap shrink-0"
+              className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md shadow-indigo-500/20 transition whitespace-nowrap shrink-0"
             >
               <Play className="w-4 h-4 fill-white" />
               Play HTML Balloon
@@ -342,7 +372,47 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
       </div>
 
       {/* Active Game Session vs Hub Tabs */}
-      {playingBugHunter ? (
+      {playingArcadeGameId === 'css-color-master' ? (
+        <CssColorMasterGame
+          profile={profile}
+          arcadeProgress={arcadeProgress}
+          onProfileUpdated={(updated, arcade) => {
+            setProfile(updated);
+            setArcadeProgress(arcade);
+            setHistory(gameService.getLocalHistory());
+          }}
+          onExit={handleExitGame}
+          isLoggedIn={isLoggedIn}
+          onRequestSaveLogin={handleRequestSaveLogin}
+        />
+      ) : playingArcadeGameId === 'code-maze' ? (
+        <CodeMazeGame
+          profile={profile}
+          arcadeProgress={arcadeProgress}
+          onProfileUpdated={(updated, arcade) => {
+            setProfile(updated);
+            setArcadeProgress(arcade);
+            setHistory(gameService.getLocalHistory());
+          }}
+          onExit={handleExitGame}
+          isLoggedIn={isLoggedIn}
+          onRequestSaveLogin={handleRequestSaveLogin}
+        />
+      ) : playingArcadeGameId ? (
+        <CodingArenaGame
+          gameId={playingArcadeGameId as ArcadeCodingGameId}
+          profile={profile}
+          arcadeProgress={arcadeProgress}
+          onProfileUpdated={(updated, arcade) => {
+            setProfile(updated);
+            setArcadeProgress(arcade);
+            setHistory(gameService.getLocalHistory());
+          }}
+          onExit={handleExitGame}
+          isLoggedIn={isLoggedIn}
+          onRequestSaveLogin={handleRequestSaveLogin}
+        />
+      ) : playingBugHunter ? (
         <BugHunterGame
           profile={bhProfile}
           history={bhHistory}
@@ -383,12 +453,12 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
       ) : (
         <div className="space-y-8">
           {/* Segmented Tabs */}
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
-            <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+            <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl overflow-x-auto no-scrollbar max-w-full">
               {(
                 [
-                  { id: 'arcade', label: 'Games & Daily' },
-                  { id: 'levels', label: '10 Levels' },
+                  { id: 'arcade', label: 'All 9 Games' },
+                  { id: 'levels', label: 'Balloon Levels' },
                   { id: 'badges-history', label: 'Badges & History' },
                   { id: 'leaderboard', label: 'Leaderboard' },
                 ] as const
@@ -397,7 +467,7 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`px-4 py-2 rounded-lg text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+                  className={`min-h-[40px] px-4 py-2 rounded-lg text-xs font-semibold transition whitespace-nowrap shrink-0 ${
                     activeTab === tab.id
                       ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -521,38 +591,32 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
                 </div>
               </div>
 
-              {/* Modular Game Catalog (Playable + Upcoming Coming Soon) */}
+              {/* Complete Playable Game Catalog (All 9 Games Live) */}
               <div className="space-y-4">
                 <div>
                   <h2 className="text-xl font-bold text-slate-900 dark:text-white">
                     Coding Games Directory
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    HTML Balloon Challenge and Bug Hunter are live now. Additional language and DSA games are in development.
+                    All 9 interactive coding games are live and playable right now in Practice &amp; Challenge modes.
                   </p>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                   {GAME_CATALOG.map((game) => {
-                    const isPlayable = game.status === 'playable';
+                    const clearedCount = arcadeProgress[game.id]?.completedLevelIds?.length || 0;
                     return (
                       <div
                         key={game.id}
-                        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col justify-between space-y-4"
+                        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col justify-between space-y-4 hover:border-slate-300 dark:hover:border-slate-700 transition"
                       >
                         <div className="space-y-2.5">
-                          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 gap-2">
                             <span className="font-semibold text-slate-700 dark:text-slate-300">
                               {game.language} · {game.difficulty}
                             </span>
-                            <span
-                              className={`font-bold ${
-                                isPlayable
-                                  ? 'text-emerald-600 dark:text-emerald-400'
-                                  : 'text-slate-400 dark:text-slate-500'
-                              }`}
-                            >
-                              {isPlayable ? 'Playable' : 'Coming Soon'}
+                            <span className="font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                              {clearedCount > 0 ? `Playable · ${clearedCount} Cleared` : 'Playable'}
                             </span>
                           </div>
 
@@ -567,35 +631,15 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
                           </p>
                         </div>
 
-                        {isPlayable ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              game.id === 'bug-hunter'
-                                ? handleLaunchBugHunter({ mode: 'challenge' })
-                                : handleLaunchCustom('challenge')
-                            }
-                            className={`w-full py-2.5 px-4 rounded-xl text-white text-xs font-bold transition flex items-center justify-center gap-1.5 ${
-                              game.id === 'bug-hunter'
-                                ? 'bg-rose-600 hover:bg-rose-700'
-                                : 'bg-indigo-600 hover:bg-indigo-700'
-                            }`}
-                          >
-                            <Play className="w-3.5 h-3.5 fill-white" />
-                            Play Now
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              toast(`${game.title} (${game.language}) is Coming Soon to Codevaible Game Zone.`, undefined, 'info')
-                            }
-                            className="w-full py-2.5 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-xs font-semibold cursor-not-allowed flex items-center justify-center gap-1.5"
-                          >
-                            <Lock className="w-3.5 h-3.5" />
-                            Coming Soon
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleLaunchCatalogGame(game.id)}
+                          style={{ backgroundColor: game.accentColor }}
+                          className="min-h-[44px] w-full py-2.5 px-4 rounded-xl text-white text-xs font-bold hover:opacity-90 transition flex items-center justify-center gap-1.5"
+                        >
+                          <Play className="w-3.5 h-3.5 fill-white" />
+                          Play Now
+                        </button>
                       </div>
                     );
                   })}
