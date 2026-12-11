@@ -16,6 +16,7 @@ import {
 } from './src/data/gameData';
 import { getBugHunterChallengeById } from './src/data/bugHunterData';
 import { evaluateBugHunterSubmission } from './src/utils/bugHunterScoring';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { getRouteMetadata } from './src/services/seoService';
 
 const app = express();
@@ -659,6 +660,410 @@ const validateBugHunterSubmissionHandler = (req: express.Request, res: express.R
 app.post('/api/bug-hunter/validate-submission', validateBugHunterSubmissionHandler);
 app.post('/Codevaible/api/bug-hunter/validate-submission', validateBugHunterSubmissionHandler);
 app.post('/Eduqora/api/bug-hunter/validate-submission', validateBugHunterSubmissionHandler);
+
+// ----------------------------------------------------
+// API: CODEVAIBLE AI CODING AGENT (@google/genai)
+// ----------------------------------------------------
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = (process.env.GEMINI_API_KEY || '')
+    .trim()
+    .replace(/^["']|["']$/g, '');
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    return null;
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
+function detectExplicitHindiRequest(text: string): boolean {
+  return /(\b(?:in|reply in|answer in|explain in|write in|speak in|use)\s+hindi\b|\bhindi\s+(?:me|mein|m|language)\b|\bहिंदी\b)/i.test(
+    text || ''
+  );
+}
+
+const AI_AGENT_SYSTEM_INSTRUCTION = `You are the Codevaible AI Coding Agent — a senior full-stack and systems software engineer integrated directly inside Codevaible Coding Learning Lab.
+Your job is to do REAL engineering work: generate complete, clean, runnable, bug-free source code across HTML/CSS/JavaScript, Python, SQL, C, C++, Java, PHP, Go, Rust, or C#, or debug/refactor user-supplied code.
+
+STRICT RULES:
+1. Always produce COMPLETE, immediately runnable files inside "files". NEVER write placeholders like "// TODO: implement rest" or "... existing code ...".
+2. For web apps ("runLanguage": "html-web"):
+   - Include "index.html", "styles.css", and "script.js" (linking <link rel="stylesheet" href="styles.css"> and <script src="script.js"></script> cleanly in index.html).
+   - Design responsive, modern, high-contrast UI (supports clean light surfaces and legible typography). Never use external broken image URLs or alert()/confirm().
+3. For Python, C, C++, Java, PHP, Go, Rust, or C#:
+   - Produce a clean single-file runnable program (e.g. "main.py", "main.c", "main.cpp", "Main.java") with clear console output and self-contained test cases/examples in main() when appropriate so it runs cleanly in the Codevaible sandbox.
+4. For SQL ("runLanguage": "sql"):
+   - Write standard SQL queries compatible with Codevaible's built-in tables (students, courses, enrollments, employees) OR self-contained CREATE TABLE + INSERT + SELECT statements in "query.sql".
+5. Keep "steps" concise, factual engineering actions (2–5 items), and provide practical "explanationNotes" and 2–3 helpful "nextSuggestions".
+6. STRICT LANGUAGE RULE: ALWAYS write all prose ("summary", "steps", "explanationNotes", "nextSuggestions") in clear, natural English by default. ONLY respond in Hindi when the student explicitly requests Hindi (e.g., "in Hindi", "Hindi me", "हिंदी में").`;
+
+const AI_AGENT_RESPONSE_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    summary: {
+      type: Type.STRING,
+      description: 'Concise engineering summary explaining what was built, fixed, or refactored.',
+    },
+    steps: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+      description: 'Ordered list of concrete engineering steps performed by the agent.',
+    },
+    runLanguage: {
+      type: Type.STRING,
+      description:
+        'Execution target: html-web, python, c, cpp, java, php, sql, go, rust, csharp, javascript, or none.',
+    },
+    files: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          name: {
+            type: Type.STRING,
+            description: 'File name with extension such as index.html, styles.css, script.js, main.py, main.cpp, query.sql.',
+          },
+          language: {
+            type: Type.STRING,
+            description: 'Language identifier matching file extension (html, css, javascript, python, sql, c, cpp, java, php, go, rust, csharp).',
+          },
+          content: {
+            type: Type.STRING,
+            description: 'Complete runnable source code for this file without placeholders.',
+          },
+        },
+        required: ['name', 'language', 'content'],
+      },
+      description: 'Generated or updated source code files.',
+    },
+    explanationNotes: {
+      type: Type.STRING,
+      description: 'Clear technical walkthrough of architecture, time/space complexity, or key fixes made.',
+    },
+    nextSuggestions: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+      description: 'Two or three practical follow-up prompts the student can run next.',
+    },
+  },
+  required: ['summary', 'steps', 'runLanguage', 'files', 'explanationNotes', 'nextSuggestions'],
+};
+
+const aiAgentHandler = async (req: express.Request, res: express.Response) => {
+  const ai = getGeminiClient();
+  if (!ai) {
+    return res.status(503).json({
+      success: false,
+      error:
+        'Gemini API key is not configured. Please check or add GEMINI_API_KEY in the Settings > Secrets panel.',
+    });
+  }
+
+  try {
+    const body = req.body || {};
+    const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+    const mode = typeof body.mode === 'string' ? body.mode.trim() : 'build';
+    const targetLanguage = typeof body.targetLanguage === 'string' ? body.targetLanguage.trim() : 'auto';
+    const runtimeError = typeof body.runtimeError === 'string' ? body.runtimeError.trim() : '';
+    const currentFiles = Array.isArray(body.currentFiles) ? body.currentFiles : [];
+    const history = Array.isArray(body.history) ? body.history : [];
+
+    if (!prompt) {
+      return res.status(400).json({
+        success: false,
+        error: 'Please enter what you want Codevaible AI Agent to build, debug, or generate.',
+      });
+    }
+    if (prompt.length > 8000) {
+      return res.status(400).json({
+        success: false,
+        error: 'Prompt exceeds 8000 character limit.',
+      });
+    }
+
+    const contextSections: string[] = [];
+    contextSections.push(`TASK MODE: ${mode.toUpperCase()}`);
+    contextSections.push(`PREFERRED TARGET LANGUAGE: ${targetLanguage}`);
+
+    if (history.length > 0) {
+      const recentHistory = history
+        .slice(-6)
+        .map((h: any) => `${h?.role === 'assistant' ? 'Agent' : 'Student'}: ${String(h?.text || '').slice(0, 800)}`)
+        .join('\n');
+      contextSections.push(`RECENT CONVERSATION:\n${recentHistory}`);
+    }
+
+    if (currentFiles.length > 0) {
+      const fileSnapshot = currentFiles
+        .slice(0, 6)
+        .map((f: any) => `--- FILE: ${String(f?.name || 'file.txt')} (${String(f?.language || 'text')}) ---\n${String(f?.content || '').slice(0, 8000)}`)
+        .join('\n\n');
+      contextSections.push(`CURRENT WORKSPACE FILES:\n${fileSnapshot}`);
+    }
+
+    if (runtimeError) {
+      contextSections.push(`OBSERVED RUNTIME / COMPILER ERROR TO FIX:\n${runtimeError.slice(0, 3000)}`);
+    }
+
+    const wantsHindi = detectExplicitHindiRequest(prompt);
+    contextSections.push(
+      wantsHindi
+        ? 'LANGUAGE DIRECTIVE: Student explicitly requested Hindi. Reply in Hindi (Devanagari or clear Hindi) while keeping code syntax standard.'
+        : 'LANGUAGE DIRECTIVE: Reply strictly in clear English ONLY. Do NOT use Hindi or Hinglish.'
+    );
+    contextSections.push(`STUDENT REQUEST:\n${prompt}`);
+
+    let response;
+    let lastErr: any = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        response = await ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: contextSections.join('\n\n'),
+          config: {
+            systemInstruction: AI_AGENT_SYSTEM_INSTRUCTION,
+            thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
+            responseMimeType: 'application/json',
+            responseSchema: AI_AGENT_RESPONSE_SCHEMA,
+          },
+        });
+        break;
+      } catch (err: any) {
+        lastErr = err;
+        const msg = String(err?.message || err || '');
+        const isTransient = msg.includes('503') || msg.includes('ECONNRESET') || msg.includes('UNAVAILABLE');
+        if (attempt === 0 && isTransient) {
+          await new Promise((r) => setTimeout(r, 800));
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    if (!response) {
+      throw lastErr || new Error('Empty response from Gemini model.');
+    }
+
+    const rawText = (response.text ?? '').trim();
+    if (!rawText) {
+      return res.status(502).json({
+        success: false,
+        error: 'The AI agent returned an empty response. Please try rephrasing your request.',
+      });
+    }
+
+    const parsed = JSON.parse(rawText);
+    const files = Array.isArray(parsed.files)
+      ? parsed.files
+          .filter((f: any) => f && typeof f.name === 'string' && typeof f.content === 'string')
+          .map((f: any) => ({
+            name: f.name.trim() || 'main.txt',
+            language: String(f.language || 'javascript').toLowerCase(),
+            content: f.content,
+          }))
+      : [];
+
+    return res.json({
+      success: true,
+      summary: String(parsed.summary || 'Generated your code workspace.'),
+      steps: Array.isArray(parsed.steps) ? parsed.steps.map(String) : [],
+      runLanguage: String(parsed.runLanguage || 'none').toLowerCase(),
+      files,
+      explanationNotes: String(parsed.explanationNotes || ''),
+      nextSuggestions: Array.isArray(parsed.nextSuggestions) ? parsed.nextSuggestions.map(String) : [],
+    });
+  } catch (err: any) {
+    const status = Number(err?.status || err?.statusCode || 0);
+    const rawMsg = String(err?.message || err || 'AI agent request failed.');
+
+    if (
+      status === 400 ||
+      status === 401 ||
+      status === 403 ||
+      /API_KEY_INVALID|PERMISSION_DENIED|UNAUTHENTICATED|API key not valid|ACCESS_TOKEN_TYPE_UNSUPPORTED/i.test(rawMsg)
+    ) {
+      return res.status(status || 401).json({
+        success: false,
+        error:
+          'Gemini API key is missing or invalid. Please check or select your GEMINI_API_KEY in the Settings > Secrets panel.',
+      });
+    }
+    if (status === 429 || /RESOURCE_EXHAUSTED/i.test(rawMsg)) {
+      return res.status(429).json({
+        success: false,
+        error:
+          'AI quota limit reached. Wait a moment before retrying or attach a billing-enabled key in Settings > Secrets.',
+      });
+    }
+    if (status === 404 || /NOT_FOUND/i.test(rawMsg)) {
+      return res.status(404).json({
+        success: false,
+        error: 'Requested Gemini model is unavailable. Please verify model configuration.',
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+      error: rawMsg,
+    });
+  }
+};
+
+app.post('/api/ai/agent', aiAgentHandler);
+app.post('/Codevaible/api/ai/agent', aiAgentHandler);
+app.post('/Eduqora/api/ai/agent', aiAgentHandler);
+
+// ----------------------------------------------------
+// API: FLOATING CODEVAIBLE AI Q&A & PROBLEM MENTOR (/api/ai/ask)
+// ----------------------------------------------------
+const AI_QA_SYSTEM_INSTRUCTION = `You are the Codevaible AI Assistant — a friendly, sharp coding tutor embedded at the bottom-right corner of Codevaible.
+Your ONLY job here is to ANSWER the student's question clearly and help them solve any coding problem or error they have.
+
+STRICT BEHAVIOR RULES:
+1. NEVER write full multi-file apps, full webpage templates, or large boilerplate programs unless the student explicitly insists. Focus strictly on answering their exact question!
+2. If the student describes a problem, bug, or error:
+   - Explain WHY the problem is happening in plain, easy-to-understand language.
+   - Give concrete, numbered steps ("stepsToSolve") telling them exactly how to fix it themselves.
+   - Optionally include a tiny, focused 2–8 line "codeHint" showing only the corrected syntax or concept (omit if unnecessary).
+3. STRICT LANGUAGE RULE: ALWAYS answer in clear, natural English by default—including "answer", "stepsToSolve", and "followUps". ONLY respond in Hindi if the student explicitly asks you to answer in Hindi (for example: "answer in Hindi", "Hindi me batao", "हिंदी में बताओ"). Never switch to Hindi or Hinglish unless explicitly requested. Keep answers concise and direct.`;
+
+const AI_QA_RESPONSE_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    answer: {
+      type: Type.STRING,
+      description: 'Direct, clear answer to the student question or root-cause explanation of their problem.',
+    },
+    stepsToSolve: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+      description: 'Actionable steps to solve or apply the fix (empty array if simple factual question).',
+    },
+    codeHint: {
+      type: Type.STRING,
+      description: 'Optional short 1-8 line syntax/fix example when helpful, or empty string.',
+    },
+    followUps: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+      description: '2 short follow-up questions the student might ask next.',
+    },
+  },
+  required: ['answer', 'stepsToSolve', 'codeHint', 'followUps'],
+};
+
+const aiAskHandler = async (req: express.Request, res: express.Response) => {
+  const ai = getGeminiClient();
+  if (!ai) {
+    return res.status(503).json({
+      success: false,
+      error:
+        'Gemini API key is missing or invalid. Please check or add GEMINI_API_KEY in Settings > Secrets.',
+    });
+  }
+
+  try {
+    const body = req.body || {};
+    const question = typeof body.question === 'string' ? body.question.trim() : '';
+    const pageContext = typeof body.pageContext === 'string' ? body.pageContext.trim() : '';
+    const history = Array.isArray(body.history) ? body.history : [];
+
+    if (!question) {
+      return res.status(400).json({
+        success: false,
+        error: 'Please enter a question or describe your coding problem.',
+      });
+    }
+    if (question.length > 4000) {
+      return res.status(400).json({
+        success: false,
+        error: 'Question is too long (max 4000 characters).',
+      });
+    }
+
+    const parts: string[] = [];
+    if (pageContext) {
+      parts.push(`STUDENT CURRENT PAGE: ${pageContext}`);
+    }
+    if (history.length > 0) {
+      const chatLog = history
+        .slice(-6)
+        .map((m: any) => `${m?.role === 'assistant' ? 'Assistant' : 'Student'}: ${String(m?.text || '').slice(0, 600)}`)
+        .join('\n');
+      parts.push(`RECENT CONVERSATION:\n${chatLog}`);
+    }
+    const wantsHindi = detectExplicitHindiRequest(question);
+    parts.push(
+      wantsHindi
+        ? 'LANGUAGE DIRECTIVE: Student explicitly requested Hindi. Reply in Hindi while keeping code hints standard.'
+        : 'LANGUAGE DIRECTIVE: Reply strictly in clear English ONLY. Do NOT reply in Hindi or Hinglish.'
+    );
+    parts.push(`STUDENT QUESTION / PROBLEM:\n${question}`);
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: parts.join('\n\n'),
+      config: {
+        systemInstruction: AI_QA_SYSTEM_INSTRUCTION,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        responseMimeType: 'application/json',
+        responseSchema: AI_QA_RESPONSE_SCHEMA,
+      },
+    });
+
+    const rawText = (response.text ?? '').trim();
+    if (!rawText) {
+      return res.status(502).json({
+        success: false,
+        error: 'AI Assistant returned an empty answer. Please try again.',
+      });
+    }
+
+    const parsed = JSON.parse(rawText);
+    return res.json({
+      success: true,
+      answer: String(parsed.answer || ''),
+      stepsToSolve: Array.isArray(parsed.stepsToSolve) ? parsed.stepsToSolve.map(String) : [],
+      codeHint: typeof parsed.codeHint === 'string' ? parsed.codeHint.trim() : '',
+      followUps: Array.isArray(parsed.followUps) ? parsed.followUps.map(String) : [],
+    });
+  } catch (err: any) {
+    const status = Number(err?.status || err?.statusCode || 0);
+    const rawMsg = String(err?.message || err || 'AI Assistant error.');
+
+    if (
+      status === 400 ||
+      status === 401 ||
+      status === 403 ||
+      /API_KEY_INVALID|PERMISSION_DENIED|UNAUTHENTICATED|API key not valid|ACCESS_TOKEN_TYPE_UNSUPPORTED/i.test(rawMsg)
+    ) {
+      return res.status(status || 401).json({
+        success: false,
+        error:
+          'Gemini API key is missing or invalid. Please check or select GEMINI_API_KEY in Settings > Secrets.',
+      });
+    }
+    if (status === 429 || /RESOURCE_EXHAUSTED/i.test(rawMsg)) {
+      return res.status(429).json({
+        success: false,
+        error: 'AI quota limit reached. Wait a moment before trying again.',
+      });
+    }
+    return res.status(500).json({
+      success: false,
+      error: rawMsg,
+    });
+  }
+};
+
+app.post('/api/ai/ask', aiAskHandler);
+app.post('/Codevaible/api/ai/ask', aiAskHandler);
+app.post('/Eduqora/api/ai/ask', aiAskHandler);
 
 // ----------------------------------------------------
 // API: SECURE ISOLATED CODE EXECUTION

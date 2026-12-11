@@ -133,11 +133,11 @@ export const Navbar: React.FC<NavbarProps> = ({
           <Logo />
         </a>
 
-        {/* Center: Desktop Navigation Links (overflow-guarded so links never collide with right controls) */}
+        {/* Center: Desktop Navigation Links */}
         <div className="hidden xl:flex flex-1 min-w-0 justify-center px-1">
           <nav
             aria-label="Primary Navigation"
-            className="flex items-center gap-0.5 max-w-full overflow-x-auto no-scrollbar bg-slate-100/80 dark:bg-slate-800/50 px-1.5 py-1 rounded-xl border border-slate-200/70 dark:border-slate-700/50"
+            className="flex items-center gap-0.5 max-w-full overflow-x-auto no-scrollbar bg-slate-100/80 dark:bg-slate-800/50 px-1 py-1 rounded-xl border border-slate-200/70 dark:border-slate-700/50"
           >
             {navLinks.map(link => {
               const isActive = currentRoute === link.route || (link.route !== '#/' && currentRoute.startsWith(link.route));
@@ -151,7 +151,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     handleNav(link.route);
                   }}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all no-underline whitespace-nowrap shrink-0 ${
+                  className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold transition-all no-underline whitespace-nowrap shrink-0 ${
                     isActive
                       ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-xs font-bold'
                       : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/50 dark:hover:bg-slate-700/40'

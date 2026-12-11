@@ -443,18 +443,44 @@ export function getRouteMetadata(pathParts: string[]): PageMetadata {
     case 'quiz':
     case 'quizzes':
       return {
-        title: 'Programming, HTML & DSA Quizzes | Codevaible',
-        description: 'Test your coding skills across HTML5, CSS3, JavaScript, Python, and DSA with interactive topic quizzes, instant scoring, and explanations.',
+        title: 'Course-Wise Timed Coding & DSA Quizzes (30s) | Codevaible',
+        description: 'Select any course (HTML5, CSS3, JavaScript, Python, SQL, C, C++, Java, or DSA) and answer timed 30-second conceptual questions with instant explanations and XP.',
         canonicalPath: '/quiz',
-        keywords: 'programming quiz, html quiz, css quiz, dsa quiz, coding skill test, codevaible',
+        keywords: 'programming quiz, html quiz, css quiz, javascript quiz, python quiz, sql quiz, dsa quiz, timed coding quiz, codevaible',
         breadcrumbs: [
           { name: 'Home', path: '/' },
           { name: 'Quizzes', path: '/quiz' },
         ],
         schema: {
           '@type': 'Quiz',
-          'name': 'Codevaible Interactive Coding & DSA Quizzes',
-          'description': 'Topic-wise coding assessments covering HTML5, CSS3, JavaScript, Python, and Data Structures.',
+          'name': 'Codevaible Timed Course-Wise Coding & DSA Quizzes',
+          'description': 'Interactive 30-second-per-question course quizzes covering HTML5, CSS3, JavaScript, Python, SQL, C, C++, Java, and DSA.',
+        },
+      };
+
+    case 'ai-agent':
+    case 'agent':
+    case 'ai':
+      return {
+        title: 'Codevaible AI Coding Agent – Generate & Run Code Live | Codevaible',
+        description: 'Build full HTML/CSS/JS web apps, Python scripts, C/C++ algorithms, and SQL queries with the Codevaible AI Coding Agent, complete with live sandbox execution and auto-fix.',
+        canonicalPath: '/ai-agent',
+        keywords: 'ai code generator, ai coding agent, build html css js with ai, python ai generator, codevaible ai agent',
+        breadcrumbs: [
+          { name: 'Home', path: '/' },
+          { name: 'Codevaible AI Agent', path: '/ai-agent' },
+        ],
+        schema: {
+          '@type': 'SoftwareApplication',
+          'name': 'Codevaible AI Coding Agent',
+          'applicationCategory': 'DeveloperApplication',
+          'operatingSystem': 'Web Browser',
+          'description': 'Autonomous AI coding agent that generates complete runnable multi-file applications and executes them live inside Codevaible.',
+          'offers': {
+            '@type': 'Offer',
+            'price': '0',
+            'priceCurrency': 'USD',
+          },
         },
       };
 
@@ -462,20 +488,20 @@ export function getRouteMetadata(pathParts: string[]): PageMetadata {
     case 'games':
     case 'gamezone':
       return {
-        title: 'Game Zone – Bug Hunter & Coding Games | Codevaible',
-        description: 'Play 9 interactive coding games including Bug Hunter, HTML Balloon, CSS Color Master, JS Logic Battle, Python, C, C++, DSA Race, and Code Maze on Codevaible.',
+        title: 'Game Zone – Bug Hunter & 12 Coding Games | Codevaible',
+        description: 'Play 12 interactive coding games up to Level 10 including Bug Hunter, SQL Query Quest, Regex Detective, Binary Blitz, HTML Balloon, CSS Color Master, JS, Python, C, C++, DSA Race, and Code Maze.',
         canonicalPath: '/game-zone',
-        keywords: 'bug hunter game, coding games, html balloon challenge, css flexbox game, python puzzle, dsa race, codevaible game zone',
+        keywords: 'bug hunter game, sql query game, regex game, binary bitwise game, coding games, html balloon challenge, css flexbox game, python puzzle, dsa race, codevaible game zone',
         breadcrumbs: [
           { name: 'Home', path: '/' },
           { name: 'Game Zone', path: '/game-zone' },
         ],
         schema: {
           '@type': 'WebApplication',
-          'name': 'Codevaible Game Zone — Bug Hunter & 9 Coding Games',
+          'name': 'Codevaible Game Zone — Bug Hunter & 12 Coding Games',
           'applicationCategory': 'EducationalApplication',
           'operatingSystem': 'Web Browser',
-          'description': 'Interactive coding arcade featuring Bug Hunter debugging, HTML Balloon Challenge, CSS Color Master, JavaScript Logic Battle, Python, C, C++, DSA Algorithm Race, and Code Maze.',
+          'description': 'Interactive coding arcade featuring Bug Hunter, SQL Query Quest, Regex Detective, Binary & Bitwise Blitz, HTML Balloon Challenge, CSS Color Master, JavaScript Logic Battle, Python, C, C++, DSA Algorithm Race, and Code Maze.',
           'offers': {
             '@type': 'Offer',
             'price': '0',

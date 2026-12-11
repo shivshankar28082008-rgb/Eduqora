@@ -264,6 +264,199 @@ __assertEq('t3', 'Disabled button does not increment further', badge.textContent
         explanation:
           'Keep UI state in proper numeric variables rather than reading and concatenating DOM strings, and guard handlers against disabled state.',
       },
+      {
+        id: 'js-unique-sort',
+        levelNumber: 6,
+        title: 'Unique Numeric Sorter',
+        topic: 'Set & Comparator Sort',
+        difficulty: 'Intermediate',
+        prompt:
+          'Fix uniqueSorted(nums) so it removes duplicate numbers, sorts numerically ascending (e.g. 2 before 10!), and does NOT mutate the original input array.',
+        bugSummary: 'Default Array.sort() sorts lexicographically ("10" < "2") and mutates input.',
+        timeLimitSeconds: 85,
+        xpReward: 75,
+        coinReward: 26,
+        starterCode: `function uniqueSorted(nums) {
+  return nums.sort();
+}`,
+        sampleRunnerCode: `const src = [10, 2, 10, 30, 5];
+console.log('Sorted:', uniqueSorted(src), 'Original:', src);`,
+        testHarnessCode: `
+var original = [10, 2, 10, 30, 5];
+var out = uniqueSorted(original);
+__assertEq('t1', 'Deduplicates and sorts numerically ascending', out, [2, 5, 10, 30]);
+__assertEq('t2', 'Does not mutate original array', original, [10, 2, 10, 30, 5]);
+__assertEq('t3', 'Handles negative numbers cleanly', uniqueSorted([-3, -10, 0, -3]), [-10, -3, 0]);
+`,
+        hints: [
+          'Without a comparator, `[10, 2].sort()` converts numbers to strings and puts `"10"` before `"2"`.',
+          'Wrap `new Set(nums)` inside `Array.from(...)` or `[...new Set(nums)]` to deduplicate without mutating `nums`.',
+          'Chain `.sort((a, b) => a - b)` for true numeric order.',
+        ],
+        explanation:
+          'JavaScript `.sort()` defaults to UTF-16 string order and mutates in-place. `[...new Set(nums)].sort((a, b) => a - b)` is pure and numerically exact.',
+      },
+      {
+        id: 'js-deep-clone',
+        levelNumber: 7,
+        title: 'Nested Config Clone Guard',
+        topic: 'Deep Cloning & Immutability',
+        difficulty: 'Intermediate',
+        prompt:
+          'Fix withUpdatedPort(config, newPort) so it returns a new config object with `server.port = newPort` without mutating the original `config.server` object.',
+        bugSummary: 'Shallow spread `{ ...config }` shares the nested `server` reference.',
+        timeLimitSeconds: 90,
+        xpReward: 80,
+        coinReward: 28,
+        starterCode: `function withUpdatedPort(config, newPort) {
+  const copy = { ...config };
+  copy.server.port = newPort;
+  return copy;
+}`,
+        sampleRunnerCode: `const base = { app: 'lab', server: { host: 'localhost', port: 3000 } };
+const next = withUpdatedPort(base, 8080);
+console.log('base port:', base.server.port, 'next port:', next.server.port);`,
+        testHarnessCode: `
+var base = { app: 'lab', server: { host: 'localhost', port: 3000 }, flags: ['a'] };
+var next = withUpdatedPort(base, 8080);
+__assertEq('t1', 'Updated copy has new port 8080', next.server.port, 8080);
+__assertEq('t2', 'Original base.server.port remains 3000', base.server.port, 3000);
+__assertEq('t3', 'Preserves sibling properties like host', next.server.host, 'localhost');
+`,
+        hints: [
+          '`{ ...config }` only clones top-level keys; `copy.server === config.server` still points to the same nested object.',
+          'Spread the nested `server` object too: `server: { ...config.server, port: newPort }`.',
+        ],
+        explanation:
+          'Shallow object spread only copies one level deep. Cloning nested objects (`{ ...config, server: { ...config.server, port: newPort } }`) prevents accidental shared-state mutations.',
+      },
+      {
+        id: 'js-debounce',
+        levelNumber: 8,
+        title: 'Debounce Rate Limiter',
+        topic: 'Timers & Closures',
+        difficulty: 'Advanced',
+        prompt:
+          'Fix debounce(fn, waitMs) so rapid calls cancel the previous pending timer and only invoke `fn(...args)` once after `waitMs` milliseconds of silence.',
+        bugSummary: 'Never calls clearTimeout(timerId), so every queued call still fires.',
+        timeLimitSeconds: 95,
+        xpReward: 85,
+        coinReward: 30,
+        starterCode: `function debounce(fn, waitMs) {
+  let timerId = null;
+  return function(...args) {
+    setTimeout(() => {
+      fn(...args);
+    }, waitMs);
+  };
+}`,
+        sampleRunnerCode: `let count = 0;
+const ping = debounce((v) => { count += v; console.log('Fired:', count); }, 30);
+ping(1); ping(2); ping(5);`,
+        testHarnessCode: `
+var calls = 0;
+var lastArg = null;
+var deb = debounce(function(x) { calls++; lastArg = x; }, 25);
+deb('a');
+deb('b');
+deb('final');
+await new Promise(function(r) { setTimeout(r, 60); });
+__assertEq('t1', 'Invokes fn only once after burst', calls, 1);
+__assertEq('t2', 'Passes latest arguments to fn', lastArg, 'final');
+`,
+        hints: [
+          'Currently `timerId` is never assigned or cleared.',
+          'Call `if (timerId !== null) clearTimeout(timerId);` at the start of the returned wrapper.',
+          'Assign `timerId = setTimeout(() => { fn.apply(this, args); }, waitMs);`.',
+        ],
+        explanation:
+          'Debouncing clears the previous timeout ID on each trigger before scheduling a fresh timer, collapsing bursts into one final execution.',
+      },
+      {
+        id: 'js-flatten-sum',
+        levelNumber: 9,
+        title: 'Deep Nested Array Sum',
+        topic: 'Recursion',
+        difficulty: 'Advanced',
+        prompt:
+          'Fix deepSum(arr) so it sums all numbers inside arbitrarily nested arrays (e.g. `[1, [2, [3, 4]], [], 5] -> 15`).',
+        bugSummary: 'Only checks one nesting level and ignores deeper sub-arrays.',
+        timeLimitSeconds: 95,
+        xpReward: 95,
+        coinReward: 34,
+        starterCode: `function deepSum(arr) {
+  let total = 0;
+  for (const item of arr) {
+    if (typeof item === 'number') total += item;
+  }
+  return total;
+}`,
+        sampleRunnerCode: `console.log('Sum:', deepSum([1, [2, [3, 4]], [], 5]));`,
+        testHarnessCode: `
+__assertEq('t1', 'Sums multi-level nested arrays', deepSum([1, [2, [3, 4]], [], 5]), 15);
+__assertEq('t2', 'Handles deeply nested single value', deepSum([[[[-7]]]]), -7);
+__assertEq('t3', 'Empty nested arrays sum to 0', deepSum([[], [[]]]), 0);
+`,
+        hints: [
+          'Check `Array.isArray(item)` inside the loop.',
+          'When `Array.isArray(item)` is true, add `deepSum(item)` recursively to `total`.',
+        ],
+        explanation:
+          'Recursive tree/array traversal delegates sub-arrays back to `deepSum(item)`, resolving any nesting depth cleanly.',
+      },
+      {
+        id: 'js-event-emitter',
+        levelNumber: 10,
+        title: 'Mini EventEmitter Engine',
+        topic: 'Classes & Pub/Sub',
+        difficulty: 'Advanced',
+        prompt:
+          'Level 10 Finale! Fix createEmitter() so `on(evt, fn)` registers listeners, `emit(evt, data)` calls all registered listeners with `data`, and `off(evt, fn)` unsubscribes only that listener.',
+        bugSummary: 'Uses single slot instead of array and broken off() removal.',
+        timeLimitSeconds: 110,
+        xpReward: 120,
+        coinReward: 45,
+        starterCode: `function createEmitter() {
+  const events = {};
+  return {
+    on(evt, fn) {
+      events[evt] = fn;
+    },
+    off(evt, fn) {
+      delete events[evt];
+    },
+    emit(evt, data) {
+      if (events[evt]) events[evt](data);
+    }
+  };
+}`,
+        sampleRunnerCode: `const bus = createEmitter();
+const logA = (x) => console.log('A:', x);
+bus.on('score', logA);
+bus.on('score', (x) => console.log('B:', x * 2));
+bus.emit('score', 10);`,
+        testHarnessCode: `
+var bus = createEmitter();
+var out = [];
+function fn1(v) { out.push('1:' + v); }
+function fn2(v) { out.push('2:' + v); }
+bus.on('ping', fn1);
+bus.on('ping', fn2);
+bus.emit('ping', 5);
+bus.off('ping', fn1);
+bus.emit('ping', 9);
+__assertEq('t1', 'Supports multiple listeners and selective off()', out, ['1:5', '2:5', '2:9']);
+bus.emit('missing', 1);
+__assertEq('t2', 'Emitting event with zero listeners does not crash', out.length, 3);
+`,
+        hints: [
+          'Store a `Set` or array per event name: `if (!events[evt]) events[evt] = [];`.',
+          'In `off(evt, fn)`, filter out `fn`: `events[evt] = (events[evt] || []).filter((h) => h !== fn)`.',
+          'In `emit(evt, data)`, iterate a shallow copy `[...(events[evt] || [])]` calling `h(data)`.',
+        ],
+        explanation:
+          'Event buses map each event key to a list/Set of subscribers so multiple handlers coexist and `off()` removes a specific callback cleanly.',
+      },
     ],
   },
 
@@ -445,6 +638,170 @@ __assert("t2", "Includes empty row as 0", row_sums([[], [7, -2]]) == [0, 5], "Fa
         ],
         explanation:
           'Initializing loop accumulators in the wrong scope causes stale totals to bleed from one row iteration to the next.',
+      },
+      {
+        id: 'py-zip-grades',
+        levelNumber: 6,
+        title: 'Zip & Dictionary Merge',
+        topic: 'zip() & Mapping',
+        difficulty: 'Intermediate',
+        prompt:
+          'Fix map_grades(names, scores) so it pairs each student name with their score into a dictionary, converting negative scores to 0.',
+        bugSummary: 'Nested loops overwrite every key with the last score.',
+        timeLimitSeconds: 85,
+        xpReward: 75,
+        coinReward: 25,
+        starterCode: `def map_grades(names, scores):
+    result = {}
+    for n in names:
+        for s in scores:
+            result[n] = s
+    return result`,
+        sampleRunnerCode: `
+print(map_grades(["Riya", "Kabir"], [92, -4]))`,
+        testHarnessCode: `
+def __assert(tid, label, cond, detail):
+    print(f"{'PASS' if cond else 'FAIL'}|{tid}|{label}|{'' if cond else detail}")
+
+r = map_grades(["Riya", "Kabir", "Zara"], [92, -4, 85])
+__assert("t1", "Pairs names and clamps negative scores to 0", r == {"Riya": 92, "Kabir": 0, "Zara": 85}, f"Got {r}")
+__assert("t2", "Handles empty lists", map_grades([], []) == {}, "Expected {}")`,
+        hints: [
+          'A nested loop assigns every score to every name instead of pairing by index.',
+          'Use `for n, s in zip(names, scores):` to iterate both lists in lockstep.',
+          'Clamp negative values using `max(0, s)`.',
+        ],
+        explanation:
+          '`zip(a, b)` pairs corresponding elements from parallel iterables in `O(n)` time cleanly.',
+      },
+      {
+        id: 'py-lambda-sort',
+        levelNumber: 7,
+        title: 'Lambda Leaderboard Sorter',
+        topic: 'Lambda & sorted()',
+        difficulty: 'Intermediate',
+        prompt:
+          'Fix rank_players(players) to return a sorted list of player dicts ordered by highest `xp` first, breaking ties alphabetically by `name`.',
+        bugSummary: 'Sorts ascending by xp and breaks ties backwards.',
+        timeLimitSeconds: 90,
+        xpReward: 80,
+        coinReward: 28,
+        starterCode: `def rank_players(players):
+    return sorted(players, key=lambda p: (p["xp"], p["name"]))`,
+        sampleRunnerCode: `
+print(rank_players([{"name": "Zed", "xp": 100}, {"name": "Asha", "xp": 100}, {"name": "Dev", "xp": 250}]))`,
+        testHarnessCode: `
+def __assert(tid, label, cond, detail):
+    print(f"{'PASS' if cond else 'FAIL'}|{tid}|{label}|{'' if cond else detail}")
+
+inp = [{"name": "Zed", "xp": 100}, {"name": "Asha", "xp": 100}, {"name": "Dev", "xp": 250}]
+res = [p["name"] for p in rank_players(inp)]
+__assert("t1", "Ranks highest XP first, tie-breaks A-Z", res == ["Dev", "Asha", "Zed"], f"Got {res}")`,
+        hints: [
+          'Negating `-p["xp"]` in the tuple key sorts XP descending while leaving `p["name"]` ascending!',
+          'Return `sorted(players, key=lambda p: (-p["xp"], p["name"]))`.',
+        ],
+        explanation:
+          'Tuple sort keys `(-p["xp"], p["name"])` express mixed descending/ascending multi-key ordering in a single Python expression.',
+      },
+      {
+        id: 'py-anagram-set',
+        levelNumber: 8,
+        title: 'Anagram Counter Guard',
+        topic: 'Sets & Frequency Maps',
+        difficulty: 'Intermediate',
+        prompt:
+          'Fix are_anagrams(a, b) so it ignores spaces and case and returns True only when both strings have identical letter counts (e.g., `"aab"` vs `"abb"` must be False!).',
+        bugSummary: '`set(a) == set(b)` ignores duplicate letter frequencies.',
+        timeLimitSeconds: 90,
+        xpReward: 85,
+        coinReward: 30,
+        starterCode: `def are_anagrams(a, b):
+    ca = a.replace(" ", "").lower()
+    cb = b.replace(" ", "").lower()
+    return set(ca) == set(cb)`,
+        sampleRunnerCode: `
+print(are_anagrams("Listen", "Silent"), are_anagrams("aab", "abb"))`,
+        testHarnessCode: `
+def __assert(tid, label, cond, detail):
+    print(f"{'PASS' if cond else 'FAIL'}|{tid}|{label}|{'' if cond else detail}")
+
+__assert("t1", "Detects valid multi-case anagrams", are_anagrams("Dormitory", "Dirty room") is True, "Expected True")
+__assert("t2", "Rejects mismatched character counts ('aab' vs 'abb')", are_anagrams("aab", "abb") is False, "Expected False")`,
+        hints: [
+          '`set("aab")` and `set("abb")` are both `{"a", "b"}`, hiding frequency differences!',
+          'Compare `sorted(ca) == sorted(cb)` or `collections.Counter(ca) == collections.Counter(cb)`.',
+        ],
+        explanation:
+          'Sets discard duplicate multiplicity. Comparing `sorted(chars)` or `Counter` checks both character identity and exact frequency.',
+      },
+      {
+        id: 'py-fib-sequence',
+        levelNumber: 9,
+        title: 'Fibonacci Tuple Transition',
+        topic: 'Generators & Sequences',
+        difficulty: 'Advanced',
+        prompt:
+          'Fix fib_list(n) so it returns the first `n` Fibonacci numbers starting `[0, 1, 1, 2, 3, ...]` cleanly for any `n >= 0`.',
+        bugSummary: 'Sequential assignment `a = b; b = a + b` loses the previous `a`.',
+        timeLimitSeconds: 95,
+        xpReward: 95,
+        coinReward: 34,
+        starterCode: `def fib_list(n):
+    out = []
+    a, b = 0, 1
+    for _ in range(n):
+        out.append(a)
+        a = b
+        b = a + b
+    return out`,
+        sampleRunnerCode: `
+print(fib_list(7))`,
+        testHarnessCode: `
+def __assert(tid, label, cond, detail):
+    print(f"{'PASS' if cond else 'FAIL'}|{tid}|{label}|{'' if cond else detail}")
+
+__assert("t1", "Produces first 7 Fibonacci numbers", fib_list(7) == [0, 1, 1, 2, 3, 5, 8], f"Got {fib_list(7)}")
+__assert("t2", "Handles n=0 and n=1", fib_list(0) == [] and fib_list(1) == [0], "Failed small n")`,
+        hints: [
+          'After `a = b`, `b = a + b` computes `b + b` (doubling!) instead of `old_a + b`.',
+          'Use Python simultaneous tuple unpacking: `a, b = b, a + b`.',
+        ],
+        explanation:
+          'Tuple unpacking `a, b = b, a + b` evaluates the right-hand tuple before rebinding, avoiding temporary variable bugs.',
+      },
+      {
+        id: 'py-group-aggregate',
+        levelNumber: 10,
+        title: 'Transaction Group Aggregator',
+        topic: 'Level 10 Data Pipeline',
+        difficulty: 'Advanced',
+        prompt:
+          'Level 10 Finale! Fix summarize_spend(txns) which takes `(category, amount)` tuples. Skip any invalid non-positive amounts (`<= 0`) and return a dict of total spend per category.',
+        bugSummary: 'Overwrites instead of summing and includes negative refunds.',
+        timeLimitSeconds: 105,
+        xpReward: 120,
+        coinReward: 45,
+        starterCode: `def summarize_spend(txns):
+    totals = {}
+    for cat, amt in txns:
+        totals[cat] = amt
+    return totals`,
+        sampleRunnerCode: `
+print(summarize_spend([("books", 20), ("food", 15), ("books", 35), ("food", -5)]))`,
+        testHarnessCode: `
+def __assert(tid, label, cond, detail):
+    print(f"{'PASS' if cond else 'FAIL'}|{tid}|{label}|{'' if cond else detail}")
+
+res = summarize_spend([("books", 20), ("food", 15), ("books", 35), ("food", -5), ("tech", 0)])
+__assert("t1", "Sums valid amounts per category & ignores <= 0", res == {"books": 55, "food": 15}, f"Got {res}")
+__assert("t2", "Empty list returns empty dict", summarize_spend([]) == {}, "Expected {}")`,
+        hints: [
+          'Skip entries where `amt <= 0` using `if amt <= 0: continue`.',
+          'Accumulate into the dictionary with `totals[cat] = totals.get(cat, 0) + amt`.',
+        ],
+        explanation:
+          'Combining guard clauses (`if amt <= 0: continue`) with `.get(key, 0) + amt` produces clean, crash-free aggregation pipelines.',
       },
     ],
   },
@@ -704,6 +1061,219 @@ int main() {
         ],
         explanation:
           '32-bit signed integers overflow above `12!`. Using 64-bit `long long` extends safe factorial computation through `20!`.',
+      },
+      {
+        id: 'c-strlen-null',
+        levelNumber: 6,
+        title: 'Null-Terminated String Length',
+        topic: 'C Strings & \\0',
+        difficulty: 'Intermediate',
+        prompt:
+          'Fix my_strlen(const char *s) so it safely handles `NULL` (returning `0`) and counts characters up to the `\\0` null terminator without exceeding string bounds.',
+        bugSummary: 'Missing NULL check and checks `!= 0` on pointer instead of `*p != \'\\0\'`.',
+        timeLimitSeconds: 85,
+        xpReward: 75,
+        coinReward: 26,
+        starterCode: `#include <stdio.h>
+
+int my_strlen(const char *s) {
+    int len = 0;
+    while (s[len] != ' ') {
+        len++;
+    }
+    return len;
+}`,
+        sampleRunnerCode: `
+int main() {
+    printf("len: %d\\n", my_strlen("Code Lab"));
+    return 0;
+}`,
+        testHarnessCode: `
+int main() {
+    if (my_strlen("Code Lab") == 8) printf("PASS|t1|Counts spaces inside C string|\\n");
+    else printf("FAIL|t1|Counts spaces inside C string|Got %d\\n", my_strlen("Code Lab"));
+    if (my_strlen("") == 0 && my_strlen(NULL) == 0) printf("PASS|t2|Safely returns 0 for empty and NULL|\\n");
+    else printf("FAIL|t2|Safely returns 0 for empty and NULL|Failed empty/NULL\\n");
+    return 0;
+}`,
+        hints: [
+          'C strings end at the null byte `\'\\0\'`, NOT at a space `\' \'`.',
+          'Add `if (!s) return 0;` before the loop to prevent NULL dereference.',
+          'Loop `while (s[len] != \'\\0\') len++;`.',
+        ],
+        explanation:
+          'C strings are terminated by the sentinel character `\'\\0\'` (`0`). Always check `s == NULL` before dereferencing a string pointer.',
+      },
+      {
+        id: 'c-max-pointer',
+        levelNumber: 7,
+        title: 'Array Max Value Guard',
+        topic: 'Pointers & Initialization',
+        difficulty: 'Intermediate',
+        prompt:
+          'Fix find_max(const int *arr, int n) so it returns the maximum integer even when ALL numbers in `arr` are negative!',
+        bugSummary: 'Initializes `best = 0`, returning 0 instead of the largest negative element.',
+        timeLimitSeconds: 85,
+        xpReward: 80,
+        coinReward: 28,
+        starterCode: `#include <stdio.h>
+
+int find_max(const int *arr, int n) {
+    if (!arr || n <= 0) return 0;
+    int best = 0;
+    for (int i = 0; i < n; i++) {
+        if (arr[i] > best) best = arr[i];
+    }
+    return best;
+}`,
+        sampleRunnerCode: `
+int main() {
+    int negs[] = {-12, -4, -99};
+    printf("Max: %d\\n", find_max(negs, 3));
+    return 0;
+}`,
+        testHarnessCode: `
+int main() {
+    int a[] = {-12, -4, -99};
+    if (find_max(a, 3) == -4) printf("PASS|t1|Handles all-negative arrays accurately|\\n");
+    else printf("FAIL|t1|Handles all-negative arrays accurately|Got %d\\n", find_max(a, 3));
+    int b[] = {7, 42, 19};
+    if (find_max(b, 3) == 42) printf("PASS|t2|Finds max in positive array|\\n");
+    else printf("FAIL|t2|Finds max in positive array|Got %d\\n", find_max(b, 3));
+    return 0;
+}`,
+        hints: [
+          'When every value is negative, `best = 0` stays greater than every array element!',
+          'Initialize `int best = arr[0];` after checking `n <= 0`, and start the loop at `i = 1`.',
+        ],
+        explanation:
+          'Initializing extrema accumulators from `arr[0]` instead of arbitrary constants like `0` ensures correctness across negative inputs.',
+      },
+      {
+        id: 'c-bitwise-pow2',
+        levelNumber: 8,
+        title: 'Bitwise Power-of-Two Trap',
+        topic: 'Bitwise & Precedence',
+        difficulty: 'Advanced',
+        prompt:
+          'Fix is_power_of_two(int n) so it returns `1` for positive powers of 2 (`1, 2, 4, 8, ...`) and `0` for `0`, negatives, and non-powers of 2.',
+        bugSummary: '`==` has higher operator precedence than `&`, AND fails to reject n <= 0.',
+        timeLimitSeconds: 90,
+        xpReward: 90,
+        coinReward: 32,
+        starterCode: `#include <stdio.h>
+
+int is_power_of_two(int n) {
+    return (n & n - 1 == 0);
+}`,
+        sampleRunnerCode: `
+int main() {
+    printf("8:%d 6:%d 0:%d\\n", is_power_of_two(8), is_power_of_two(6), is_power_of_two(0));
+    return 0;
+}`,
+        testHarnessCode: `
+int main() {
+    if (is_power_of_two(1)==1 && is_power_of_two(16)==1 && is_power_of_two(64)==1)
+        printf("PASS|t1|Recognizes powers of two (1, 16, 64)|\\n");
+    else printf("FAIL|t1|Recognizes powers of two|Failed\\n");
+    if (is_power_of_two(0)==0 && is_power_of_two(6)==0 && is_power_of_two(-8)==0)
+        printf("PASS|t2|Rejects 0, negatives, and 6|\\n");
+    else printf("FAIL|t2|Rejects 0, negatives, and 6|Failed\\n");
+    return 0;
+}`,
+        hints: [
+          'In C, `==` binds tighter than `&`, so `n & n - 1 == 0` parses as `n & ((n - 1) == 0)`!',
+          'Parenthesize `(n & (n - 1)) == 0` AND require `n > 0`.',
+        ],
+        explanation:
+          'Always parenthesize bitwise `&` / `|` expressions against `==`, because C gives equality operators higher precedence than bitwise operators.',
+      },
+      {
+        id: 'c-binary-search',
+        levelNumber: 9,
+        title: 'Overflow-Safe Binary Search',
+        topic: 'Algorithms in C',
+        difficulty: 'Advanced',
+        prompt:
+          'Fix c_bsearch(const int *arr, int n, int target) so it finds `target` index cleanly without missing index `0` or overflowing `l + r`.',
+        bugSummary: 'Checks `l < r` and assigns `r = mid` causing infinite loop / missed endpoints.',
+        timeLimitSeconds: 95,
+        xpReward: 100,
+        coinReward: 35,
+        starterCode: `#include <stdio.h>
+
+int c_bsearch(const int *arr, int n, int target) {
+    int l = 0, r = n - 1;
+    while (l < r) {
+        int mid = l + (r - l) / 2;
+        if (arr[mid] == target) return mid;
+        if (arr[mid] < target) l = mid;
+        else r = mid;
+    }
+    return -1;
+}`,
+        sampleRunnerCode: `
+int main() {
+    int a[] = {3, 7, 11, 19, 25};
+    printf("idx(25)=%d\\n", c_bsearch(a, 5, 25));
+    return 0;
+}`,
+        testHarnessCode: `
+int main() {
+    int a[] = {3, 7, 11, 19, 25};
+    if (c_bsearch(a, 5, 3)==0 && c_bsearch(a, 5, 25)==4)
+        printf("PASS|t1|Finds boundary elements 3 and 25|\\n");
+    else printf("FAIL|t1|Finds boundary elements|Failed\\n");
+    if (c_bsearch(a, 5, 12)==-1 && c_bsearch(a, 0, 5)==-1)
+        printf("PASS|t2|Returns -1 cleanly when missing or empty|\\n");
+    else printf("FAIL|t2|Returns -1 cleanly|Failed\\n");
+    return 0;
+}`,
+        hints: [
+          'Use `while (l <= r)` so single-element windows are checked.',
+          'Exclude `mid`: set `l = mid + 1` and `r = mid - 1`.',
+        ],
+        explanation:
+          '`l + (r - l) / 2` avoids signed integer overflow while `l <= r` and `mid ± 1` guarantee termination.',
+      },
+      {
+        id: 'c-digit-sum-rec',
+        levelNumber: 10,
+        title: 'Recursive Digit Sum Engine',
+        topic: 'Level 10 Recursion',
+        difficulty: 'Advanced',
+        prompt:
+          'Level 10 Finale! Fix digit_sum(long long n) so it recursively returns the positive sum of decimal digits (handles `0` and negative numbers like `-456 -> 15`).',
+        bugSummary: 'Infinite recursion on negatives and missing base case.',
+        timeLimitSeconds: 100,
+        xpReward: 120,
+        coinReward: 45,
+        starterCode: `#include <stdio.h>
+
+int digit_sum(long long n) {
+    return (n % 10) + digit_sum(n / 10);
+}`,
+        sampleRunnerCode: `
+int main() {
+    printf("456 -> %d, -709 -> %d\\n", digit_sum(456), digit_sum(-709));
+    return 0;
+}`,
+        testHarnessCode: `
+int main() {
+    if (digit_sum(0) == 0 && digit_sum(456) == 15)
+        printf("PASS|t1|Computes base 0 and multi-digit sum|\\n");
+    else printf("FAIL|t1|Computes base 0 and multi-digit sum|Got %d\\n", digit_sum(456));
+    if (digit_sum(-709) == 16)
+        printf("PASS|t2|Normalizes negative integers cleanly|\\n");
+    else printf("FAIL|t2|Normalizes negative integers cleanly|Got %d\\n", digit_sum(-709));
+    return 0;
+}`,
+        hints: [
+          'Convert negative `n` at entry: `if (n < 0) n = -n;` (safe here for standard test inputs).',
+          'Add base case `if (n == 0) return 0;` before the recursive call!',
+        ],
+        explanation:
+          'Every recursive C function requires a terminating base case (`n == 0`) and input normalization (`n < 0`) so stack frames unwind cleanly.',
       },
     ],
   },
@@ -980,6 +1550,259 @@ int main() {
         explanation:
           'Maintaining a running sliding window updates each step in `O(1)`, reducing `O(n*k)` brute force down to linear `O(n)`.',
       },
+      {
+        id: 'cpp-custom-sort',
+        levelNumber: 6,
+        title: 'Custom std::sort Comparator',
+        topic: 'STL Sort & Pairs',
+        difficulty: 'Intermediate',
+        prompt:
+          'Fix sort_tasks(std::vector<Task>& tasks) so tasks sort by HIGHEST `priority` first, and on equal priority by EARLIEST `id` (smallest id first).',
+        bugSummary: 'Uses `<=` (violating strict weak ordering!) and sorts priority ascending.',
+        timeLimitSeconds: 90,
+        xpReward: 80,
+        coinReward: 26,
+        starterCode: `#include <iostream>
+#include <vector>
+#include <algorithm>
+
+struct Task { int id; int priority; };
+
+void sort_tasks(std::vector<Task>& tasks) {
+    std::sort(tasks.begin(), tasks.end(), [](const Task& a, const Task& b) {
+        if (a.priority != b.priority) return a.priority <= b.priority;
+        return a.id <= b.id;
+    });
+}`,
+        sampleRunnerCode: `
+int main() {
+    std::vector<Task> t = {{3, 1}, {2, 5}, {1, 5}};
+    sort_tasks(t);
+    for (auto& x : t) std::cout << x.id << ":" << x.priority << " ";
+    std::cout << "\\n";
+    return 0;
+}`,
+        testHarnessCode: `
+int main() {
+    std::vector<Task> t = {{3, 1}, {2, 5}, {1, 5}, {4, 3}};
+    sort_tasks(t);
+    if (t[0].id==1 && t[1].id==2 && t[2].id==4 && t[3].id==3)
+        std::cout << "PASS|t1|Sorts priority DESC then id ASC with strict ordering|\\n";
+    else
+        std::cout << "FAIL|t1|Sorts priority DESC then id ASC|Wrong order\\n";
+    return 0;
+}`,
+        hints: [
+          'C++ `std::sort` requires strict weak ordering (`<` / `>`), NEVER `<=` or `>=` (which can crash or mis-sort equal items!).',
+          'For descending priority, return `a.priority > b.priority`; for ascending ID tie-break, return `a.id < b.id`.',
+        ],
+        explanation:
+          'STL comparators must return `false` when comparing two equal keys (`a < b`, not `a <= b`) to satisfy strict weak ordering.',
+      },
+      {
+        id: 'cpp-set-unique',
+        levelNumber: 7,
+        title: 'STL Set Unique Counter',
+        topic: 'std::set & Deduplication',
+        difficulty: 'Intermediate',
+        prompt:
+          'Fix count_distinct_positive(const std::vector<int>& nums) so it returns how many UNIQUE values strictly greater than 0 exist in `nums`.',
+        bugSummary: 'Counts negatives/zero and returns raw vector size instead of set size.',
+        timeLimitSeconds: 85,
+        xpReward: 85,
+        coinReward: 28,
+        starterCode: `#include <iostream>
+#include <vector>
+#include <set>
+
+int count_distinct_positive(const std::vector<int>& nums) {
+    std::set<int> uniq(nums.begin(), nums.end());
+    return (int)nums.size();
+}`,
+        sampleRunnerCode: `
+int main() {
+    std::cout << count_distinct_positive({-2, 0, 3, 3, 7, 3}) << "\\n";
+    return 0;
+}`,
+        testHarnessCode: `
+int main() {
+    if (count_distinct_positive({-2, 0, 3, 3, 7, 3}) == 2)
+        std::cout << "PASS|t1|Counts only distinct values > 0|\\n";
+    else
+        std::cout << "FAIL|t1|Counts only distinct values > 0|Got " << count_distinct_positive({-2,0,3,3,7,3}) << "\\n";
+    if (count_distinct_positive({-5, -1, 0}) == 0)
+        std::cout << "PASS|t2|Returns 0 when no positive elements exist|\\n";
+    else
+        std::cout << "FAIL|t2|Returns 0 when no positive elements exist|Failed\\n";
+    return 0;
+}`,
+        hints: [
+          'Insert only elements where `x > 0` into `std::set<int> uniq;`.',
+          'Return `(int)uniq.size()` instead of `nums.size()`.',
+        ],
+        explanation:
+          'Filtering elements before inserting into `std::set` yields exact distinct counts in `O(n log n)` time.',
+      },
+      {
+        id: 'cpp-rpn-stack',
+        levelNumber: 8,
+        title: 'STL Stack RPN Evaluator',
+        topic: 'std::stack',
+        difficulty: 'Advanced',
+        prompt:
+          'Fix eval_rpn(const std::vector<std::string>& tokens) so Reverse Polish Notation evaluates `+`, `-`, `*` in exact operand order (`a - b`, where `b` was pushed second!).',
+        bugSummary: 'Pops in reverse order so `["10", "3", "-"]` computes `3 - 10` instead of `10 - 3`.',
+        timeLimitSeconds: 95,
+        xpReward: 95,
+        coinReward: 32,
+        starterCode: `#include <iostream>
+#include <vector>
+#include <stack>
+#include <string>
+
+int eval_rpn(const std::vector<std::string>& tokens) {
+    std::stack<int> st;
+    for (const auto& tok : tokens) {
+        if (tok == "+" || tok == "-" || tok == "*") {
+            int a = st.top(); st.pop();
+            int b = st.top(); st.pop();
+            if (tok == "+") st.push(a + b);
+            else if (tok == "-") st.push(a - b);
+            else st.push(a * b);
+        } else {
+            st.push(std::stoi(tok));
+        }
+    }
+    return st.empty() ? 0 : st.top();
+}`,
+        sampleRunnerCode: `
+int main() {
+    std::cout << eval_rpn({"10", "3", "-"}) << "\\n";
+    return 0;
+}`,
+        testHarnessCode: `
+int main() {
+    if (eval_rpn({"10", "3", "-"}) == 7)
+        std::cout << "PASS|t1|Subtracts second popped minus first popped (10 - 3 = 7)|\\n";
+    else
+        std::cout << "FAIL|t1|Subtracts in correct order|Got " << eval_rpn({"10","3","-"}) << "\\n";
+    if (eval_rpn({"2", "3", "+", "4", "*"}) == 20)
+        std::cout << "PASS|t2|Evaluates chained RPN expressions|\\n";
+    else
+        std::cout << "FAIL|t2|Evaluates chained RPN expressions|Failed\\n";
+    return 0;
+}`,
+        hints: [
+          'The FIRST value popped from a LIFO stack is the RIGHT operand (`b`), and the SECOND popped is the LEFT operand (`a`).',
+          'Compute `b - a` (or swap `int b = st.top(); st.pop(); int a = st.top(); st.pop();`).',
+        ],
+        explanation:
+          'In stack-based expression evaluation, the top element is the right-hand operand (`lhs - rhs` requires popping `rhs` first).',
+      },
+      {
+        id: 'cpp-kadane-max',
+        levelNumber: 9,
+        title: 'Kadane Max Subarray',
+        topic: 'Dynamic Programming',
+        difficulty: 'Advanced',
+        prompt:
+          'Fix max_subarray(const std::vector<int>& nums) so Kadane’s algorithm works accurately in O(n) even when ALL array numbers are negative.',
+        bugSummary: 'Clamps `best = 0`, returning 0 instead of the largest negative element.',
+        timeLimitSeconds: 95,
+        xpReward: 100,
+        coinReward: 36,
+        starterCode: `#include <iostream>
+#include <vector>
+#include <algorithm>
+
+long long max_subarray(const std::vector<int>& nums) {
+    if (nums.empty()) return 0;
+    long long cur = 0, best = 0;
+    for (int x : nums) {
+        cur = std::max(0LL, cur + x);
+        best = std::max(best, cur);
+    }
+    return best;
+}`,
+        sampleRunnerCode: `
+int main() {
+    std::cout << max_subarray({-5, -2, -8}) << "\\n";
+    return 0;
+}`,
+        testHarnessCode: `
+int main() {
+    if (max_subarray({-2, 1, -3, 4, -1, 2, 1, -5, 4}) == 6)
+        std::cout << "PASS|t1|Finds max subarray sum 6|\\n";
+    else
+        std::cout << "FAIL|t1|Finds max subarray sum 6|Failed\\n";
+    if (max_subarray({-5, -2, -8}) == -2)
+        std::cout << "PASS|t2|Returns -2 on all-negative input|\\n";
+    else
+        std::cout << "FAIL|t2|Returns -2 on all-negative input|Got " << max_subarray({-5,-2,-8}) << "\\n";
+    return 0;
+}`,
+        hints: [
+          'A non-empty subarray must contain at least 1 element!',
+          'Initialize `long long cur = nums[0], best = nums[0];` and loop from index `1`: `cur = std::max<long long>(nums[i], cur + nums[i])`.',
+        ],
+        explanation:
+          'Starting Kadane’s DP at `nums[0]` and deciding `max(nums[i], cur + nums[i])` guarantees valid non-empty subarray sums even on negative arrays.',
+      },
+      {
+        id: 'cpp-raii-scope',
+        levelNumber: 10,
+        title: 'RAII Scope Guard Lifecycle',
+        topic: 'Level 10 RAII & Destructors',
+        difficulty: 'Advanced',
+        prompt:
+          'Level 10 Finale! Complete `ScopeLock` so its constructor increments `*activeCount`, its destructor decrements `*activeCount` automatically on scope exit, and copying is disabled (`= delete`) so double-decrement never happens!',
+        bugSummary: 'Missing destructor decrement causes permanent resource leak.',
+        timeLimitSeconds: 105,
+        xpReward: 120,
+        coinReward: 45,
+        starterCode: `#include <iostream>
+
+class ScopeLock {
+    int* counter;
+public:
+    explicit ScopeLock(int& ref) : counter(&ref) {
+        (*counter)++;
+    }
+    ~ScopeLock() {
+        // Bug: forgot to release counter on scope exit!
+    }
+};`,
+        sampleRunnerCode: `
+int main() {
+    int active = 0;
+    { ScopeLock g(active); std::cout << "Inside: " << active << "\\n"; }
+    std::cout << "Outside: " << active << "\\n";
+    return 0;
+}`,
+        testHarnessCode: `
+int main() {
+    int active = 0;
+    {
+        ScopeLock g1(active);
+        {
+            ScopeLock g2(active);
+            if (active == 2) std::cout << "PASS|t1|Increments count on nested RAII entry|\\n";
+            else std::cout << "FAIL|t1|Increments count on entry|Got " << active << "\\n";
+        }
+        if (active == 1) std::cout << "PASS|t2|Destructor releases inner lock automatically|\\n";
+        else std::cout << "FAIL|t2|Destructor releases inner lock|Got " << active << "\\n";
+    }
+    if (active == 0) std::cout << "PASS|t3|Zero leaks after outer scope closes|\\n";
+    else std::cout << "FAIL|t3|Zero leaks after outer scope closes|Got " << active << "\\n";
+    return 0;
+}`,
+        hints: [
+          'In `~ScopeLock()`, check `if (counter) (*counter)--;`.',
+          'Also mark `ScopeLock(const ScopeLock&) = delete;` and `ScopeLock& operator=(const ScopeLock&) = delete;` to enforce unique ownership.',
+        ],
+        explanation:
+          'RAII (Resource Acquisition Is Initialization) ties resource acquisition to constructor lifetimes and deterministic release to destructors.',
+      },
     ],
   },
 
@@ -1186,6 +2009,177 @@ __assertEq('t3', 'Beats O(2^n) rival at n=45 in <1ms', climbWays(45), 1836311903
         ],
         explanation:
           'Bottom-up Dynamic Programming replaces `O(2^n)` overlapping recursion with an `O(n)` iterative transition and `O(1)` memory.',
+      },
+      {
+        id: 'dsa-merge-sorted',
+        levelNumber: 6,
+        title: 'Merge Two Sorted Streams',
+        topic: 'Two-Way Merge O(n+m)',
+        difficulty: 'Intermediate',
+        complexityTarget: 'O(n + m)',
+        prompt:
+          'Fix mergeSorted(a, b) so it merges two sorted arrays into one sorted array in O(n + m) time without dropping remaining tail elements.',
+        bugSummary: 'Stops when the shorter array finishes, discarding leftover elements.',
+        timeLimitSeconds: 85,
+        xpReward: 80,
+        coinReward: 26,
+        starterCode: `function mergeSorted(a, b) {
+  const res = [];
+  let i = 0, j = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] <= b[j]) res.push(a[i++]);
+    else res.push(b[j++]);
+  }
+  return res;
+}`,
+        sampleRunnerCode: `console.log(mergeSorted([1, 4, 9], [2, 3, 10, 12]));`,
+        testHarnessCode: `
+__assertEq('t1', 'Preserves leftover tail from longer array', mergeSorted([1, 4, 9], [2, 3, 10, 12]), [1, 2, 3, 4, 9, 10, 12]);
+__assertEq('t2', 'Handles empty left array', mergeSorted([], [5, 8]), [5, 8]);
+__assertEq('t3', 'Handles duplicates cleanly', mergeSorted([2, 2], [1, 2]), [1, 2, 2, 2]);
+`,
+        hints: [
+          'When `while (i < a.length && j < b.length)` ends, one of the two arrays still has unpushed elements!',
+          'Add `while (i < a.length) res.push(a[i++]);` and `while (j < b.length) res.push(b[j++]);`.',
+        ],
+        explanation:
+          'Two-way merging forms the backbone of Merge Sort and always drains remaining tail elements from both sorted streams in linear time.',
+      },
+      {
+        id: 'dsa-longest-unique',
+        levelNumber: 7,
+        title: 'Unique Substring Window',
+        topic: 'Sliding Window + Set O(n)',
+        difficulty: 'Intermediate',
+        complexityTarget: 'O(n)',
+        prompt:
+          'Fix lengthOfLongestUnique(s) to return the maximum length of a substring without repeating characters in linear O(n) time.',
+        bugSummary: 'Clears the whole Set on duplicate instead of shrinking from `left`.',
+        timeLimitSeconds: 95,
+        xpReward: 85,
+        coinReward: 30,
+        starterCode: `function lengthOfLongestUnique(s) {
+  const seen = new Set();
+  let best = 0;
+  for (let r = 0; r < s.length; r++) {
+    if (seen.has(s[r])) {
+      seen.clear();
+    }
+    seen.add(s[r]);
+    best = Math.max(best, seen.size);
+  }
+  return best;
+}`,
+        sampleRunnerCode: `console.log('dvdf ->', lengthOfLongestUnique('dvdf'));`,
+        testHarnessCode: `
+__assertEq('t1', 'Handles overlapping repeat dvdf -> 3 (vdf)', lengthOfLongestUnique('dvdf'), 3);
+__assertEq('t2', 'Handles abcabcbb -> 3', lengthOfLongestUnique('abcabcbb'), 3);
+__assertEq('t3', 'Handles empty string -> 0', lengthOfLongestUnique(''), 0);
+`,
+        hints: [
+          'Clearing the entire set on `"dvdf"` when seeing the second `"d"` erases `"v"` too!',
+          'Keep a `let left = 0;` pointer and run `while (seen.has(s[r])) { seen.delete(s[left++]); }`.',
+        ],
+        explanation:
+          'Sliding window sets maintain a valid contiguous invariant `[left..r]` by evicting elements from `left` one-by-one until uniqueness is restored.',
+      },
+      {
+        id: 'dsa-top-k-freq',
+        levelNumber: 8,
+        title: 'Top K Frequent Elements',
+        topic: 'Hash Map + Bucket/Sort O(n)',
+        difficulty: 'Advanced',
+        complexityTarget: 'O(n log n)',
+        prompt:
+          'Fix topKFrequent(nums, k) to return the `k` most frequent numbers sorted from most frequent to least frequent (break frequency ties by smaller number).',
+        bugSummary: 'Returns raw Map keys without counting frequency or sorting.',
+        timeLimitSeconds: 95,
+        xpReward: 95,
+        coinReward: 32,
+        starterCode: `function topKFrequent(nums, k) {
+  const unique = [...new Set(nums)];
+  return unique.slice(0, k);
+}`,
+        sampleRunnerCode: `console.log(topKFrequent([4, 1, 4, 2, 2, 4], 2));`,
+        testHarnessCode: `
+__assertEq('t1', 'Ranks most frequent values first', topKFrequent([4, 1, 4, 2, 2, 4], 2), [4, 2]);
+__assertEq('t2', 'Breaks frequency ties by smaller number', topKFrequent([5, 3, 5, 3, 9], 2), [3, 5]);
+`,
+        hints: [
+          'Count frequencies first in a `Map<number, number>`.',
+          'Sort `[...freq.entries()]` by `(b[1] - a[1]) || (a[0] - b[0])` and take `.slice(0, k).map(([num]) => num)`.',
+        ],
+        explanation:
+          'Counting frequencies in a hash map followed by ordering `(freq DESC, value ASC)` cleanly solves frequency selection problems.',
+      },
+      {
+        id: 'dsa-coin-change',
+        levelNumber: 9,
+        title: 'Coin Change Minimum DP',
+        topic: 'Bottom-Up DP O(amount * coins)',
+        difficulty: 'Advanced',
+        complexityTarget: 'O(A * C)',
+        prompt:
+          'Fix minCoins(coins, amount) to return the fewest coins needed to make `amount` (or `-1` if impossible). Greedy selection fails on cases like coins `[1, 3, 4]` and amount `6` (optimal is `3 + 3 = 2` coins, not `4 + 1 + 1`)!',
+        bugSummary: 'Greedy largest-coin selection misses optimal sub-combinations.',
+        timeLimitSeconds: 105,
+        xpReward: 105,
+        coinReward: 38,
+        starterCode: `function minCoins(coins, amount) {
+  const sorted = [...coins].sort((a, b) => b - a);
+  let count = 0;
+  let rem = amount;
+  for (const c of sorted) {
+    while (rem >= c) { rem -= c; count++; }
+  }
+  return rem === 0 ? count : -1;
+}`,
+        sampleRunnerCode: `console.log('[1,3,4] -> 6 takes:', minCoins([1, 3, 4], 6), 'coins');`,
+        testHarnessCode: `
+__assertEq('t1', 'Beats greedy trap: [1,3,4] amount 6 => 2 coins', minCoins([1, 3, 4], 6), 2);
+__assertEq('t2', 'Returns -1 when impossible ([2], 3)', minCoins([2], 3), -1);
+__assertEq('t3', 'Amount 0 needs 0 coins', minCoins([1, 5], 0), 0);
+`,
+        hints: [
+          'Create `const dp = Array(amount + 1).fill(Infinity); dp[0] = 0;`.',
+          'For `x = 1..amount` and each `c of coins`, if `x >= c`, set `dp[x] = Math.min(dp[x], dp[x - c] + 1)`.',
+          'Return `dp[amount] === Infinity ? -1 : dp[amount]`.',
+        ],
+        explanation:
+          'Canonical coin sets work greedily, but arbitrary coin denominations require 1D Dynamic Programming (`dp[x] = min(dp[x], dp[x - c] + 1)`).',
+      },
+      {
+        id: 'dsa-cycle-topo',
+        levelNumber: 10,
+        title: 'Cycle & Reachability Guard',
+        topic: 'Level 10 Graph Cycles',
+        difficulty: 'Advanced',
+        complexityTarget: 'O(V + E)',
+        prompt:
+          'Level 10 Finale! Fix canFinishCourses(numCourses, prerequisites) where `[a, b]` means course `b` must be taken before `a`. Return `true` if ALL courses can be finished (no dependency cycle!), else `false`.',
+        bugSummary: 'Only checks self-loops `[a, a]` and misses multi-node dependency cycles.',
+        timeLimitSeconds: 115,
+        xpReward: 130,
+        coinReward: 50,
+        starterCode: `function canFinishCourses(numCourses, prerequisites) {
+  for (const [a, b] of prerequisites) {
+    if (a === b) return false;
+  }
+  return true;
+}`,
+        sampleRunnerCode: `console.log('Cycle 0<->1:', canFinishCourses(2, [[1, 0], [0, 1]]));`,
+        testHarnessCode: `
+__assertEq('t1', 'Allows valid acyclic DAG schedule', canFinishCourses(4, [[1,0],[2,1],[3,2]]), true);
+__assertEq('t2', 'Detects 2-node cycle [[1,0],[0,1]]', canFinishCourses(2, [[1,0],[0,1]]), false);
+__assertEq('t3', 'Detects 3-node cycle in larger graph', canFinishCourses(4, [[1,0],[2,1],[0,2],[3,0]]), false);
+`,
+        hints: [
+          'Use Kahn’s Algorithm (BFS Topological Sort) with `indegree` counts.',
+          'Build adjacency list `adj[b].push(a)` and increment `indegree[a]++`.',
+          'Push all `indegree[i] === 0` nodes into a queue, pop & decrement neighbors, and return `visited === numCourses`.',
+        ],
+        explanation:
+          'Kahn’s Topological Sort detects cycles in directed graphs in `O(V + E)` time: if fewer than `V` vertices reach zero in-degree, a cycle exists.',
       },
     ],
   },

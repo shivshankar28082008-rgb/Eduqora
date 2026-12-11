@@ -99,6 +99,15 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               </li>
               <li>
                 <a
+                  href={toCrawlableHref('#/ai-agent')}
+                  onClick={(e) => handleLinkClick(e, '#/ai-agent')}
+                  className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
+                >
+                  Codevaible AI Agent
+                </a>
+              </li>
+              <li>
+                <a
                   href={toCrawlableHref('#/game-zone')}
                   onClick={(e) => handleLinkClick(e, '#/game-zone')}
                   className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"

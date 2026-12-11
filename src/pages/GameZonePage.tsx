@@ -59,6 +59,9 @@ import { BugHunterGame } from '../components/games/BugHunterGame';
 import { CssColorMasterGame } from '../components/games/CssColorMasterGame';
 import { CodeMazeGame } from '../components/games/CodeMazeGame';
 import { CodingArenaGame } from '../components/games/CodingArenaGame';
+import { SqlQueryQuestGame } from '../components/games/SqlQueryQuestGame';
+import { RegexDetectiveGame } from '../components/games/RegexDetectiveGame';
+import { BinaryBitBlitzGame } from '../components/games/BinaryBitBlitzGame';
 import { ArcadeCodingGameId } from '../data/arcadeGamesData';
 import { useToast } from '../components/Toast';
 
@@ -281,7 +284,7 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
             Play. Debug. Master Code.
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1 max-w-2xl">
-            Play 9 interactive coding games across HTML, CSS, JavaScript, Python, C, C++, DSA, and Logic — no login required to play.
+            Play 12 interactive coding games (up to Level 10 each) across HTML, CSS, JavaScript, Python, SQL, Regex, Binary, C, C++, DSA, and Logic — no login required to play.
           </p>
         </div>
 
@@ -398,6 +401,45 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
           isLoggedIn={isLoggedIn}
           onRequestSaveLogin={handleRequestSaveLogin}
         />
+      ) : playingArcadeGameId === 'sql-query-quest' ? (
+        <SqlQueryQuestGame
+          profile={profile}
+          arcadeProgress={arcadeProgress}
+          onProfileUpdated={(updated, arcade) => {
+            setProfile(updated);
+            setArcadeProgress(arcade);
+            setHistory(gameService.getLocalHistory());
+          }}
+          onExit={handleExitGame}
+          isLoggedIn={isLoggedIn}
+          onRequestSaveLogin={handleRequestSaveLogin}
+        />
+      ) : playingArcadeGameId === 'regex-detective' ? (
+        <RegexDetectiveGame
+          profile={profile}
+          arcadeProgress={arcadeProgress}
+          onProfileUpdated={(updated, arcade) => {
+            setProfile(updated);
+            setArcadeProgress(arcade);
+            setHistory(gameService.getLocalHistory());
+          }}
+          onExit={handleExitGame}
+          isLoggedIn={isLoggedIn}
+          onRequestSaveLogin={handleRequestSaveLogin}
+        />
+      ) : playingArcadeGameId === 'binary-bit-blitz' ? (
+        <BinaryBitBlitzGame
+          profile={profile}
+          arcadeProgress={arcadeProgress}
+          onProfileUpdated={(updated, arcade) => {
+            setProfile(updated);
+            setArcadeProgress(arcade);
+            setHistory(gameService.getLocalHistory());
+          }}
+          onExit={handleExitGame}
+          isLoggedIn={isLoggedIn}
+          onRequestSaveLogin={handleRequestSaveLogin}
+        />
       ) : playingArcadeGameId ? (
         <CodingArenaGame
           gameId={playingArcadeGameId as ArcadeCodingGameId}
@@ -457,7 +499,7 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
             <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl overflow-x-auto no-scrollbar max-w-full">
               {(
                 [
-                  { id: 'arcade', label: 'All 9 Games' },
+                  { id: 'arcade', label: 'All 12 Games' },
                   { id: 'levels', label: 'Balloon Levels' },
                   { id: 'badges-history', label: 'Badges & History' },
                   { id: 'leaderboard', label: 'Leaderboard' },
@@ -591,20 +633,26 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
                 </div>
               </div>
 
-              {/* Complete Playable Game Catalog (All 9 Games Live) */}
+              {/* Complete Playable Game Catalog (All 12 Games Live) */}
               <div className="space-y-4">
                 <div>
                   <h2 className="text-xl font-bold text-slate-900 dark:text-white">
                     Coding Games Directory
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    All 9 interactive coding games are live and playable right now in Practice &amp; Challenge modes.
+                    All 12 interactive coding games (up to Level 10) are live and playable right now in Practice &amp; Challenge modes.
                   </p>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                   {GAME_CATALOG.map((game) => {
-                    const clearedCount = arcadeProgress[game.id]?.completedLevelIds?.length || 0;
+                    const clearedCount =
+                      game.id === 'html-balloon-challenge'
+                        ? profile.completedLevels.length
+                        : game.id === 'bug-hunter'
+                        ? bhProfile.completedChallengeIds.length
+                        : arcadeProgress[game.id]?.completedLevelIds?.length || 0;
+                    const totalLevels = game.id === 'bug-hunter' ? BUG_HUNTER_CHALLENGES.length : 10;
                     return (
                       <div
                         key={game.id}
@@ -615,8 +663,8 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
                             <span className="font-semibold text-slate-700 dark:text-slate-300">
                               {game.language} · {game.difficulty}
                             </span>
-                            <span className="font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
-                              {clearedCount > 0 ? `Playable · ${clearedCount} Cleared` : 'Playable'}
+                            <span className="font-bold text-emerald-600 dark:text-emerald-400 shrink-0 font-mono tabular-nums">
+                              {clearedCount}/{totalLevels} Levels
                             </span>
                           </div>
 

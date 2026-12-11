@@ -204,6 +204,92 @@ const CSS_LEVELS: CssLevelConfig[] = [
       items: ['XP Card', 'Coins Card', 'Streak Card'],
     },
   },
+  {
+    id: 'css-rgb-coral',
+    levelNumber: 7,
+    title: 'Sunset Coral Brand Accent',
+    skill: 'Warm Hex & RGB',
+    difficulty: 'Intermediate',
+    kind: 'rgb',
+    prompt: 'Calibrate the RGB sliders or Hex code to recreate the exact Sunset Coral alert accent (#F97316) within ≥92% accuracy.',
+    timeLimitSeconds: 80,
+    xpReward: 70,
+    coinReward: 25,
+    hints: [
+      'Warm orange-coral has near-maximum Red, moderate Green, and very low Blue.',
+      'Red is ~249, Green is ~115, and Blue is ~22.',
+      'Target hex code is #F97316.',
+    ],
+    explanation: 'High Red + medium Green + minimal Blue shifts hues into bright orange-coral. Hex #F97316 maps directly to rgb(249, 115, 22).',
+    targetRgb: { r: 249, g: 115, b: 22 },
+  },
+  {
+    id: 'css-hsl-violet',
+    levelNumber: 8,
+    title: 'Royal Violet HSL Calibration',
+    skill: 'HSL Violet Spectrum',
+    difficulty: 'Intermediate',
+    kind: 'hsl',
+    prompt: 'Dial Hue, Saturation, and Lightness to match the Royal Violet swatch (within ≥92% accuracy).',
+    timeLimitSeconds: 80,
+    xpReward: 75,
+    coinReward: 28,
+    hints: [
+      'Violet tones sit around 255°–275° on the 360° HSL wheel.',
+      'Saturation should be high (~83%) with mid-bright Lightness (~58%).',
+      'Exact target is hsl(262, 83%, 58%).',
+    ],
+    explanation: 'Adjusting Hue around 262° keeps the color locked on violet while Saturation and Lightness balance vibrancy and luminance.',
+    targetHsl: { h: 262, s: 83, l: 58 },
+  },
+  {
+    id: 'css-contrast-aaa',
+    levelNumber: 9,
+    title: 'Dark Surface Contrast AAA',
+    skill: 'WCAG AAA (7:1+)',
+    difficulty: 'Advanced',
+    kind: 'contrast',
+    prompt: 'Dark-mode telemetry text on slate #0F172A fails readability. Tune Foreground & Background colors until you reach strict WCAG Level AAA contrast (≥ 7.0:1).',
+    timeLimitSeconds: 85,
+    xpReward: 85,
+    coinReward: 30,
+    hints: [
+      'WCAG AAA requires 7.0:1 contrast — far stronger than standard AA 4.5:1.',
+      'Keep background deep dark (#0F172A or #020617) and set text to crisp off-white (#F8FAFC or #FFFFFF).',
+      'Watch the live contrast meter climb past 7.0:1 before submitting.',
+    ],
+    explanation: 'WCAG Level AAA (7:1) ensures crisp legibility for low-vision readers and high-glare environments, especially on dark UI surfaces.',
+    contrastPair: {
+      bg: '#0F172A',
+      fg: '#334155',
+      minRatio: 7.0,
+      sampleLabel: 'System Telemetry Verified',
+    },
+  },
+  {
+    id: 'css-grid-stats-10',
+    levelNumber: 10,
+    title: '4-Column KPI Grid System',
+    skill: 'Responsive Grid Master',
+    difficulty: 'Advanced',
+    kind: 'grid',
+    prompt: 'Level 10 Finale! Arrange the 4 analytics tiles into an equal 4-column CSS Grid with 16px gaps and vertically centered alignment.',
+    timeLimitSeconds: 95,
+    xpReward: 100,
+    coinReward: 40,
+    hints: [
+      'Select repeat(4, minmax(0, 1fr)) for 4 equal columns.',
+      'Choose 16px for the grid gap.',
+      'Choose align-items: center for balanced vertical card alignment.',
+    ],
+    explanation: 'CSS Grid repeat(4, minmax(0, 1fr)) creates a crisp 4-column metric bar with uniform gutters and cross-axis alignment.',
+    targetGrid: {
+      gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+      gap: '16px',
+      alignItems: 'center',
+      items: ['Active Users', 'Solve Rate', 'Avg Time', 'Best Streak'],
+    },
+  },
 ];
 
 function rgbToHex(r: number, g: number, b: number): string {
@@ -1031,7 +1117,7 @@ export const CssColorMasterGame: React.FC<CssColorMasterGameProps> = ({
                   grid-template-columns
                 </span>
                 <div className="flex flex-wrap gap-2">
-                  {['1fr', '1fr 1fr', 'repeat(3, minmax(0, 1fr))', '1fr 2fr'].map((opt) => (
+                  {['1fr', '1fr 1fr', 'repeat(3, minmax(0, 1fr))', 'repeat(4, minmax(0, 1fr))', '1fr 2fr'].map((opt) => (
                     <button
                       key={opt}
                       type="button"
@@ -1053,7 +1139,7 @@ export const CssColorMasterGame: React.FC<CssColorMasterGameProps> = ({
                   gap
                 </span>
                 <div className="flex flex-wrap gap-2">
-                  {['4px', '12px', '24px'].map((opt) => (
+                  {['4px', '12px', '16px', '24px'].map((opt) => (
                     <button
                       key={opt}
                       type="button"

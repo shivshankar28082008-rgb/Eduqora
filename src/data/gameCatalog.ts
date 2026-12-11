@@ -118,4 +118,43 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     skills: ['Loops', 'Conditionals', 'Pathfinding'],
     accentColor: '#0d9488',
   },
+  {
+    id: 'sql-query-quest',
+    title: 'SQL Query Quest',
+    subtitle: 'Write live SQL against real in-browser tables',
+    description:
+      'Master SELECT, WHERE, LIKE, aggregations, GROUP BY, HAVING, and INNER JOIN across 10 progressive database missions with live result tables.',
+    language: 'SQL',
+    difficulty: 'Beginner',
+    status: 'playable',
+    estimatedMinutes: '3–8 min',
+    skills: ['SELECT & WHERE', 'Aggregations', 'GROUP BY', 'JOINs'],
+    accentColor: '#0891b2',
+  },
+  {
+    id: 'regex-detective',
+    title: 'Regex Detective',
+    subtitle: 'Match & filter strings with live highlights',
+    description:
+      'Crack 10 pattern-matching cases using anchors, quantifiers, boundaries, SemVer validation, dates, and password lookaheads with instant character highlights.',
+    language: 'Regex',
+    difficulty: 'Intermediate',
+    status: 'playable',
+    estimatedMinutes: '3–7 min',
+    skills: ['Anchors', 'Quantifiers', 'Word Boundaries', 'Lookaheads'],
+    accentColor: '#db2777',
+  },
+  {
+    id: 'binary-bit-blitz',
+    title: 'Binary & Bitwise Blitz',
+    subtitle: 'Flip 8-bit switches & conquer logic gates',
+    description:
+      'Toggle an interactive 8-bit LED switchboard across 10 levels covering binary weights, Hex, ASCII decoding, AND/OR/XOR masks, bit shifts, and Linux chmod permissions.',
+    language: 'Binary & Bits',
+    difficulty: 'Beginner',
+    status: 'playable',
+    estimatedMinutes: '2–6 min',
+    skills: ['8-Bit Binary', 'Hex & ASCII', 'AND/OR/XOR Gates', 'Bit Shifting'],
+    accentColor: '#ea580c',
+  },
 ];

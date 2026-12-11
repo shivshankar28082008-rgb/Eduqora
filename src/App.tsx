@@ -17,6 +17,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { SearchModal } from './components/SearchModal';
+import { FloatingAiAssistant } from './components/FloatingAiAssistant';
 
 // Pages
 import { HomePage } from './pages/HomePage';
@@ -42,6 +43,7 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { AuthCallbackPage } from './pages/AuthCallbackPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { AiAgentPage } from './pages/AiAgentPage';
 
 import { LanguageId } from './types';
 import { updatePageSEO, getRouteMetadata } from './services/seoService';
@@ -50,7 +52,8 @@ const KNOWN_ROUTES = new Set([
   'learn', 'languages', 'html-reference', 'html-tags', 'tags',
   'html-practice', 'practice', 'html-playground', 'playground', 'sandbox',
   'dsa', 'dsa-questions', 'dsa-qa', 'questions', 'interview-prep', 'coding-challenges',
-  'quiz', 'quizzes', 'game-zone', 'games', 'gamezone', 'code-lab', 'code', 'codelab', 'live',
+  'quiz', 'quizzes', 'game-zone', 'games', 'gamezone', 'ai-agent', 'agent', 'ai',
+  'code-lab', 'code', 'codelab', 'live',
   'projects', 'dashboard', 'resources', 'login', 'signup', 'register', 'forgot-password',
   'reset-password', 'verify-email', 'profile', 'account', 'progress', 'certificates',
   'auth', 'about', 'contact',
@@ -252,10 +255,13 @@ const AppShell: React.FC<AppShellProps> = ({ theme, onToggleTheme }) => {
             <Route path="/forgot-password" element={<GuestRoute><ForgotPasswordPage /></GuestRoute>} />
             <Route path="/auth" element={<GuestRoute><LoginPage /></GuestRoute>} />
 
-            {/* Public Interactive Game Zone & Code Lab Compiler (login optional, prompted on cloud save) */}
+            {/* Public Interactive Game Zone, AI Agent & Code Lab Compiler (login optional, prompted on cloud save) */}
             <Route path="/game-zone" element={<GameZonePage onNavigate={handleNavigate} />} />
             <Route path="/games" element={<GameZonePage onNavigate={handleNavigate} />} />
             <Route path="/gamezone" element={<GameZonePage onNavigate={handleNavigate} />} />
+            <Route path="/ai-agent" element={<AiAgentPage onNavigate={handleNavigate} />} />
+            <Route path="/agent" element={<AiAgentPage onNavigate={handleNavigate} />} />
+            <Route path="/ai" element={<AiAgentPage onNavigate={handleNavigate} />} />
             <Route path="/code-lab" element={<CodeLabWrapper onNavigate={handleNavigate} />} />
             <Route path="/code" element={<CodeLabWrapper onNavigate={handleNavigate} />} />
             <Route path="/codelab" element={<CodeLabWrapper onNavigate={handleNavigate} />} />
@@ -285,6 +291,8 @@ const AppShell: React.FC<AppShellProps> = ({ theme, onToggleTheme }) => {
         onClose={() => setSearchModalOpen(false)}
         onNavigate={handleNavigate}
       />
+
+      <FloatingAiAssistant currentRoute={location.pathname} />
     </div>
   );
 };
