@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Mail,
@@ -6,15 +6,14 @@ import {
   Eye,
   EyeOff,
   AlertCircle,
+  AlertTriangle,
   Loader2,
-  Cloud,
   Send,
   CheckCircle2,
   ArrowRight,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { SUPABASE_PROJECT_ID, SUPABASE_REGION } from '../lib/supabase';
-import { FIREBASE_PROJECT_ID } from '../services/firebase';
+import { firebaseService } from '../services/firebaseService';
 import { validateEmail } from '../utils/authValidation';
 import { Logo } from '../components/Logo';
 import { useToast } from '../components/Toast';
@@ -28,8 +27,8 @@ export const LoginPage: React.FC = () => {
     signInWithFirebaseGoogle,
     resendVerificationEmail,
     loading,
-    isConfigured,
-    configError,
+    authRedirectError,
+    clearAuthRedirectError,
   } = useAuth();
 
   const state = location.state as { from?: { pathname?: string; search?: string } } | null;
@@ -49,9 +48,29 @@ export const LoginPage: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [unauthorizedDomain, setUnauthorizedDomain] = useState<string | null>(null);
   const [needsVerification, setNeedsVerification] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [resendSuccess, setResendSuccess] = useState(false);
+
+  useEffect(() => {
+    if (authRedirectError) {
+      setErrorMsg(authRedirectError);
+      clearAuthRedirectError();
+    }
+  }, [authRedirectError, clearAuthRedirectError]);
+
+  useEffect(() => {
+    let active = true;
+    firebaseService.checkDomainAuthorization().then((status) => {
+      if (active && !status.authorized && status.hostname) {
+        setUnauthorizedDomain(status.hostname);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -121,6 +140,9 @@ export const LoginPage: React.FC = () => {
     try {
       const fbUser = await signInWithFirebaseGoogle();
       if (!fbUser) {
+        if (firebaseService.isGoogleRedirectPending()) {
+          return;
+        }
         setErrorMsg('Google sign-in popup was closed before completing login. Please try again.');
         return;
       }
@@ -135,7 +157,9 @@ export const LoginPage: React.FC = () => {
     } catch (err: any) {
       setErrorMsg(err?.message || 'Could not start Google sign-in.');
     } finally {
-      setIsGoogleLoading(false);
+      if (!firebaseService.isGoogleRedirectPending()) {
+        setIsGoogleLoading(false);
+      }
     }
   };
 
@@ -158,6 +182,20 @@ export const LoginPage: React.FC = () => {
           <div className="mb-5 p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-xs text-indigo-700 dark:text-indigo-300 break-words">
             Please sign in to continue to{' '}
             <code className="font-mono font-semibold">{intendedTarget}</code>.
+          </div>
+        )}
+
+        {unauthorizedDomain && !errorMsg && (
+          <div
+            role="status"
+            className="mb-5 p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2"
+          >
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+            <span className="break-words">
+              Domain <strong className="font-mono">{unauthorizedDomain}</strong> is not authorized for
+              sign-in yet. Add it in Firebase Console (Authentication → Settings → Authorized domains)
+              to activate sign-in here.
+            </span>
           </div>
         )}
 
@@ -235,7 +273,7 @@ export const LoginPage: React.FC = () => {
                 type="email"
                 autoComplete="email"
                 required
-                placeholder="student@example.com"
+                placeholder="Enter your email address"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm border border-slate-200 dark:border-slate-700 focus:border-indigo-500 outline-none transition"
@@ -300,7 +338,7 @@ export const LoginPage: React.FC = () => {
           </button>
         </form>
 
-        <div className="mt-6 pt-5 border-t border-slate-100 dark:border-slate-800 text-center space-y-2.5">
+        <div className="mt-6 pt-5 border-t border-slate-100 dark:border-slate-800 text-center">
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
             New to Codevaible?{' '}
             <Link
@@ -310,11 +348,6 @@ export const LoginPage: React.FC = () => {
             >
               Create a student account
             </Link>
-          </p>
-          <p className="text-[11px] text-slate-400 flex flex-wrap items-center justify-center gap-1.5 pt-1">
-            <Cloud className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-            <span>Firebase Auth ({FIREBASE_PROJECT_ID})</span>
-            {isConfigured && <span>· Supabase ({SUPABASE_PROJECT_ID})</span>}
           </p>
         </div>
       </div>

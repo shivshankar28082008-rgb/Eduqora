@@ -77,6 +77,8 @@ interface AuthContextValue {
   isEmailVerified: boolean;
   isRecoveryMode: boolean;
   clearRecoveryMode: () => void;
+  authRedirectError: string | null;
+  clearAuthRedirectError: () => void;
   checkUsernameAvailable: (username: string, excludeUserId?: string) => Promise<boolean>;
   fetchProfile: (targetUser?: User | null) => Promise<StudentProfile | null>;
   signUp: (params: SignUpParams) => Promise<SignUpResult>;
@@ -147,10 +149,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState<boolean>(true);
   const [profileLoading, setProfileLoading] = useState<boolean>(false);
   const [isRecoveryMode, setIsRecoveryMode] = useState<boolean>(false);
+  const [authRedirectError, setAuthRedirectError] = useState<string | null>(null);
   const [configured, setConfigured] = useState<boolean>(() => isSupabaseConfigured());
   const [configErr, setConfigErr] = useState<string | null>(() => getSupabaseConfigError());
 
   const fetchRequestIdRef = useRef<number>(0);
+  const supabaseUserRef = useRef<User | null>(null);
 
   const syncFirebaseProfile = useCallback(async (fbUser: FirebaseUser): Promise<StudentProfile | null> => {
     const requestId = ++fetchRequestIdRef.current;
@@ -243,14 +247,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     let mounted = true;
     let sbResolved = false;
-    let fbResolved = false;
+    let fbAuthEventReceived = false;
+    let fbRedirectSettled = false;
     let authSub: { unsubscribe: () => void } | null = null;
 
     const finishIfReady = () => {
-      if (mounted && sbResolved && fbResolved) {
+      if (mounted && sbResolved && fbAuthEventReceived && fbRedirectSettled) {
         setLoading(false);
       }
     };
+
+    // Resolve any pending Google OAuth redirect result from standalone browser sessions
+    const resolveRedirect = async () => {
+      try {
+        const redirectResult = await firebaseService.handleGoogleRedirectResult();
+        if (!mounted) return;
+        if (redirectResult.error) {
+          setAuthRedirectError(redirectResult.error);
+        }
+        if (redirectResult.user) {
+          setFirebaseUser(redirectResult.user);
+          await syncFirebaseProfile(redirectResult.user);
+        }
+      } finally {
+        fbRedirectSettled = true;
+        finishIfReady();
+      }
+    };
+    void resolveRedirect();
 
     // Subscribe to Firebase Auth state changes
     const unsubscribeFirebase = firebaseService.onAuthStateChanged((fbUser) => {
@@ -259,15 +283,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (fbUser) {
         void syncFirebaseProfile(fbUser);
-      } else if (!getSupabaseClient() || !session?.user) {
+      } else if (!getSupabaseClient() || !supabaseUserRef.current) {
         // Only clear guest state if Supabase also isn't signed in
-        if (fbResolved && !session?.user) {
+        if (fbAuthEventReceived && !supabaseUserRef.current) {
           setProfile(null);
           authService.clearToGuest();
         }
       }
 
-      fbResolved = true;
+      fbAuthEventReceived = true;
       finishIfReady();
     });
 
@@ -283,6 +307,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setConfigErr(getSupabaseConfigError());
 
       if (!sb) {
+        supabaseUserRef.current = null;
         if (!firebaseAuth.currentUser) {
           authService.clearToGuest();
         }
@@ -296,6 +321,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } = sb.auth.onAuthStateChange((event, nextSession) => {
         if (!mounted) return;
 
+        supabaseUserRef.current = nextSession?.user ?? null;
         setSession(nextSession);
         setUser(nextSession?.user ?? null);
 
@@ -332,6 +358,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const { data, error } = await sb.auth.getSession();
         if (!mounted) return;
         if (!error) {
+          supabaseUserRef.current = data.session?.user ?? null;
           setSession(data.session);
           setUser(data.session?.user ?? null);
           if (data.session?.user) {
@@ -603,11 +630,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const updatePassword = async (newPassword: string, confirmPassword: string): Promise<void> => {
-    const sb = getSupabaseClient();
-    if (!sb) {
-      throw new Error(getSupabaseConfigError() || 'Supabase authentication is not configured.');
-    }
-
     const passCheck = evaluatePasswordStrength(newPassword);
     if (!passCheck.valid) {
       throw new Error(passCheck.message || 'Password does not meet requirements.');
@@ -615,6 +637,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const confirmErr = validateConfirmPassword(newPassword, confirmPassword);
     if (confirmErr) throw new Error(confirmErr);
+
+    const sb = getSupabaseClient();
+    if ((!sb || !session) && firebaseAuth.currentUser) {
+      await firebaseService.updateUserPassword(newPassword);
+      setIsRecoveryMode(false);
+      return;
+    }
+
+    if (!sb) {
+      throw new Error('Please sign in first before updating your password.');
+    }
 
     const { error } = await sb.auth.updateUser({
       password: newPassword,
@@ -770,6 +803,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     isEmailVerified,
     isRecoveryMode,
     clearRecoveryMode: () => setIsRecoveryMode(false),
+    authRedirectError,
+    clearAuthRedirectError: () => setAuthRedirectError(null),
     checkUsernameAvailable,
     fetchProfile,
     signUp,

@@ -1,5 +1,7 @@
 import {
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
@@ -10,6 +12,7 @@ import {
   GoogleAuthProvider,
   User as FirebaseUser,
   updateProfile,
+  updatePassword,
 } from 'firebase/auth';
 import {
   collection,
@@ -23,7 +26,7 @@ import {
   limit,
   getDocFromServer,
 } from 'firebase/firestore';
-import { auth, db, FIREBASE_PROJECT_ID, FIREBASE_DATABASE_ID } from './firebase';
+import { auth, db, firebaseConfig, FIREBASE_PROJECT_ID, FIREBASE_DATABASE_ID } from './firebase';
 import { UserProfile, Project } from '../types';
 
 export enum OperationType {
@@ -108,6 +111,16 @@ function sanitizeUserProfilePayload(user: UserProfile): Record<string, unknown> 
   return payload;
 }
 
+let googleRedirectInitiated = false;
+
+export interface DomainAuthorizationStatus {
+  authorized: boolean;
+  hostname: string;
+  authorizedDomains: string[];
+}
+
+let cachedDomainAuthPromise: Promise<DomainAuthorizationStatus> | null = null;
+
 function formatFirebaseAuthError(error: any, fallback: string): string {
   const code = String(error?.code || '');
   const msg = String(error?.message || '');
@@ -119,10 +132,10 @@ function formatFirebaseAuthError(error: any, fallback: string): string {
   }
   if (code === 'auth/unauthorized-domain') {
     const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
-    return `Domain "${host}" is not yet authorized in Firebase Console (Authentication -> Settings -> Authorized domains).`;
+    return `Domain "${host}" is not authorized in Firebase Console yet. Add "${host}" under Authentication -> Settings -> Authorized domains.`;
   }
   if (code === 'auth/operation-not-allowed') {
-    return 'Email/Password sign-in is not enabled in Firebase Console yet (Authentication -> Sign-in method). Please use Continue with Google or enable Email/Password in Firebase Console.';
+    return 'Email/Password sign-in is currently disabled in Firebase Console (Authentication -> Sign-in method -> Email/Password). Please use Continue with Google or enable Email/Password in Firebase Console.';
   }
   if (
     code === 'auth/invalid-credential' ||
@@ -140,8 +153,14 @@ function formatFirebaseAuthError(error: any, fallback: string): string {
   if (code === 'auth/too-many-requests') {
     return 'Too many attempts. Please wait a few moments before trying again.';
   }
+  if (code === 'auth/requires-recent-login') {
+    return 'For security, please sign in again before updating your password.';
+  }
   if (code === 'auth/network-request-failed') {
     return 'Network error while connecting to Firebase Auth. Check your connection and retry.';
+  }
+  if (code === 'auth/internal-error') {
+    return 'Authentication could not be completed. Ensure this domain is authorized in Firebase Console and popups/cookies are allowed.';
   }
   return msg || fallback;
 }
@@ -152,6 +171,60 @@ export const firebaseService = {
       projectId: FIREBASE_PROJECT_ID,
       databaseId: FIREBASE_DATABASE_ID,
     };
+  },
+
+  isGoogleRedirectPending(): boolean {
+    return googleRedirectInitiated;
+  },
+
+  /**
+   * Checks whether the current deployed hostname is listed in Firebase Auth authorized domains.
+   * Never throws; returns authorized: true on network failure to avoid false warnings offline.
+   */
+  async checkDomainAuthorization(): Promise<DomainAuthorizationStatus> {
+    if (typeof window === 'undefined') {
+      return { authorized: true, hostname: '', authorizedDomains: [] };
+    }
+    if (cachedDomainAuthPromise) {
+      return cachedDomainAuthPromise;
+    }
+
+    const hostname = window.location.hostname.toLowerCase();
+    if (!hostname || hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]') {
+      return { authorized: true, hostname, authorizedDomains: ['localhost'] };
+    }
+
+    cachedDomainAuthPromise = (async () => {
+      try {
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 4500);
+        const res = await fetch(
+          `https://www.googleapis.com/identitytoolkit/v3/relyingparty/getProjectConfig?key=${encodeURIComponent(
+            firebaseConfig.apiKey
+          )}`,
+          { signal: controller.signal }
+        );
+        window.clearTimeout(timer);
+        if (!res.ok) {
+          return { authorized: true, hostname, authorizedDomains: [] };
+        }
+        const data = (await res.json()) as { authorizedDomains?: unknown };
+        const domains = Array.isArray(data.authorizedDomains)
+          ? data.authorizedDomains.map((d) => String(d).toLowerCase())
+          : [];
+        if (domains.length === 0) {
+          return { authorized: true, hostname, authorizedDomains: [] };
+        }
+        const isAuthorized = domains.some(
+          (allowed) => hostname === allowed || hostname.endsWith(`.${allowed}`)
+        );
+        return { authorized: isAuthorized, hostname, authorizedDomains: domains };
+      } catch {
+        return { authorized: true, hostname, authorizedDomains: [] };
+      }
+    })();
+
+    return cachedDomainAuthPromise;
   },
 
   /**
@@ -178,16 +251,48 @@ export const firebaseService = {
   },
 
   /**
-   * Sign in with Google Popup (recommended for iframe environments)
-   * Returns null silently if the user closes or cancels the popup.
+   * Resolves any pending Google OAuth redirect result after returning from signInWithRedirect.
+   */
+  async handleGoogleRedirectResult(): Promise<{ user: FirebaseUser | null; error?: string }> {
+    try {
+      const result = await getRedirectResult(auth);
+      googleRedirectInitiated = false;
+      return { user: result?.user ?? null };
+    } catch (error: any) {
+      googleRedirectInitiated = false;
+      const code = String(error?.code || '');
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return { user: null };
+      }
+      return {
+        user: null,
+        error: formatFirebaseAuthError(error, 'Google sign-in redirect could not complete.'),
+      };
+    }
+  },
+
+  /**
+   * Sign in with Google Popup (recommended for iframe environments), with automatic
+   * signInWithRedirect fallback on standalone deployed browsers that block popups.
+   * Returns null silently if the user closes the popup or a redirect was started.
    */
   async signInWithGoogle(): Promise<FirebaseUser | null> {
+    googleRedirectInitiated = false;
     try {
       const result = await signInWithPopup(auth, googleProvider);
       return result.user;
     } catch (error: any) {
       const code = String(error?.code || '');
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return null;
+      }
+      const isTopWindow = typeof window !== 'undefined' && window.self === window.top;
+      if (
+        isTopWindow &&
+        (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment')
+      ) {
+        googleRedirectInitiated = true;
+        await signInWithRedirect(auth, googleProvider);
         return null;
       }
       throw new Error(formatFirebaseAuthError(error, 'Google sign-in failed.'));
@@ -256,6 +361,20 @@ export const firebaseService = {
     if (!auth.currentUser) return null;
     await reload(auth.currentUser);
     return auth.currentUser;
+  },
+
+  /**
+   * Update password for active Firebase user
+   */
+  async updateUserPassword(newPassword: string): Promise<void> {
+    if (!auth.currentUser) {
+      throw new Error('Please sign in first to update your password.');
+    }
+    try {
+      await updatePassword(auth.currentUser, newPassword);
+    } catch (error: any) {
+      throw new Error(formatFirebaseAuthError(error, 'Could not update your password.'));
+    }
   },
 
   /**

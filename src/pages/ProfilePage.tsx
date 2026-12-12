@@ -19,8 +19,6 @@ import {
   KeyRound,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { SUPABASE_PROJECT_ID, SUPABASE_REGION } from '../lib/supabase';
-import { FIREBASE_PROJECT_ID } from '../services/firebase';
 import { authService } from '../services/authService';
 import { storageService } from '../services/storageService';
 import { projectService } from '../services/projectService';
@@ -255,16 +253,10 @@ export const ProfilePage: React.FC = () => {
             </div>
             <div>
               <p className="text-xs font-bold text-slate-900 dark:text-white">
-                {authProvider === 'firebase'
-                  ? 'Firebase Cloud Firestore Sync Active'
-                  : 'Supabase Profile & Project Sync Active'}
+                Cloud Workspace Sync Active
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Project{' '}
-                <code className="font-mono text-indigo-600 dark:text-indigo-400">
-                  {authProvider === 'firebase' ? FIREBASE_PROJECT_ID : SUPABASE_PROJECT_ID}
-                </code>{' '}
-                · {authProvider === 'firebase' ? 'asia-southeast1' : SUPABASE_REGION}
+                Your profile, progress, and saved Code Lab projects stay synced across sessions.
               </p>
               {syncMessage && (
                 <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium mt-1">

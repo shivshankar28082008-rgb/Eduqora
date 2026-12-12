@@ -19,8 +19,8 @@ const LEGACY_KEYS = {
 
 const DEFAULT_USER: UserProfile = {
   id: 'usr_codevaible_demo',
-  name: 'Alex Rivera',
-  email: 'alex.rivera@codevaible.dev',
+  name: 'Codevaible Learner',
+  email: 'learner@codevaible.in',
   level: 3,
   xp: 380,
   streak: 5,

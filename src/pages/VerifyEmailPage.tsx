@@ -178,7 +178,7 @@ export const VerifyEmailPage: React.FC = () => {
                 value={activeEmail || emailInput}
                 onChange={(e) => setEmailInput(e.target.value)}
                 disabled={Boolean(activeEmail)}
-                placeholder="student@example.com"
+                placeholder="Enter your email address"
                 className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm border border-slate-200 dark:border-slate-700 focus:border-indigo-500 outline-none transition disabled:opacity-75"
               />
             </div>
