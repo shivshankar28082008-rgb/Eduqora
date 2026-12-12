@@ -29,6 +29,7 @@ Allow: /*.webp$
 Allow: /*.svg$
 Allow: /*.json$
 Allow: /*.xml$
+Allow: /ads.txt
 
 # Disallow strictly private / user account dashboard paths
 Disallow: /account

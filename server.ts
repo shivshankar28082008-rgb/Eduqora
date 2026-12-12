@@ -2065,6 +2065,15 @@ async function startServer() {
     return next();
   });
 
+  app.get('/ads.txt', (_req, res, next) => {
+    const filePath = resolvePublicFile('ads.txt');
+    if (fs.existsSync(filePath)) {
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      return res.sendFile(filePath);
+    }
+    return next();
+  });
+
   const escapeHtmlAttr = (str: string) =>
     str
       .replace(/&/g, '&amp;')

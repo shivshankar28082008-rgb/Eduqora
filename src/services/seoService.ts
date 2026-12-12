@@ -561,6 +561,78 @@ export function getRouteMetadata(pathParts: string[]): PageMetadata {
         },
       };
 
+    case 'privacy-policy':
+    case 'privacy':
+      return {
+        title: 'Privacy Policy | Codevaible',
+        description: 'Read the Codevaible Privacy Policy covering guest local storage, optional account data, Web3Forms contact inquiries, and Google AdSense advertising cookies.',
+        canonicalPath: '/privacy-policy',
+        keywords: 'codevaible privacy policy, google adsense privacy, cookies, data protection',
+        breadcrumbs: [
+          { name: 'Home', path: '/' },
+          { name: 'Privacy Policy', path: '/privacy-policy' },
+        ],
+        schema: {
+          '@type': 'WebPage',
+          'name': 'Privacy Policy — Codevaible Coding Learning Lab',
+          'description': 'Privacy practices, advertising disclosures, and user rights on Codevaible.',
+        },
+      };
+
+    case 'terms-and-conditions':
+    case 'terms':
+    case 'terms-of-service':
+      return {
+        title: 'Terms & Conditions | Codevaible',
+        description: 'Review the Terms & Conditions governing educational use of Codevaible lessons, Code Lab compiler, quizzes, games, and advertisements.',
+        canonicalPath: '/terms-and-conditions',
+        keywords: 'codevaible terms and conditions, terms of service, acceptable use',
+        breadcrumbs: [
+          { name: 'Home', path: '/' },
+          { name: 'Terms & Conditions', path: '/terms-and-conditions' },
+        ],
+        schema: {
+          '@type': 'WebPage',
+          'name': 'Terms & Conditions — Codevaible Coding Learning Lab',
+          'description': 'Terms of service and usage rights for Codevaible.',
+        },
+      };
+
+    case 'cookie-policy':
+    case 'cookies':
+      return {
+        title: 'Cookie Policy | Codevaible',
+        description: 'Learn how Codevaible uses essential storage, analytics, and Google AdSense advertising cookies, plus how to manage or opt out of cookies.',
+        canonicalPath: '/cookie-policy',
+        keywords: 'codevaible cookie policy, advertising cookies, dart cookie opt out',
+        breadcrumbs: [
+          { name: 'Home', path: '/' },
+          { name: 'Cookie Policy', path: '/cookie-policy' },
+        ],
+        schema: {
+          '@type': 'WebPage',
+          'name': 'Cookie Policy — Codevaible Coding Learning Lab',
+          'description': 'Cookie and local storage disclosures for Codevaible.',
+        },
+      };
+
+    case 'disclaimer':
+      return {
+        title: 'Disclaimer | Codevaible',
+        description: 'Educational content, Code Lab sandbox, AI output, and third-party advertising disclaimer for Codevaible Coding Learning Lab.',
+        canonicalPath: '/disclaimer',
+        keywords: 'codevaible disclaimer, educational disclaimer, advertising disclosure',
+        breadcrumbs: [
+          { name: 'Home', path: '/' },
+          { name: 'Disclaimer', path: '/disclaimer' },
+        ],
+        schema: {
+          '@type': 'WebPage',
+          'name': 'Disclaimer — Codevaible Coding Learning Lab',
+          'description': 'Educational, technical, and advertising disclaimers for Codevaible.',
+        },
+      };
+
     case 'login':
     case 'signup':
     case 'register':

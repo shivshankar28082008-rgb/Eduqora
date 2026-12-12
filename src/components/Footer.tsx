@@ -183,13 +183,41 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
         </div>
 
         {/* Bottom Bar */}
-        <div className="mt-12 pt-8 border-t border-slate-200/80 dark:border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
+        <div className="mt-12 pt-8 border-t border-slate-200/80 dark:border-slate-800/80 flex flex-col md:flex-row items-center justify-between gap-4 text-xs">
           <p>© 2026 Codevaible Coding Learning Lab. All rights reserved.</p>
-          <div className="flex items-center gap-6">
-            <span className="font-semibold text-slate-800 dark:text-slate-300">
+          <nav aria-label="Legal & Compliance Links" className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+            <a
+              href={toCrawlableHref('#/privacy-policy')}
+              onClick={(e) => handleLinkClick(e, '#/privacy-policy')}
+              className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
+            >
+              Privacy Policy
+            </a>
+            <a
+              href={toCrawlableHref('#/terms-and-conditions')}
+              onClick={(e) => handleLinkClick(e, '#/terms-and-conditions')}
+              className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
+            >
+              Terms &amp; Conditions
+            </a>
+            <a
+              href={toCrawlableHref('#/cookie-policy')}
+              onClick={(e) => handleLinkClick(e, '#/cookie-policy')}
+              className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
+            >
+              Cookie Policy
+            </a>
+            <a
+              href={toCrawlableHref('#/disclaimer')}
+              onClick={(e) => handleLinkClick(e, '#/disclaimer')}
+              className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
+            >
+              Disclaimer
+            </a>
+            <span className="font-semibold text-slate-800 dark:text-slate-300 hidden lg:inline">
               Learn Code. Build Real Ideas.
             </span>
-          </div>
+          </nav>
         </div>
       </div>
     </footer>

@@ -44,6 +44,7 @@ import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { AuthCallbackPage } from './pages/AuthCallbackPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { AiAgentPage } from './pages/AiAgentPage';
+import { LegalPage } from './pages/LegalPage';
 
 import { LanguageId } from './types';
 import { updatePageSEO, getRouteMetadata } from './services/seoService';
@@ -57,6 +58,8 @@ const KNOWN_ROUTES = new Set([
   'projects', 'dashboard', 'resources', 'login', 'signup', 'register', 'forgot-password',
   'reset-password', 'verify-email', 'profile', 'account', 'progress', 'certificates',
   'auth', 'about', 'contact',
+  'privacy-policy', 'privacy', 'terms-and-conditions', 'terms', 'terms-of-service',
+  'cookie-policy', 'cookies', 'disclaimer',
 ]);
 
 function hasAuthCallbackParams(): boolean {
@@ -242,6 +245,16 @@ const AppShell: React.FC<AppShellProps> = ({ theme, onToggleTheme }) => {
             <Route path="/resources" element={<ResourcesPage onNavigate={handleNavigate} />} />
             <Route path="/about" element={<AboutPage onNavigate={handleNavigate} />} />
             <Route path="/contact" element={<ContactPage onNavigate={handleNavigate} />} />
+
+            {/* Legal & Ad Compliance Pages */}
+            <Route path="/privacy-policy" element={<LegalPage docType="privacy" onNavigate={handleNavigate} />} />
+            <Route path="/privacy" element={<LegalPage docType="privacy" onNavigate={handleNavigate} />} />
+            <Route path="/terms-and-conditions" element={<LegalPage docType="terms" onNavigate={handleNavigate} />} />
+            <Route path="/terms" element={<LegalPage docType="terms" onNavigate={handleNavigate} />} />
+            <Route path="/terms-of-service" element={<LegalPage docType="terms" onNavigate={handleNavigate} />} />
+            <Route path="/cookie-policy" element={<LegalPage docType="cookies" onNavigate={handleNavigate} />} />
+            <Route path="/cookies" element={<LegalPage docType="cookies" onNavigate={handleNavigate} />} />
+            <Route path="/disclaimer" element={<LegalPage docType="disclaimer" onNavigate={handleNavigate} />} />
 
             {/* Auth Callback, Verification & Password Recovery */}
             <Route path="/auth/callback" element={<AuthCallbackPage />} />

@@ -37,6 +37,13 @@ const QUICK_QUESTIONS = [
 
 export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({ currentRoute }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [isDismissed, setIsDismissed] = useState<boolean>(() => {
+    try {
+      return typeof window !== 'undefined' && sessionStorage.getItem('codevaible-ai-hidden') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<ChatItem[]>([]);
@@ -163,6 +170,21 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({ curren
       // ignore clipboard restrictions
     }
   };
+
+  const handleDismissWidget = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setIsOpen(false);
+    setIsDismissed(true);
+    try {
+      sessionStorage.setItem('codevaible-ai-hidden', '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  if (isDismissed) {
+    return null;
+  }
 
   return (
     <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 flex flex-col items-end">
@@ -362,16 +384,27 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({ curren
         </div>
       )}
 
-      {/* Floating Bottom-Right AI Agent Button */}
-      <button
-        type="button"
-        onClick={() => setIsOpen((v) => !v)}
-        aria-label={isOpen ? 'Close Codevaible AI Helper' : 'Open Codevaible AI Helper'}
-        className="min-h-[48px] px-4 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-lg shadow-indigo-600/30 border border-indigo-500/40 inline-flex items-center gap-2 text-xs font-bold transition whitespace-nowrap"
-      >
-        <Bot className="w-5 h-5 shrink-0" />
-        <span>{isOpen ? 'Close AI' : 'Ask AI'}</span>
-      </button>
+      {/* Floating Bottom-Right AI Agent Launcher with Close/Dismiss Button */}
+      <div className="inline-flex items-center rounded-2xl bg-indigo-600 text-white shadow-lg shadow-indigo-600/30 border border-indigo-500/40 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setIsOpen((v) => !v)}
+          aria-label={isOpen ? 'Close Codevaible AI Helper' : 'Open Codevaible AI Helper'}
+          className="min-h-[48px] pl-4 pr-3 py-3 hover:bg-indigo-700 inline-flex items-center gap-2 text-xs font-bold transition whitespace-nowrap"
+        >
+          <Bot className="w-5 h-5 shrink-0" />
+          <span>{isOpen ? 'Close AI' : 'Ask AI'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={handleDismissWidget}
+          title="Hide Ask AI"
+          aria-label="Hide Ask AI button"
+          className="min-w-[40px] min-h-[48px] px-2.5 flex items-center justify-center border-l border-indigo-500/50 hover:bg-indigo-700/90 text-indigo-100 hover:text-white transition"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
     </div>
   );
 };
