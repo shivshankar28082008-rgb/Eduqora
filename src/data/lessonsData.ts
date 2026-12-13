@@ -184,7 +184,7 @@ export const LESSONS_DATA: Lesson[] = [
 </form>`,
     exampleCode: `<form onsubmit="event.preventDefault(); alert('Hello, ' + document.getElementById('student-name').value + '!');" style="max-width: 320px; display: flex; flex-direction: column; gap: 10px; font-family: sans-serif;">
   <label for="student-name" style="font-size: 14px; font-weight: 600; color: #334155;">Your Name:</label>
-  <input type="text" id="student-name" placeholder="e.g. Alex Rivera" required style="padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; outline: none;" value="Codevaible Learner" />
+  <input type="text" id="student-name" placeholder="e.g. Your Name" required style="padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; outline: none;" value="Codevaible Learner" />
   <button type="submit" style="background: #10b981; color: white; padding: 10px; border: none; border-radius: 6px; font-weight: 600; cursor: pointer;">
     Submit Form
   </button>

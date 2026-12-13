@@ -56,7 +56,7 @@ export function initSqlDatabase(): void {
       DELETE FROM employees;
 
       INSERT INTO students VALUES 
-        (1, 1, 'Alex Rivera', 'alex@codevaible.dev', 'Full-Stack', 'Full-Stack', 1250, '2026-01-10'),
+        (1, 1, 'Aarav Sharma', 'aarav@codevaible.dev', 'Full-Stack', 'Full-Stack', 1250, '2026-01-10'),
         (2, 2, 'Maya Chen', 'maya@codevaible.dev', 'Frontend', 'Frontend', 980, '2026-01-14'),
         (3, 3, 'Liam Patel', 'liam@codevaible.dev', 'Backend', 'Backend', 1420, '2026-02-01'),
         (4, 4, 'Sofia Rossi', 'sofia@codevaible.dev', 'Data & SQL', 'Data & SQL', 810, '2026-02-18'),
@@ -644,3 +644,47 @@ export const executionService = {
     };
   },
 };
+
+/**
+ * Translates raw compiler/runtime errors into plain-language recovery guidance
+ * (Nielsen Heuristic #9: help users recognize, diagnose, and recover from errors).
+ */
+export function getFriendlyErrorHint(errorText: string, language?: string): string {
+  const msg = (errorText || '').toLowerCase();
+  const lang = (language || '').toLowerCase();
+
+  if (msg.includes('missing') || msg.includes('not found in project') || msg.includes('cannot find file')) {
+    return 'Check that the filename inside your <link> or <script> tag matches the exact name and spelling in the Explorer file list.';
+  }
+  if (msg.includes('referenceerror') || msg.includes('is not defined')) {
+    return 'Declare the variable with let or const before using it, and double-check spelling and uppercase/lowercase letters.';
+  }
+  if (msg.includes('cannot read properties of null') || msg.includes('cannot read property') || msg.includes('is null')) {
+    return 'An element selector returned null. Make sure the element ID in document.getElementById(...) matches your HTML and the script runs after the element.';
+  }
+  if (msg.includes('syntaxerror') || msg.includes('unexpected token') || msg.includes('unexpected end of input')) {
+    return 'Look for a missing closing brace }, parenthesis ), semicolon, or an unclosed quote (" or \') near that line.';
+  }
+  if (lang === 'sql' || msg.includes('sql syntax') || msg.includes('parse error')) {
+    if (msg.includes('does not exist') || msg.includes('no such table')) {
+      return 'Check the table name spelling. Built-in sample tables are: students, courses, enrollments, and employees.';
+    }
+    if (msg.includes('column')) {
+      return 'Verify your column names match the table schema and wrap text values in single quotes (for example, WHERE track = \'Frontend\').';
+    }
+    return 'Check SQL clause order (SELECT ... FROM ... WHERE ... ORDER BY), commas between column names, and closing semicolons.';
+  }
+  if (msg.includes('indentationerror')) {
+    return 'Python requires consistent indentation (2 or 4 spaces) inside functions, loops, and if-statements.';
+  }
+  if (msg.includes('nameerror')) {
+    return 'Define the variable or function above where it is called, and verify exact spelling.';
+  }
+  if (msg.includes("expected ';'") || msg.includes('expected `;`')) {
+    return 'Add a missing semicolon ; at the end of the statement right above the reported line.';
+  }
+  if (msg.includes('offline') || msg.includes('connection failed') || msg.includes('not installed')) {
+    return 'HTML, CSS, JavaScript, and SQL run directly in your browser. Server-compiled languages require the backend compiler runtime to be online.';
+  }
+  return 'Inspect the line and symbol mentioned above, fix any syntax typo, and click Run again to re-test.';
+}

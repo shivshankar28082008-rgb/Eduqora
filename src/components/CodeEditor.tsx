@@ -179,10 +179,10 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
     try {
       await navigator.clipboard.writeText(code);
       setCopied(true);
-      toast('success', 'Code copied to clipboard');
+      toast('Code copied to clipboard', undefined, 'success');
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast('error', 'Failed to copy code to clipboard');
+      toast('Failed to copy code to clipboard', undefined, 'error');
     }
   };
 

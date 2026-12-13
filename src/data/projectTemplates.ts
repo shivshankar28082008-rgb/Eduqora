@@ -18,14 +18,14 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Alex Rivera — Software Developer</title>
+  <title>Aarav Sharma — Software Developer</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <header class="hero">
     <div class="container">
       <div class="badge">Available for Work</div>
-      <h1>Alex Rivera</h1>
+      <h1>Aarav Sharma</h1>
       <p class="role">Frontend & Full-Stack Developer</p>
       <p class="bio">Building accessible, high-performance web products with clean code and modern design.</p>
       <div class="actions">
@@ -59,7 +59,7 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
 
   <footer class="footer">
     <div class="container">
-      <p>© 2026 Alex Rivera. Built inside Codevaible Code Lab.</p>
+      <p>© 2026 Aarav Sharma. Built inside Codevaible Code Lab.</p>
     </div>
   </footer>
 

@@ -13,10 +13,13 @@ import {
   PanelLeft,
   Sun,
   Moon,
-  Monitor
+  Monitor,
+  Play,
+  Lightbulb
 } from 'lucide-react';
 import { ConsoleOutputMessage } from '../types';
 import { XTerminal } from './XTerminal';
+import { getFriendlyErrorHint } from '../services/executionService';
 
 export type PreviewThemeMode = 'auto' | 'dark' | 'light';
 export type PreviewLayoutMode = 'split-right' | 'split-bottom' | 'split-left' | 'preview-full' | 'editor-full';
@@ -375,8 +378,10 @@ export const LivePreview: React.FC<LivePreviewProps> = ({
             {sqlResult && sqlResult.columns.length > 0 ? (
               <div className="space-y-4">
                 <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                  <span>{sqlResult.rows.length} row(s) returned • {sqlResult.columns.length} columns</span>
-                  <span className="text-emerald-600 dark:text-emerald-400 font-medium">● Execution Success</span>
+                  <span>{sqlResult.rows.length} row(s) returned · {sqlResult.columns.length} columns</span>
+                  <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Execution Complete
+                  </span>
                 </div>
                 <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-x-auto shadow-xs">
                   <table className="w-full text-left border-collapse">
@@ -451,33 +456,62 @@ export const LivePreview: React.FC<LivePreviewProps> = ({
         {activeTab === 'errors' && (
           <div className="p-4 h-full overflow-y-auto font-mono text-xs bg-[#090d16]">
             {errorCount === 0 ? (
-              <div className="py-12 text-center text-emerald-500/80">
-                <CheckCircle2 className="w-8 h-8 mx-auto mb-2 opacity-80" />
-                <p className="font-medium">No errors detected. Code passed execution checks.</p>
+              <div className="py-12 text-center text-emerald-400 space-y-2">
+                <CheckCircle2 className="w-8 h-8 mx-auto opacity-85" />
+                <p className="font-sans font-semibold text-sm text-slate-200">
+                  No errors detected
+                </p>
+                <p className="font-sans text-xs text-slate-400">
+                  Your code passed execution checks cleanly.
+                </p>
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800 font-sans">
+                  <span className="text-xs font-semibold text-rose-300">
+                    {errorCount} {errorCount === 1 ? 'issue' : 'issues'} found — review suggested fixes below
+                  </span>
+                  {onRefresh && (
+                    <button
+                      type="button"
+                      onClick={onRefresh}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition"
+                    >
+                      <Play className="w-3 h-3 fill-white" />
+                      <span>Re-test Code</span>
+                    </button>
+                  )}
+                </div>
                 {consoleMessages
                   .filter(m => m.type === 'error')
-                  .map(err => (
-                    <div
-                      key={err.id}
-                      className="p-3 bg-rose-950/40 border border-rose-900/80 rounded-lg text-rose-300 leading-relaxed"
-                    >
-                      <div className="flex items-center justify-between gap-2 mb-1.5 text-rose-400 font-semibold text-xs">
-                        <div className="flex items-center gap-1.5">
-                          <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
-                          <span>Diagnostic Error</span>
+                  .map(err => {
+                    const hint = getFriendlyErrorHint(err.text, language);
+                    return (
+                      <div
+                        key={err.id}
+                        className="p-3.5 bg-rose-950/35 border border-rose-900/70 rounded-xl text-rose-200 leading-relaxed space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-rose-400 font-semibold text-xs font-sans">
+                          <div className="flex items-center gap-1.5">
+                            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                            <span>Diagnostic Error</span>
+                          </div>
+                          {err.file && (
+                            <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-rose-900/50 text-rose-200 border border-rose-800/60">
+                              {err.file}{err.line ? `:${err.line}` : ''}
+                            </span>
+                          )}
                         </div>
-                        {err.file && (
-                          <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-rose-900/50 text-rose-200 border border-rose-800/60">
-                            {err.file}{err.line ? `:${err.line}` : ''}
+                        <p className="whitespace-pre-wrap font-mono text-xs text-rose-100">{err.text}</p>
+                        <div className="pt-2 border-t border-rose-900/50 font-sans text-xs text-amber-200 flex items-start gap-2">
+                          <Lightbulb className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                          <span>
+                            <strong className="text-amber-300">How to fix:</strong> {hint}
                           </span>
-                        )}
+                        </div>
                       </div>
-                      <p className="whitespace-pre-wrap font-mono text-xs">{err.text}</p>
-                    </div>
-                  ))}
+                    );
+                  })}
               </div>
             )}
           </div>

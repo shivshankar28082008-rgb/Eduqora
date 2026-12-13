@@ -160,12 +160,44 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
     }
   };
 
-  // Load project or initialize from template/blank
+  // Load project or initialize from draft/template/blank
   useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const isDraftHandoff = params.get('draft') === '1';
     let currentProj: Project | undefined;
-    if (projectId) {
+
+    if (isDraftHandoff) {
+      try {
+        const rawDraft = sessionStorage.getItem('codevaible-draft-handoff');
+        if (rawDraft) {
+          const parsed = JSON.parse(rawDraft);
+          if (parsed && Array.isArray(parsed.files) && parsed.files.length > 0) {
+            const draftId = `proj-draft-${Date.now()}`;
+            currentProj = {
+              id: draftId,
+              title: parsed.title || 'Codevaible Draft Project',
+              description: 'Continued from interactive sandbox.',
+              language: parsed.language === 'css' ? 'css' : 'html',
+              files: parsed.files.map((f: any, idx: number) => ({
+                id: `f-${draftId}-${idx}`,
+                name: f.name || `file-${idx}.html`,
+                language: f.language || 'html',
+                content: f.content || '',
+                isEntry: Boolean(f.isEntry),
+              })),
+              createdAt: Date.now(),
+              updatedAt: Date.now(),
+            };
+          }
+        }
+      } catch {
+        // Fallback to blank project if draft payload is malformed
+      }
+    }
+
+    if (!currentProj && projectId) {
       currentProj = projectService.getProjectById(projectId);
-    } else if (templateId) {
+    } else if (!currentProj && templateId) {
       currentProj = projectService.createProjectFromTemplate(templateId);
     }
 
@@ -184,7 +216,19 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
 
     // Auto-run initially
     runProject(currentProj);
-  }, [projectId, templateId, initialLang]);
+  }, [projectId, templateId, initialLang, location.search]);
+
+  // Global Ctrl/Cmd + Enter shortcut to run code inside Code Lab
+  useEffect(() => {
+    const handleGlobalKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        runProject();
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKey);
+    return () => window.removeEventListener('keydown', handleGlobalKey);
+  });
 
   // Listen for iframe postMessage logs
   useEffect(() => {
@@ -561,7 +605,11 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
           <span className="text-slate-600 hidden xs:inline">/</span>
 
           {/* Project Title Input */}
+          <label htmlFor="codelab-project-title" className="sr-only">
+            Project title
+          </label>
           <input
+            id="codelab-project-title"
             type="text"
             value={project?.title || ''}
             onChange={e => project && setProject({ ...project, title: e.target.value })}
@@ -572,7 +620,11 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
           {/* Language Selector Dropdown with Logo */}
           <div className="flex items-center gap-1 bg-slate-800 border border-slate-700 rounded-lg px-1.5 sm:px-2 py-1 hover:border-indigo-500 transition shrink-0">
             <LanguageIcon id={project?.language === 'css' ? 'css' : 'html'} size={14} />
+            <label htmlFor="codelab-language-select" className="sr-only">
+              Select workspace language
+            </label>
             <select
+              id="codelab-language-select"
               value={project?.language === 'css' ? 'css' : 'html'}
               onChange={e => handleLanguageSwitch(e.target.value as LanguageId)}
               className="bg-transparent text-slate-200 text-[11px] sm:text-xs font-semibold outline-none cursor-pointer max-w-[70px] xs:max-w-[110px] sm:max-w-none"
@@ -611,8 +663,9 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
             <span>Run</span>
           </button>
 
-          {/* Stop / Reset */}
+          {/* Stop */}
           <button
+            type="button"
             onClick={() => {
               if (activeSessionRef.current) {
                 activeSessionRef.current.kill();
@@ -623,16 +676,38 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
               setCompiledHtml('');
               toast('Execution stopped', undefined, 'info');
             }}
+            aria-label="Stop execution"
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 border border-slate-800 transition shrink-0"
             title="Stop Execution"
           >
             <Square className="w-3.5 h-3.5" />
           </button>
 
+          {/* Reset Starter Template */}
+          <button
+            type="button"
+            onClick={() => {
+              const lang = project?.language === 'css' ? 'css' : 'html';
+              const fresh = projectService.createProjectFromTemplate('portfolio-starter', project?.title || 'Codevaible Web Project');
+              const resetProj = lang === 'css' ? projectService.createBlankProject(project?.title || 'CSS Lab', 'css') : fresh;
+              setProject(resetProj);
+              setActiveFileId(resetProj.files[0].id);
+              runProject(resetProj);
+              toast('Starter template loaded', 'Loaded clean files so you can start fresh.', 'info');
+            }}
+            aria-label="Load starter template"
+            className="hidden md:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 border border-slate-800 text-xs font-medium transition shrink-0"
+            title="Load clean starter template"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">Starter</span>
+          </button>
+
           {/* Stdin (Standard Input) Toggle for C/C++/Java/Python/Go/Rust/PHP/C# */}
           {['c', 'cpp', 'java', 'python', 'php', 'go', 'rust', 'csharp'].includes(project?.language || '') && (
             <div className="relative">
               <button
+                type="button"
                 onClick={() => setShowStdin(!showStdin)}
                 className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold border transition shrink-0 ${
                   showStdin || stdinInput.trim().length > 0
@@ -643,9 +718,6 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
               >
                 <Terminal className="w-3.5 h-3.5 text-indigo-400" />
                 <span className="hidden xs:inline">stdin</span>
-                {stdinInput.trim().length > 0 && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse ml-0.5" />
-                )}
               </button>
 
               {showStdin && (
@@ -708,7 +780,9 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
 
           {/* Download (Hidden on small mobile, accessible via More) */}
           <button
+            type="button"
             onClick={handleDownload}
+            aria-label="Download project bundle"
             className="hidden sm:inline-flex p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 border border-slate-800 transition"
             title="Download Files as JSON Bundle"
           >
@@ -717,7 +791,9 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
 
           {/* Share (Hidden on small mobile, accessible via More) */}
           <button
+            type="button"
             onClick={handleShare}
+            aria-label="Copy project share URL"
             className="hidden sm:inline-flex p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 border border-slate-800 transition"
             title="Share Project URL"
           >
@@ -727,7 +803,9 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
           {/* Quick Layout Mode Switcher in Toolbar (Desktop only) */}
           <div className="hidden lg:flex items-center bg-slate-800/90 border border-slate-700 rounded-lg p-0.5" title="Preview Result Position">
             <button
+              type="button"
               onClick={() => handleLayoutChange('split-right')}
+              aria-label="Split right preview layout"
               className={`p-1.5 rounded-md transition ${
                 layoutMode === 'split-right' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-400 hover:text-slate-200'
               }`}
@@ -736,7 +814,9 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
               <PanelRight className="w-3.5 h-3.5" />
             </button>
             <button
+              type="button"
               onClick={() => handleLayoutChange('split-bottom')}
+              aria-label="Split bottom preview layout"
               className={`p-1.5 rounded-md transition ${
                 layoutMode === 'split-bottom' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-400 hover:text-slate-200'
               }`}
@@ -745,7 +825,9 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
               <PanelBottom className="w-3.5 h-3.5" />
             </button>
             <button
+              type="button"
               onClick={() => handleLayoutChange('split-left')}
+              aria-label="Split left preview layout"
               className={`p-1.5 rounded-md transition ${
                 layoutMode === 'split-left' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-400 hover:text-slate-200'
               }`}
@@ -754,7 +836,9 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
               <PanelLeft className="w-3.5 h-3.5" />
             </button>
             <button
+              type="button"
               onClick={() => handleLayoutChange(layoutMode === 'preview-full' ? 'split-right' : 'preview-full')}
+              aria-label={layoutMode === 'preview-full' ? 'Exit full preview' : 'Maximize preview'}
               className={`p-1.5 rounded-md transition ${
                 layoutMode === 'preview-full' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-400 hover:text-slate-200'
               }`}
@@ -766,7 +850,9 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
 
           {/* Fullscreen Toggle */}
           <button
+            type="button"
             onClick={() => setIsFullscreen(!isFullscreen)}
+            aria-label={isFullscreen ? 'Exit fullscreen IDE' : 'Enter fullscreen IDE'}
             className="hidden sm:inline-flex p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 border border-slate-800 transition"
             title={isFullscreen ? 'Exit Fullscreen IDE' : 'Fullscreen IDE'}
           >
@@ -775,6 +861,7 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
 
           {/* Projects View Quick Link */}
           <button
+            type="button"
             onClick={() => onNavigate('#/projects')}
             className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-950/60 hover:bg-indigo-900 border border-indigo-800 text-indigo-300 text-xs font-semibold transition"
           >
@@ -851,8 +938,9 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
           </button>
 
           <button
+            type="button"
             onClick={() => setMobileTab('preview')}
-            className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap relative ${
+            className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap relative ${
               mobileTab === 'preview' && !tabletSplit
                 ? 'bg-indigo-600 text-white shadow-xs'
                 : 'text-slate-400 hover:text-slate-200'
@@ -860,7 +948,6 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
           >
             <Eye className="w-3.5 h-3.5 shrink-0" />
             <span>Output</span>
-            {compiledHtml && <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse ml-0.5" />}
           </button>
 
           <button
@@ -1362,7 +1449,11 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
             <p className="text-xs text-slate-400 mb-4">
               Enter file name with extension (e.g. <code>components.html</code>, <code>theme.css</code>, <code>helper.js</code>).
             </p>
+            <label htmlFor="codelab-new-file-input" className="sr-only">
+              File name with extension
+            </label>
             <input
+              id="codelab-new-file-input"
               type="text"
               placeholder="e.g. app.js"
               value={newFileName}
