@@ -760,7 +760,7 @@ const aiAgentHandler = async (req: express.Request, res: express.Response) => {
     return res.status(503).json({
       success: false,
       error:
-        'Gemini API key is not configured. Please check or add GEMINI_API_KEY in the Settings > Secrets panel.',
+        'Live cloud generation is temporarily unavailable right now. Please try Codevaible Built-in Helper or try again shortly.',
     });
   }
 
@@ -890,14 +890,14 @@ const aiAgentHandler = async (req: express.Request, res: express.Response) => {
       return res.status(status || 401).json({
         success: false,
         error:
-          'Gemini API key is missing or invalid. Please check or select your GEMINI_API_KEY in the Settings > Secrets panel.',
+          'Cloud generation service is temporarily unavailable. Please use the built-in coding assistant or try again shortly.',
       });
     }
     if (status === 429 || /RESOURCE_EXHAUSTED/i.test(rawMsg)) {
       return res.status(429).json({
         success: false,
         error:
-          'AI quota limit reached. Wait a moment before retrying or attach a billing-enabled key in Settings > Secrets.',
+          'Cloud request limit reached. Please wait a moment and try again.',
       });
     }
     if (status === 404 || /NOT_FOUND/i.test(rawMsg)) {
@@ -962,8 +962,7 @@ const aiAskHandler = async (req: express.Request, res: express.Response) => {
   if (!ai) {
     return res.status(503).json({
       success: false,
-      error:
-        'Gemini API key is missing or invalid. Please check or add GEMINI_API_KEY in Settings > Secrets.',
+      error: 'Live assistant unavailable; using built-in coding answers.',
     });
   }
 
@@ -1044,8 +1043,7 @@ const aiAskHandler = async (req: express.Request, res: express.Response) => {
     ) {
       return res.status(status || 401).json({
         success: false,
-        error:
-          'Gemini API key is missing or invalid. Please check or select GEMINI_API_KEY in Settings > Secrets.',
+        error: 'Live assistant unavailable; using built-in coding answers.',
       });
     }
     if (status === 429 || /RESOURCE_EXHAUSTED/i.test(rawMsg)) {

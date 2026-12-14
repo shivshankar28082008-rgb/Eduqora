@@ -20,6 +20,8 @@ interface CodeEditorProps {
   language?: string;
   fileName?: string;
   readOnly?: boolean;
+  disableCopyPaste?: boolean;
+  runLabel?: string;
   onRun?: () => void;
   onReset?: () => void;
   fontSize?: number;
@@ -34,6 +36,8 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   language = 'javascript',
   fileName,
   readOnly = false,
+  disableCopyPaste = false,
+  runLabel = 'Run',
   onRun,
   onReset,
   fontSize = 14,
@@ -47,11 +51,24 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   const editorRef = useRef<any>(null);
   const monacoRef = useRef<any>(null);
 
-  // Keep latest onRun in ref so keymap doesn't recreate on every render
+  // Keep latest onRun and disableCopyPaste in refs so handlers never go stale
   const onRunRef = useRef(onRun);
   useEffect(() => {
     onRunRef.current = onRun;
   }, [onRun]);
+
+  const disableCopyPasteRef = useRef(disableCopyPaste);
+  useEffect(() => {
+    disableCopyPasteRef.current = disableCopyPaste;
+  }, [disableCopyPaste]);
+
+  const lastBlockedToastRef = useRef<number>(0);
+  const notifyCopyPasteBlocked = useCallback(() => {
+    const now = Date.now();
+    if (now - lastBlockedToastRef.current < 1200) return;
+    lastBlockedToastRef.current = now;
+    toast('Copy-paste is disabled here', 'Please type the code by hand in this lesson sandbox.', 'info');
+  }, [toast]);
 
   // Normalize language from language prop and fileName
   const normalizedLang = useMemo(() => {
@@ -168,6 +185,37 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
       }
     });
 
+    // Block copy / cut / paste shortcuts inside Monaco when disableCopyPaste is enabled
+    const keyDisposable = editor.onKeyDown((e) => {
+      if (!disableCopyPasteRef.current) return;
+      const isMod = e.ctrlKey || e.metaKey;
+      const isPasteShortcut =
+        (isMod && e.keyCode === monaco.KeyCode.KeyV) ||
+        (e.shiftKey && e.keyCode === monaco.KeyCode.Insert);
+      const isCopyOrCutShortcut =
+        isMod && (e.keyCode === monaco.KeyCode.KeyC || e.keyCode === monaco.KeyCode.KeyX);
+
+      if (isPasteShortcut || isCopyOrCutShortcut) {
+        e.preventDefault();
+        e.stopPropagation();
+        notifyCopyPasteBlocked();
+      }
+    });
+
+    // Safety net: revert any paste event that slips through (e.g. browser menu / middle click)
+    const pasteDisposable = editor.onDidPaste(() => {
+      if (!disableCopyPasteRef.current) return;
+      setTimeout(() => {
+        editor.trigger('paste-guard', 'undo', null);
+        notifyCopyPasteBlocked();
+      }, 0);
+    });
+
+    editor.onDidDispose(() => {
+      keyDisposable.dispose();
+      pasteDisposable.dispose();
+    });
+
     // Prevent default browser Save dialog on Ctrl+S / Cmd+S
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
       // Saved in state automatically
@@ -257,33 +305,66 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
           )}
 
           {/* Copy Code */}
-          <button
-            onClick={handleCopy}
-            className="flex items-center gap-1 px-2 py-1 rounded bg-[#1e1e1e] hover:bg-slate-700/60 border border-slate-700/60 text-slate-300 hover:text-white transition text-[11px] cursor-pointer"
-            title="Copy code to clipboard"
-            type="button"
-          >
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-            <span className="hidden xs:inline">{copied ? 'Copied' : 'Copy'}</span>
-          </button>
+          {!disableCopyPaste && (
+            <button
+              onClick={handleCopy}
+              className="flex items-center gap-1 px-2 py-1 rounded bg-[#1e1e1e] hover:bg-slate-700/60 border border-slate-700/60 text-slate-300 hover:text-white transition text-[11px] cursor-pointer"
+              title="Copy code to clipboard"
+              type="button"
+            >
+              {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              <span className="hidden xs:inline">{copied ? 'Copied' : 'Copy'}</span>
+            </button>
+          )}
 
           {/* Direct Run button in toolbar if provided */}
           {onRun && (
             <button
               onClick={onRun}
               className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] transition shadow-xs cursor-pointer active:scale-95"
-              title="Run Code (Ctrl+Enter)"
+              title={`${runLabel} (Ctrl+Enter)`}
               type="button"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
-              <span>Run</span>
+              <span>{runLabel}</span>
             </button>
           )}
         </div>
       </div>
 
       {/* 2. REAL MONACO SYNTAX-HIGHLIGHTED EDITOR */}
-      <div className="relative flex-1 w-full min-h-0 overflow-hidden bg-[#1e1e1e]">
+      <div
+        className="relative flex-1 w-full min-h-0 overflow-hidden bg-[#1e1e1e]"
+        onPasteCapture={(e) => {
+          if (!disableCopyPaste) return;
+          e.preventDefault();
+          e.stopPropagation();
+          notifyCopyPasteBlocked();
+        }}
+        onCopyCapture={(e) => {
+          if (!disableCopyPaste) return;
+          e.preventDefault();
+          e.stopPropagation();
+          notifyCopyPasteBlocked();
+        }}
+        onCutCapture={(e) => {
+          if (!disableCopyPaste) return;
+          e.preventDefault();
+          e.stopPropagation();
+          notifyCopyPasteBlocked();
+        }}
+        onDropCapture={(e) => {
+          if (!disableCopyPaste) return;
+          e.preventDefault();
+          e.stopPropagation();
+          notifyCopyPasteBlocked();
+        }}
+        onContextMenuCapture={(e) => {
+          if (!disableCopyPaste) return;
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+      >
         <Editor
           height="100%"
           language={monacoLanguage}
@@ -293,9 +374,32 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
           onMount={handleEditorDidMount}
           onChange={(val) => onChange(val ?? '')}
           loading={
-            <div className="flex items-center justify-center h-full bg-[#1e1e1e] text-slate-400 text-xs font-mono gap-2">
-              <div className="w-4 h-4 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin"></div>
-              <span>Initializing Monaco Editor...</span>
+            <div
+              role="status"
+              aria-live="polite"
+              aria-busy="true"
+              className="flex flex-col justify-start h-full bg-[#1e1e1e] p-4 space-y-3"
+            >
+              <span className="sr-only">Getting Code Lab ready...</span>
+              <div className="flex items-center gap-3">
+                <span className="w-4 text-[11px] font-mono text-slate-600">1</span>
+                <div className="h-3.5 w-48 rounded bg-slate-800 cv-skeleton-bone" />
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="w-4 text-[11px] font-mono text-slate-600">2</span>
+                <div className="h-3.5 w-64 rounded bg-slate-800 cv-skeleton-bone" />
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="w-4 text-[11px] font-mono text-slate-600">3</span>
+                <div className="h-3.5 w-40 rounded bg-slate-800 cv-skeleton-bone" />
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="w-4 text-[11px] font-mono text-slate-600">4</span>
+                <div className="h-3.5 w-56 rounded bg-slate-800 cv-skeleton-bone" />
+              </div>
+              <p className="pt-2 text-[11px] font-mono text-slate-400">
+                Getting Code Lab ready...
+              </p>
             </div>
           }
           options={{
@@ -342,8 +446,9 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
             cursorBlinking: 'blink',
             cursorSmoothCaretAnimation: 'on',
             smoothScrolling: true,
-            contextmenu: true,
-            formatOnPaste: true,
+            contextmenu: !disableCopyPaste,
+            dropIntoEditor: { enabled: !disableCopyPaste },
+            formatOnPaste: !disableCopyPaste,
             formatOnType: false,
             padding: {
               top: 10,

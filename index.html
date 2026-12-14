@@ -151,6 +151,113 @@
     }
     </script>
 
+    <!-- Pre-hydration Initial Branded Splash Styles (removed automatically when React mounts #root) -->
+    <style>
+      #cv-boot-splash {
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        text-align: center;
+        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+        background: #fafbfc;
+        color: #0f172a;
+      }
+      html.dark #cv-boot-splash {
+        background: #090d16;
+        color: #f1f5f9;
+      }
+      .cv-boot-ring-wrap {
+        position: relative;
+        width: 88px;
+        height: 88px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 20px;
+      }
+      .cv-boot-glow {
+        position: absolute;
+        inset: -12px;
+        border-radius: 9999px;
+        background: rgba(79, 70, 229, 0.2);
+        filter: blur(18px);
+        animation: cvBootGlow 2.4s ease-in-out infinite;
+      }
+      .cv-boot-spin {
+        position: absolute;
+        inset: 0;
+        width: 88px;
+        height: 88px;
+        color: #4f46e5;
+        animation: cvBootSpin 1.05s linear infinite;
+      }
+      html.dark .cv-boot-spin {
+        color: #818cf8;
+      }
+      .cv-boot-logo-box {
+        position: relative;
+        z-index: 1;
+        width: 56px;
+        height: 56px;
+        border-radius: 14px;
+        background: #ffffff;
+        border: 1px solid rgba(226, 232, 240, 0.9);
+        padding: 3px;
+        box-shadow: 0 10px 25px -5px rgba(79, 70, 229, 0.18);
+        overflow: hidden;
+      }
+      html.dark .cv-boot-logo-box {
+        border-color: rgba(51, 65, 85, 0.8);
+      }
+      .cv-boot-logo-box img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        border-radius: 10px;
+        display: block;
+      }
+      .cv-boot-wordmark {
+        font-size: 20px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        margin: 0 0 4px;
+      }
+      .cv-boot-tagline {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: #4f46e5;
+        margin: 0 0 16px;
+      }
+      html.dark .cv-boot-tagline {
+        color: #818cf8;
+      }
+      .cv-boot-status {
+        font-size: 13px;
+        font-weight: 600;
+        color: #475569;
+        margin: 0;
+      }
+      html.dark .cv-boot-status {
+        color: #94a3b8;
+      }
+      @keyframes cvBootSpin {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+      }
+      @keyframes cvBootGlow {
+        0%, 100% { opacity: 0.45; transform: scale(0.95); }
+        50% { opacity: 0.8; transform: scale(1.05); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .cv-boot-spin, .cv-boot-glow { animation: none; }
+      }
+    </style>
+
     <!-- Theme State Initializer (Fast inline execution before repaint; defaults to crisp Light/White) -->
     <script>
       (function() {
@@ -170,7 +277,23 @@
     </script>
   </head>
   <body class="bg-[#fafbfc] text-[#0f172a] dark:bg-[#090d16] dark:text-[#f1f5f9] antialiased selection:bg-indigo-500/20 selection:text-indigo-600 transition-colors duration-200">
-    <div id="root"></div>
+    <div id="root">
+      <div id="cv-boot-splash" role="status" aria-live="polite" aria-label="Loading Codevaible">
+        <div class="cv-boot-ring-wrap">
+          <div class="cv-boot-glow" aria-hidden="true"></div>
+          <svg class="cv-boot-spin" viewBox="0 0 88 88" aria-hidden="true">
+            <circle cx="44" cy="44" r="40" fill="none" stroke="currentColor" stroke-width="2.5" opacity="0.16" />
+            <path d="M44 4 A40 40 0 0 1 84 44" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
+          </svg>
+          <div class="cv-boot-logo-box">
+            <img src="./assets/aistudio/51df364f-7587-436e-8c6e-7cd13ccd11f6_f68bf07f.jpg" alt="Codevaible Logo" width="56" height="56" />
+          </div>
+        </div>
+        <p class="cv-boot-wordmark">Codevaible</p>
+        <p class="cv-boot-tagline">Learn. Code. Build. Grow.</p>
+        <p class="cv-boot-status">Preparing your learning experience...</p>
+      </div>
+    </div>
     <noscript>
       <header>
         <h1>Codevaible Coding Learning Lab — Learn Code. Build Real Ideas.</h1>

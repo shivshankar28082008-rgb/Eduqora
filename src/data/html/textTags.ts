@@ -18,8 +18,8 @@ export const TEXT_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <h1 style="color: #1e293b; font-size: 32px; font-weight: 900; border-bottom: 2px solid #e2e8f0; padding-bottom: 8px;">
+<body>
+  <h1>
     Full-Stack Web Development Roadmap
   </h1>
   <p>Every webpage should ideally contain exactly one primary &lt;h1&gt; heading.</p>
@@ -68,11 +68,11 @@ export const TEXT_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h1>Computer Science Fundamentals</h1>
-  <h2 style="color: #4f46e5; margin-top: 24px;">1. Data Structures</h2>
+  <h2>1. Data Structures</h2>
   <p>Arrays, Linked Lists, Stacks, Queues, Trees, Graphs.</p>
-  <h2 style="color: #4f46e5; margin-top: 24px;">2. Algorithms</h2>
+  <h2>2. Algorithms</h2>
   <p>Searching, Sorting, Dynamic Programming, Greedy.</p>
 </body>
 </html>`,
@@ -120,9 +120,9 @@ export const TEXT_TAGS: HtmlTagItem[] = [
     closingTagUsage: 'Required (</h3>).',
     supportedAttributes: ['Global attributes'],
     exampleCode: `<h2>Sorting Algorithms</h2>
-<h3 style="color: #0284c7;">Bubble Sort</h3>
+<h3>Bubble Sort</h3>
 <p>Simple comparison-based sort with O(n²) time complexity.</p>
-<h3 style="color: #0284c7;">Merge Sort</h3>
+<h3>Merge Sort</h3>
 <p>Divide-and-conquer algorithm with guaranteed O(n log n) performance.</p>`,
     accessibilityGuidance: 'Announced by screen readers as "Heading level 3".',
     seoRelevance: 'Helps search engines understand nested sub-topic specificity.',
@@ -168,9 +168,9 @@ export const TEXT_TAGS: HtmlTagItem[] = [
     closingTagUsage: 'Required (</h4>, </h5>, </h6>).',
     supportedAttributes: ['Global attributes'],
     exampleCode: `<h3>Binary Search Trees</h3>
-<h4 style="color: #64748b;">Traversal Methods</h4>
-<h5 style="color: #94a3b8;">Depth-First Search</h5>
-<h6 style="color: #cbd5e1;">In-Order Traversal (Left, Root, Right)</h6>
+<h4>Traversal Methods</h4>
+<h5>Depth-First Search</h5>
+<h6>In-Order Traversal (Left, Root, Right)</h6>
 <p>Visiting nodes in ascending sorted order.</p>`,
     accessibilityGuidance: 'Provides granular hierarchy for deep documents.',
     seoRelevance: 'Minor ranking weight; primarily aids in indexing micro-sections of massive guides.',
@@ -221,11 +221,11 @@ export const TEXT_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px; line-height: 1.6;">
-  <p style="color: #334155;">
+<body>
+  <p>
     Data structures are specialized formats for organizing, processing, retrieving, and storing data efficiently.
   </p>
-  <p style="color: #334155;">
+  <p>
     Choosing the right data structure reduces memory consumption and optimizes algorithm execution speed.
   </p>
 </body>
@@ -274,16 +274,16 @@ export const TEXT_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <!-- Styled container using div -->
-  <div style="display: flex; gap: 16px; background: #1e1e2f; padding: 20px; border-radius: 12px; color: white;">
-    <div style="flex: 1; background: #2a2b40; padding: 16px; border-radius: 8px;">
-      <h4 style="margin-top: 0; color: #38bdf8;">Box 1</h4>
-      <p style="font-size: 13px; color: #cbd5e1; margin-bottom: 0;">Grouped with flexbox div.</p>
+  <div>
+    <div>
+      <h4>Box 1</h4>
+      <p>Grouped with flexbox div.</p>
     </div>
-    <div style="flex: 1; background: #2a2b40; padding: 16px; border-radius: 8px;">
-      <h4 style="margin-top: 0; color: #38bdf8;">Box 2</h4>
-      <p style="font-size: 13px; color: #cbd5e1; margin-bottom: 0;">Grouped with flexbox div.</p>
+    <div>
+      <h4>Box 2</h4>
+      <p>Grouped with flexbox div.</p>
     </div>
   </div>
 </body>
@@ -334,9 +334,9 @@ export const TEXT_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h3>Preformatted ASCII Tree & Code:</h3>
-  <pre style="background: #0f172a; color: #38bdf8; padding: 16px; border-radius: 8px; font-family: monospace; font-size: 13px; line-height: 1.4;">
+  <pre>
        [Root: 50]
         /      \\
     [20]        [80]
@@ -400,10 +400,10 @@ function binarySearch(arr, target) {
     supportedAttributes: ['cite', 'Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <blockquote cite="https://en.wikipedia.org/wiki/Donald_Knuth" style="border-left: 4px solid #4f46e5; margin: 0; padding: 12px 20px; background: #f8fafc; color: #334155; font-style: italic;">
+<body>
+  <blockquote cite="https://en.wikipedia.org/wiki/Donald_Knuth">
     "Premature optimization is the root of all evil (or at least most of it) in programming."
-    <footer style="margin-top: 8px; font-style: normal; font-size: 13px; color: #64748b; font-weight: bold;">
+    <footer>
       &mdash; Donald Knuth, <cite>The Art of Computer Programming</cite>
     </footer>
   </blockquote>
@@ -456,11 +456,11 @@ function binarySearch(arr, target) {
     supportedAttributes: ['Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h3>Topic 1: Linear Search</h3>
   <p>Sequentially checks every element in an array from index 0 until a match is found.</p>
 
-  <hr style="border: 0; height: 1px; background: #e2e8f0; margin: 24px 0;">
+  <hr>
 
   <h3>Topic 2: Binary Search</h3>
   <p>Repeatedly divides a sorted search interval in half with O(log n) efficiency.</p>
@@ -517,13 +517,13 @@ function binarySearch(arr, target) {
     supportedAttributes: ['href', 'target', 'download', 'rel', 'type', 'referrerpolicy'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h3>Anchor Tag Examples:</h3>
-  <ul style="line-height: 1.8;">
-    <li><a href="https://codevaible.dev" target="_blank" rel="noopener noreferrer" style="color: #4f46e5; font-weight: bold;">External Website (Opens New Tab)</a></li>
-    <li><a href="#section-dsa" style="color: #0284c7;">Internal Page Jump (#section-dsa)</a></li>
-    <li><a href="mailto:support@codevaible.dev" style="color: #16a34a;">Email Link (mailto:)</a></li>
-    <li><a href="tel:+1234567890" style="color: #d97706;">Phone Dial Link (tel:)</a></li>
+  <ul>
+    <li><a href="https://codevaible.dev" target="_blank" rel="noopener noreferrer">External Website (Opens New Tab)</a></li>
+    <li><a href="#section-dsa">Internal Page Jump (#section-dsa)</a></li>
+    <li><a href="mailto:support@codevaible.dev">Email Link (mailto:)</a></li>
+    <li><a href="tel:+1234567890">Phone Dial Link (tel:)</a></li>
   </ul>
 </body>
 </html>`,
@@ -573,7 +573,7 @@ function binarySearch(arr, target) {
     isVoid: false,
     closingTagUsage: 'Required (</strong>).',
     supportedAttributes: ['Global attributes'],
-    exampleCode: `<p style="font-family: sans-serif; padding: 20px;">
+    exampleCode: `<p>
   <strong>Warning:</strong> Deleting this database table is irreversible. All student records will be permanently lost.
 </p>`,
     accessibilityGuidance: 'Screen readers alter their speech inflection or announce "strong" to indicate vital urgency.',
@@ -613,7 +613,7 @@ function binarySearch(arr, target) {
     isVoid: false,
     closingTagUsage: 'Required (</b>).',
     supportedAttributes: ['Global attributes'],
-    exampleCode: `<p style="font-family: sans-serif; padding: 20px;">
+    exampleCode: `<p>
   The first two words of an article, like <b>Breaking News</b>, are highlighted using the &lt;b&gt; tag to draw reader attention.
 </p>`,
     accessibilityGuidance: 'Does not change screen reader voice inflection; treated as normal phrasing text.',
@@ -653,7 +653,7 @@ function binarySearch(arr, target) {
     isVoid: false,
     closingTagUsage: 'Required (</em>).',
     supportedAttributes: ['Global attributes'],
-    exampleCode: `<div style="font-family: sans-serif; padding: 20px; line-height: 1.6;">
+    exampleCode: `<div>
   <p><em>I</em> love writing clean code. (Stresses that I do, maybe others don't)</p>
   <p>I <em>love</em> writing clean code. (Stresses the deep emotion of loving it)</p>
 </div>`,
@@ -694,7 +694,7 @@ function binarySearch(arr, target) {
     isVoid: false,
     closingTagUsage: 'Required (</i>).',
     supportedAttributes: ['Global attributes'],
-    exampleCode: `<p style="font-family: sans-serif; padding: 20px; line-height: 1.6;">
+    exampleCode: `<p>
   The botanical name for the neem tree is <i lang="la">Azadirachta indica</i>. In Hindi, it is known as <i lang="hi">नीम</i>.
 </p>`,
     accessibilityGuidance: 'Always pair with lang attribute when wrapping foreign language phrases (e.g. <i lang="fr">c\'est la vie</i>) for accurate screen reader pronunciation.',
@@ -734,8 +734,8 @@ function binarySearch(arr, target) {
     isVoid: false,
     closingTagUsage: 'Required (</u>).',
     supportedAttributes: ['Global attributes'],
-    exampleCode: `<p style="font-family: sans-serif; padding: 20px;">
-  The spellchecker flagged the word <u style="text-decoration-style: wavy; text-decoration-color: red;">reciept</u> as misspelled. The correct spelling is <strong>receipt</strong>.
+    exampleCode: `<p>
+  The spellchecker flagged the word <u>reciept</u> as misspelled. The correct spelling is <strong>receipt</strong>.
 </p>`,
     accessibilityGuidance: 'Screen-reader users will assume underlined text is a hyperlink unless clear ARIA labeling or context clarifies it.',
     seoRelevance: 'Negligible. Misuse may increase user bounce rates due to broken link expectations.',
@@ -774,11 +774,11 @@ function binarySearch(arr, target) {
     isVoid: false,
     closingTagUsage: 'Required (</s>).',
     supportedAttributes: ['Global attributes'],
-    exampleCode: `<div style="font-family: sans-serif; padding: 20px;">
+    exampleCode: `<div>
   <p>
-    Course Price: <span style="color: #94a3b8;"><s>$199</s></span>
-    <strong style="color: #16a34a; font-size: 20px; margin-left: 8px;">$49</strong>
-    <span style="background: #dcfce7; color: #166534; padding: 2px 8px; border-radius: 4px; font-size: 12px; margin-left: 8px;">75% OFF</span>
+    Course Price: <span><s>$199</s></span>
+    <strong>$49</strong>
+    <span>75% OFF</span>
   </p>
 </div>`,
     accessibilityGuidance: 'Screen readers do not announce strikethrough by default. Add visually hidden text like <span class="sr-only">Original price:</span> for screen readers.',
@@ -818,9 +818,9 @@ function binarySearch(arr, target) {
     isVoid: false,
     closingTagUsage: 'Required (</small>).',
     supportedAttributes: ['Global attributes'],
-    exampleCode: `<div style="font-family: sans-serif; padding: 20px;">
+    exampleCode: `<div>
   <p>Free tier includes 10,000 requests per month.</p>
-  <small style="color: #64748b;">
+  <small>
     *Terms apply. Overage charges of $0.001 per additional query may be billed to your payment card.
   </small>
 </div>`,
@@ -865,9 +865,9 @@ function binarySearch(arr, target) {
     isVoid: false,
     closingTagUsage: 'Required (</mark>).',
     supportedAttributes: ['Global attributes'],
-    exampleCode: `<p style="font-family: sans-serif; padding: 20px; line-height: 1.6;">
+    exampleCode: `<p>
   Search results for "algorithm":<br>
-  A binary search <mark style="background: #fef08a; padding: 2px 4px; border-radius: 2px;">algorithm</mark> efficiently searches a sorted collection.
+  A binary search <mark>algorithm</mark> efficiently searches a sorted collection.
 </p>`,
     accessibilityGuidance: 'Screen readers do not announce "highlighted" by default; consider adding aria-details or audio cues for critical search match highlights.',
     seoRelevance: 'Highlights snippet keyword occurrences.',
@@ -906,10 +906,10 @@ function binarySearch(arr, target) {
     isVoid: false,
     closingTagUsage: 'Required (</del> and </ins>).',
     supportedAttributes: ['cite', 'datetime', 'Global attributes'],
-    exampleCode: `<p style="font-family: sans-serif; padding: 20px; line-height: 1.6;">
+    exampleCode: `<p>
   Release version 2.0:<br>
-  We have <del cite="#bug-12" datetime="2026-02-01" style="color: #ef4444;">deprecated callback hell</del> and
-  <ins cite="#feature-12" datetime="2026-02-01" style="color: #16a34a; text-decoration: underline;">introduced async/await pipelines</ins>.
+  We have <del cite="#bug-12" datetime="2026-02-01">deprecated callback hell</del> and
+  <ins cite="#feature-12" datetime="2026-02-01">introduced async/await pipelines</ins>.
 </p>`,
     accessibilityGuidance: 'Announced by screen readers as "Deletion" and "Insertion", making document revision history accessible.',
     seoRelevance: 'Allows crawlers to understand historical changes in published articles.',
@@ -948,7 +948,7 @@ function binarySearch(arr, target) {
     isVoid: false,
     closingTagUsage: 'Required (</sub> and </sup>).',
     supportedAttributes: ['Global attributes'],
-    exampleCode: `<div style="font-family: sans-serif; padding: 20px; line-height: 2;">
+    exampleCode: `<div>
   <p><strong>Chemical Formula:</strong> H<sub>2</sub>SO<sub>4</sub> (Sulfuric acid)</p>
   <p><strong>Einstein's Formula:</strong> E = mc<sup>2</sup></p>
   <p><strong>Ranking:</strong> Finished in 1<sup>st</sup> place!</p>
@@ -995,11 +995,11 @@ function binarySearch(arr, target) {
     isVoid: false,
     closingTagUsage: 'Required closing tags for each.',
     supportedAttributes: ['Global attributes'],
-    exampleCode: `<div style="font-family: sans-serif; padding: 20px; line-height: 1.8;">
+    exampleCode: `<div>
   <p>To copy the variable <var>userToken</var> in JavaScript:</p>
-  <p>Press <kbd style="background: #e2e8f0; border: 1px solid #cbd5e1; padding: 2px 6px; border-radius: 4px; font-family: monospace;">Ctrl</kbd> + <kbd style="background: #e2e8f0; border: 1px solid #cbd5e1; padding: 2px 6px; border-radius: 4px; font-family: monospace;">C</kbd>.</p>
+  <p>Press <kbd>Ctrl</kbd> + <kbd>C</kbd>.</p>
   <p>Code: <code>navigator.clipboard.writeText(userToken);</code></p>
-  <p>Terminal output: <samp style="background: #0f172a; color: #4ade80; padding: 2px 8px; border-radius: 4px;">Success: 200 OK</samp></p>
+  <p>Terminal output: <samp>Success: 200 OK</samp></p>
 </div>`,
     accessibilityGuidance: 'Assistive software recognizes <kbd> as keyboard input keys and <code> as technical syntax.',
     seoRelevance: 'Greatly assists Google in parsing documentation, keyboard shortcut cheat sheets, and code answers.',
@@ -1038,7 +1038,7 @@ function binarySearch(arr, target) {
     isVoid: false,
     closingTagUsage: 'Required (</q> and </cite>).',
     supportedAttributes: ['cite (URL for q)', 'Global attributes'],
-    exampleCode: `<p style="font-family: sans-serif; padding: 20px; line-height: 1.6;">
+    exampleCode: `<p>
   As Steve Jobs stated in his interview, <q cite="https://example.com/jobs">Design is not just what it looks like and feels like. Design is how it works.</q> as recorded in <cite>Steve Jobs: The Exclusive Biography</cite>.
 </p>`,
     accessibilityGuidance: 'Screen readers announce inline quotes properly based on the document language.',
@@ -1078,10 +1078,10 @@ function binarySearch(arr, target) {
     isVoid: false,
     closingTagUsage: 'Required (</abbr>).',
     supportedAttributes: ['title (full expansion)', 'Global attributes'],
-    exampleCode: `<p style="font-family: sans-serif; padding: 20px;">
-  Learn <abbr title="HyperText Markup Language" style="text-decoration: underline dotted; cursor: help;">HTML</abbr> and
-  <abbr title="Cascading Style Sheets" style="text-decoration: underline dotted; cursor: help;">CSS</abbr> at Codevaible.
-  <br><small style="color: #64748b;">(Hover your mouse over the abbreviations to see full forms!)</small>
+    exampleCode: `<p>
+  Learn <abbr title="HyperText Markup Language">HTML</abbr> and
+  <abbr title="Cascading Style Sheets">CSS</abbr> at Codevaible.
+  <br><small>(Hover your mouse over the abbreviations to see full forms!)</small>
 </p>`,
     accessibilityGuidance: 'Screen readers can be configured to read the expanded title attribute instead of spelling out acronym letters.',
     seoRelevance: 'Assists search bots in resolving technical acronyms to their expanded keywords.',
@@ -1120,7 +1120,7 @@ function binarySearch(arr, target) {
     isVoid: false,
     closingTagUsage: 'Required (</dfn>).',
     supportedAttributes: ['title', 'id', 'Global attributes'],
-    exampleCode: `<p style="font-family: sans-serif; padding: 20px; line-height: 1.6;">
+    exampleCode: `<p>
   An <dfn id="def-algorithm"><strong>algorithm</strong></dfn> is a finite sequence of well-defined computer-implementable instructions to solve a class of specific problems.
 </p>`,
     accessibilityGuidance: 'Assistive tech recognizes the term as an authoritative definition.',
@@ -1160,8 +1160,8 @@ function binarySearch(arr, target) {
     isVoid: false,
     closingTagUsage: 'Required (</data> and </time>).',
     supportedAttributes: ['value (for data)', 'datetime (for time)', 'Global attributes'],
-    exampleCode: `<div style="font-family: sans-serif; padding: 20px; line-height: 1.8;">
-  <p>Article published on <time datetime="2026-03-20T14:30:00Z" style="color: #4f46e5; font-weight: bold;">March 20, 2026 at 2:30 PM</time>.</p>
+    exampleCode: `<div>
+  <p>Article published on <time datetime="2026-03-20T14:30:00Z">March 20, 2026 at 2:30 PM</time>.</p>
   <p>Product: <data value="SKU-4921-X">Full-Stack Bootcamp Pro</data></p>
 </div>`,
     accessibilityGuidance: 'Allows calendar apps and screen readers to parse exact dates, timezones, and duration formats accurately.',
@@ -1201,7 +1201,7 @@ function binarySearch(arr, target) {
     isVoid: false,
     closingTagUsage: 'Required (</bdi> and </bdo>).',
     supportedAttributes: ['dir (mandatory on bdo)', 'Global attributes'],
-    exampleCode: `<div style="font-family: sans-serif; padding: 20px; line-height: 1.8;">
+    exampleCode: `<div>
   <h3>Bidirectional Text Isolation (&lt;bdi&gt;):</h3>
   <ul>
     <li>User <bdi>Ahmed (أحمد)</bdi>: 1st place</li>
@@ -1248,11 +1248,11 @@ function binarySearch(arr, target) {
     isVoid: false,
     closingTagUsage: 'Required closing tags for each.',
     supportedAttributes: ['Global attributes'],
-    exampleCode: `<div style="font-family: sans-serif; padding: 20px; font-size: 24px;">
+    exampleCode: `<div>
   <p>Japanese Kanji with Furigana Ruby:</p>
-  <ruby style="border: 1px solid #e2e8f0; padding: 8px 16px; border-radius: 8px;">
-    漢 <rp>(</rp><rt style="font-size: 12px; color: #4f46e5;">kan</rt><rp>)</rp>
-    字 <rp>(</rp><rt style="font-size: 12px; color: #4f46e5;">ji</rt><rp>)</rp>
+  <ruby>
+    漢 <rp>(</rp><rt>kan</rt><rp>)</rp>
+    字 <rp>(</rp><rt>ji</rt><rp>)</rp>
   </ruby>
 </div>`,
     accessibilityGuidance: 'Screen readers can pronounce East Asian logographic characters accurately using the ruby text annotation.',
@@ -1298,9 +1298,9 @@ function binarySearch(arr, target) {
     isVoid: false,
     closingTagUsage: 'Required (</span>).',
     supportedAttributes: ['Global attributes'],
-    exampleCode: `<p style="font-family: sans-serif; padding: 20px; font-size: 18px;">
-  Master <span style="color: #4f46e5; font-weight: bold; background: #e0e7ff; padding: 2px 6px; border-radius: 4px;">Data Structures</span>
-  and <span style="color: #059669; font-weight: bold; background: #d1fae5; padding: 2px 6px; border-radius: 4px;">Algorithms</span>
+    exampleCode: `<p>
+  Master <span>Data Structures</span>
+  and <span>Algorithms</span>
   at Codevaible!
 </p>`,
     accessibilityGuidance: 'Transparent to screen readers unless given ARIA roles (e.g. role="status").',
@@ -1322,10 +1322,10 @@ function binarySearch(arr, target) {
     ],
     practiceExercise: {
       title: 'Style Words with Span',
-      prompt: 'Wrap "Online" in a <span> with green color.',
+      prompt: 'Wrap "Online" in a <span> element with class="highlight".',
       starterCode: `<p>Status: Online</p>`,
-      solutionCode: `<p>Status: <span style="color: green;">Online</span></p>`,
-      hint: 'Wrap "Online" in <span style="color: green;">Online</span>.'
+      solutionCode: `<p>Status: <span class="highlight">Online</span></p>`,
+      hint: 'Wrap "Online" in <span class="highlight">Online</span>.'
     }
   },
   {
@@ -1341,7 +1341,7 @@ function binarySearch(arr, target) {
     selfClosing: true,
     closingTagUsage: 'Forbidden — Void element.',
     supportedAttributes: ['Global attributes'],
-    exampleCode: `<address style="font-family: sans-serif; font-style: normal; padding: 20px; line-height: 1.5; background: #f8fafc; border-radius: 8px;">
+    exampleCode: `<address>
   Codevaible Technologies Inc.<br>
   404 Innovation Way, Suite 200<br>
   Bengaluru, KA 560001<br>
@@ -1385,8 +1385,8 @@ function binarySearch(arr, target) {
     selfClosing: true,
     closingTagUsage: 'Forbidden — Void element.',
     supportedAttributes: ['Global attributes'],
-    exampleCode: `<div style="font-family: monospace; padding: 20px; max-width: 200px; border: 2px dashed #6366f1; background: #eef2ff;">
-  <p style="margin: 0; font-size: 13px;">
+    exampleCode: `<div>
+  <p>
     Resize window to see break:
     https://codevaible.dev/<wbr>data-structures/<wbr>algorithms/<wbr>binary-search-tree/<wbr>visualizer
   </p>

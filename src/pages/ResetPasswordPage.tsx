@@ -12,6 +12,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { evaluatePasswordStrength, validateConfirmPassword } from '../utils/authValidation';
 import { Logo } from '../components/Logo';
+import { BrandedLoader } from '../components/loading/BrandedLoader';
 import { useToast } from '../components/Toast';
 
 export const ResetPasswordPage: React.FC = () => {
@@ -31,6 +32,7 @@ export const ResetPasswordPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setErrorMsg(null);
 
     if (!passCheck.valid) {
@@ -58,12 +60,11 @@ export const ResetPasswordPage: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="min-h-[55vh] flex flex-col items-center justify-center px-4">
-        <Loader2 className="w-7 h-7 text-indigo-600 dark:text-indigo-400 animate-spin mb-3" />
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Validating password recovery session...
-        </p>
-      </div>
+      <BrandedLoader
+        variant="inline"
+        message="Loading your workspace..."
+        submessage="Validating password recovery session"
+      />
     );
   }
 

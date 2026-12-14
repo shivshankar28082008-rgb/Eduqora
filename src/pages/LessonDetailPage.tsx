@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import confetti from 'canvas-confetti';
 import {
   ArrowLeft,
@@ -15,6 +15,13 @@ import {
   Eye,
   EyeOff,
   ExternalLink,
+  Target,
+  Lock,
+  Maximize2,
+  Minimize2,
+  Volume2,
+  VolumeX,
+  Columns2,
 } from 'lucide-react';
 import { lessonService } from '../services/lessonService';
 import { executionService } from '../services/executionService';
@@ -22,7 +29,17 @@ import { CodeEditor } from '../components/CodeEditor';
 import { LivePreview } from '../components/LivePreview';
 import { LanguageIcon } from '../components/LanguageIcon';
 import { useToast } from '../components/Toast';
+import { gameAudio } from '../utils/gameAudio';
+import { updatePageSEO } from '../services/seoService';
 import { Lesson, LanguageId, ConsoleOutputMessage } from '../types';
+
+const SANDBOX_HEIGHT_KEY = 'codevaible-lesson-sandbox-height';
+const SANDBOX_HEIGHT_PRESETS = [
+  { label: 'S', title: 'Compact (280px)', value: 280 },
+  { label: 'M', title: 'Standard (380px)', value: 380 },
+  { label: 'L', title: 'Tall (520px)', value: 520 },
+  { label: 'XL', title: 'Extra Tall (660px)', value: 660 },
+] as const;
 
 interface LessonDetailPageProps {
   languageId: LanguageId;
@@ -31,6 +48,114 @@ interface LessonDetailPageProps {
 }
 
 const DRAFT_HANDOFF_KEY = 'codevaible-draft-handoff';
+
+interface ExecutionOutcome {
+  executed: boolean;
+  hasError: boolean;
+  errorText?: string;
+}
+
+interface VerificationFeedback {
+  checked: boolean;
+  passed: boolean;
+  message: string;
+  missingItems?: string[];
+}
+
+function stripCommentsForVerification(code: string): string {
+  return code
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/^\s*\/\/.*$/gm, ' ')
+    .replace(/^\s*--.*$/gm, ' ');
+}
+
+function verifyTypedSolution(
+  lesson: Lesson,
+  rawCode: string,
+  execOutcome: ExecutionOutcome
+): VerificationFeedback {
+  const trimmed = rawCode.trim();
+  if (!trimmed) {
+    return {
+      checked: true,
+      passed: false,
+      message: 'Your sandbox is empty. Read Your Task above and type your code by hand before clicking Run & Verify.',
+    };
+  }
+
+  if (lesson.languageId === 'html') {
+    if (/\sstyle\s*=/i.test(trimmed) || /<style\b/i.test(trimmed) || /<script\b/i.test(trimmed)) {
+      return {
+        checked: true,
+        passed: false,
+        message: 'Use pure HTML only in this HTML lesson — remove inline CSS (style=...), <style>, or <script> tags.',
+      };
+    }
+  }
+
+  if (lesson.languageId === 'css') {
+    if (/<style\b|<\/style>|<html\b|<body\b/i.test(trimmed)) {
+      return {
+        checked: true,
+        passed: false,
+        message: 'Write pure CSS rules only in this CSS lesson (no <style> or HTML wrapper tags needed).',
+      };
+    }
+  }
+
+  if (execOutcome.hasError) {
+    return {
+      checked: true,
+      passed: false,
+      message: execOutcome.errorText
+        ? `Fix the error before completing: ${execOutcome.errorText}`
+        : 'Fix the syntax or runtime error in your code and click Run & Verify again.',
+    };
+  }
+
+  const codeToCheck = stripCommentsForVerification(trimmed);
+  const practice = lesson.practice;
+  const missingItems: string[] = [];
+
+  if (practice?.requiredPatterns && practice.requiredPatterns.length > 0) {
+    for (const req of practice.requiredPatterns) {
+      if (req.isRegex) {
+        try {
+          const regex = new RegExp(req.pattern, 'i');
+          if (!regex.test(codeToCheck)) {
+            missingItems.push(req.label);
+          }
+        } catch {
+          if (!codeToCheck.toLowerCase().includes(req.pattern.toLowerCase())) {
+            missingItems.push(req.label);
+          }
+        }
+      } else if (!codeToCheck.toLowerCase().includes(req.pattern.toLowerCase())) {
+        missingItems.push(req.label);
+      }
+    }
+  } else if (practice?.expectedKeyword) {
+    if (!codeToCheck.toLowerCase().includes(practice.expectedKeyword.toLowerCase())) {
+      missingItems.push(practice.expectedKeyword);
+    }
+  }
+
+  if (missingItems.length > 0) {
+    return {
+      checked: true,
+      passed: false,
+      message: 'Your code ran, but some required parts of the task are missing:',
+      missingItems,
+    };
+  }
+
+  return {
+    checked: true,
+    passed: true,
+    message: 'Great work! Your hand-typed solution passed verification and unlocked lesson completion.',
+  };
+}
 
 export const LessonDetailPage: React.FC<LessonDetailPageProps> = ({
   languageId,
@@ -45,50 +170,218 @@ export const LessonDetailPage: React.FC<LessonDetailPageProps> = ({
   const [sqlResult, setSqlResult] = useState<any>(undefined);
   const [isCompleted, setIsCompleted] = useState<boolean>(false);
   const [outputRevealed, setOutputRevealed] = useState<boolean>(false);
-
-  // Practice state
-  const [practiceCode, setPracticeCode] = useState<string>('');
-  const [practiceResult, setPracticeResult] = useState<{
-    checked: boolean;
-    passed: boolean;
-    message: string;
-  } | null>(null);
+  const [isRunning, setIsRunning] = useState<boolean>(false);
+  const [verificationResult, setVerificationResult] = useState<VerificationFeedback | null>(null);
+  const [isSandboxFullscreen, setIsSandboxFullscreen] = useState<boolean>(false);
+  const [sandboxViewMode, setSandboxViewMode] = useState<'split' | 'code' | 'preview'>('split');
+  const [sandboxHeightPx, setSandboxHeightPx] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem(SANDBOX_HEIGHT_KEY));
+      if (saved >= 240 && saved <= 760) return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 380;
+  });
+  const [audioMuted, setAudioMuted] = useState<boolean>(() => gameAudio.isMuted());
+  const currentExecIdRef = useRef<string>('');
 
   const allLessonsInLang = lessonService.getLessonsByLanguage(languageId);
   const language = lessonService.getLanguageById(languageId);
   const nextLesson = lessonService.getNextLesson(lessonId);
   const prevLesson = lessonService.getPrevLesson(lessonId);
 
+  const handleChangeSandboxHeight = (px: number) => {
+    const clamped = Math.max(240, Math.min(760, px));
+    setSandboxHeightPx(clamped);
+    try {
+      localStorage.setItem(SANDBOX_HEIGHT_KEY, String(clamped));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleToggleMute = () => {
+    const nextMuted = !audioMuted;
+    setAudioMuted(nextMuted);
+    gameAudio.setMuted(nextMuted);
+    if (!nextMuted) {
+      gameAudio.playQuizAnswer(true);
+    }
+  };
+
+  // Fullscreen keyboard Escape handler & body scroll lock
+  useEffect(() => {
+    if (!isSandboxFullscreen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsSandboxFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isSandboxFullscreen]);
+
+  // Listen for sandbox iframe console output & runtime errors
+  useEffect(() => {
+    const handleMessage = (e: MessageEvent) => {
+      if (e.data && (e.data.source === 'codevaible-code-runner' || e.data.source === 'eduqora-code-runner')) {
+        if (e.data.executionId && currentExecIdRef.current && e.data.executionId !== currentExecIdRef.current) {
+          return;
+        }
+        const newMsg: ConsoleOutputMessage = {
+          id: 'log-' + Date.now() + '-' + Math.random().toString(36).substring(2, 5),
+          type: e.data.type || 'log',
+          text: e.data.text || '',
+          file: e.data.file,
+          line: e.data.line,
+          column: e.data.col,
+          timestamp: e.data.timestamp || new Date().toLocaleTimeString(),
+        };
+        setConsoleMessages((prev) => [...prev.slice(-50), newMsg]);
+      }
+    };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, []);
+
+  // Initialize every lesson with an EMPTY sandbox so students type code by hand
   useEffect(() => {
     const loaded = lessonService.getLessonById(lessonId) || allLessonsInLang[0];
     if (loaded) {
       setLesson(loaded);
-      setEditorCode(loaded.exampleCode);
-      setPracticeCode(loaded.practice?.starterCode || '');
-      setPracticeResult(null);
+      setEditorCode('');
+      setCompiledHtml('');
+      setConsoleMessages([]);
+      setSqlResult(undefined);
+      setVerificationResult(null);
       setOutputRevealed(false);
       setIsCompleted(lessonService.isLessonCompleted(loaded.id));
       lessonService.setLastVisited(loaded.languageId, loaded.id, loaded.title);
 
-      executeCurrentCode(loaded.exampleCode, loaded.languageId);
+      const langName = language?.name || loaded.languageId.toUpperCase();
+      const rawTitle = `${loaded.title} (${langName}) | Codevaible`;
+      const seoTitle = rawTitle.length <= 60 ? rawTitle : `${loaded.title} | Codevaible`.slice(0, 60);
+      const baseDesc = `${loaded.description} Practice ${langName} interactively with syntax blueprints and live sandbox verification on Codevaible.`;
+      const seoDesc = baseDesc.length > 160 ? `${baseDesc.slice(0, 157)}...` : baseDesc;
+
+      updatePageSEO({
+        title: seoTitle,
+        description: seoDesc,
+        canonicalPath: `/learn/${loaded.languageId}/${loaded.id}`,
+        keywords: `${loaded.title}, ${langName} tutorial, learn ${loaded.languageId}, codevaible`,
+        ogType: 'article',
+        breadcrumbs: [
+          { name: 'Home', path: '/' },
+          { name: 'Learn', path: '/learn' },
+          { name: langName, path: `/learn/${loaded.languageId}` },
+          { name: loaded.title, path: `/learn/${loaded.languageId}/${loaded.id}` },
+        ],
+        schema: {
+          '@type': 'LearningResource',
+          name: `${loaded.title} — ${langName}`,
+          description: seoDesc,
+          learningResourceType: 'Interactive Tutorial',
+          educationalLevel: loaded.difficulty,
+        },
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lessonId, languageId]);
 
-  const executeCurrentCode = async (code: string, lang: string) => {
+  const executeCurrentCode = async (code: string, lang: string): Promise<ExecutionOutcome> => {
+    const execId = `lesson-exec-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    currentExecIdRef.current = execId;
     setConsoleMessages([]);
-    if (lang === 'html' || lang === 'css' || lang === 'javascript') {
-      const bundle = executionService.bundleWebProject([
-        {
-          name: lang === 'html' ? 'index.html' : lang === 'css' ? 'styles.css' : 'script.js',
-          content: code,
-        },
-      ]);
+
+    if (!code.trim()) {
+      setCompiledHtml('');
+      setSqlResult(undefined);
+      return { executed: false, hasError: false };
+    }
+
+    if (lang === 'html') {
+      const bundle = executionService.bundleWebProject(
+        [{ name: 'index.html', content: code }],
+        execId
+      );
       setCompiledHtml(bundle.compiledHtml || '');
       if (bundle.messages.length > 0) {
         setConsoleMessages(bundle.messages);
       }
-    } else if (lang === 'sql') {
+      return { executed: true, hasError: !bundle.success };
+    }
+
+    if (lang === 'css') {
+      const cleanCss = code.replace(/<\/?style[^>]*>/gi, '');
+      const previewHostHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body style="padding: 16px; font-family: system-ui, sans-serif;">
+  <header class="header nav-bar">
+    <span class="brand badge">Codevaible</span>
+    <nav class="links"><a href="#one">Learn</a><a href="#two">Practice</a></nav>
+  </header>
+  <div id="hero" class="highlight box box-demo card container grid flex">
+    <h1 class="title">CSS Preview Target</h1>
+    <h3 class="subtitle">Component Heading</h3>
+    <p class="text description">Styled live by your CSS selectors and rules.</p>
+    <ul class="list grid"><li>Item One</li><li>Item Two</li><li>Item Three</li></ul>
+    <button type="button" class="btn primary">Action Button</button>
+  </div>
+</body>
+</html>`;
+      const bundle = executionService.bundleWebProject(
+        [
+          { name: 'index.html', content: previewHostHtml },
+          { name: 'styles.css', content: cleanCss },
+        ],
+        execId
+      );
+      setCompiledHtml(bundle.compiledHtml || '');
+      if (bundle.messages.length > 0) {
+        setConsoleMessages(bundle.messages);
+      }
+      return { executed: true, hasError: !bundle.success };
+    }
+
+    if (lang === 'javascript') {
+      const jsHostHtml = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"></head>
+<body style="padding: 16px; font-family: system-ui, sans-serif; color: #334155;">
+  <div id="output" class="target">
+    <p id="status">JavaScript sandbox executed. Inspect the Console tab below.</p>
+    <button id="actionBtn" type="button">Run Action</button>
+    <input id="inputBox" type="text" value="Codevaible" />
+    <ul id="list"><li>Item 1</li></ul>
+  </div>
+  <script src="script.js"></script>
+</body>
+</html>`;
+      const bundle = executionService.bundleWebProject(
+        [
+          { name: 'index.html', content: jsHostHtml },
+          { name: 'script.js', content: code },
+        ],
+        execId
+      );
+      setCompiledHtml(bundle.compiledHtml || '');
+      if (bundle.messages.length > 0) {
+        setConsoleMessages(bundle.messages);
+      }
+      return { executed: true, hasError: !bundle.success };
+    }
+
+    if (lang === 'sql') {
       const res = executionService.executeSql(code);
       setConsoleMessages(res.messages);
       setSqlResult(res.sqlResult);
@@ -165,68 +458,95 @@ export const LessonDetailPage: React.FC<LessonDetailPageProps> = ({
         </html>
       `;
       setCompiledHtml(outHtml);
-    } else if (lang === 'python') {
-      const res = await executionService.executePython(code);
-      setConsoleMessages(res.messages);
-      const outHtml = `
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta charset="utf-8">
-          <style>
-            body { margin: 0; background: #090d16; color: #f1f5f9; font-family: monospace; font-size: 13px; line-height: 1.6; padding: 16px; }
-            .line { margin-bottom: 4px; }
-            .log { color: #f8fafc; }
-            .info { color: #38bdf8; }
-            .success { color: #34d399; font-weight: bold; }
-            .error { color: #f87171; background: rgba(239,68,68,0.1); padding: 4px 8px; border-radius: 4px; }
-            .warn { color: #fbbf24; }
-          </style>
-        </head>
-        <body>
-          ${res.messages.map((m) => `<div class="line ${m.type}">${m.text}</div>`).join('')}
-        </body>
-        </html>
-      `;
-      setCompiledHtml(outHtml);
-    } else {
-      const res = await executionService.executeCompiledLanguage(lang, code);
-      setConsoleMessages(res.messages);
-      const outHtml = `
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta charset="utf-8">
-          <style>
-            body { margin: 0; background: #090d16; color: #f1f5f9; font-family: monospace; font-size: 13px; line-height: 1.6; padding: 16px; }
-            .line { margin-bottom: 4px; }
-            .log { color: #f8fafc; }
-            .info { color: #38bdf8; }
-            .success { color: #34d399; font-weight: bold; }
-            .error { color: #f87171; background: rgba(239,68,68,0.1); padding: 4px 8px; border-radius: 4px; }
-            .warn { color: #fbbf24; }
-          </style>
-        </head>
-        <body>
-          ${res.messages.map((m) => `<div class="line ${m.type}">${m.text}</div>`).join('')}
-        </body>
-        </html>
-      `;
-      setCompiledHtml(outHtml);
+      return {
+        executed: true,
+        hasError: !res.success,
+        errorText: res.runtimeError,
+      };
     }
+
+    const res =
+      lang === 'python'
+        ? await executionService.executePython(code)
+        : await executionService.executeCompiledLanguage(lang, code);
+
+    setConsoleMessages(res.messages);
+    const outHtml = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <style>
+          body { margin: 0; background: #090d16; color: #f1f5f9; font-family: monospace; font-size: 13px; line-height: 1.6; padding: 16px; }
+          .line { margin-bottom: 4px; }
+          .log { color: #f8fafc; }
+          .info { color: #38bdf8; }
+          .success { color: #34d399; font-weight: bold; }
+          .error { color: #f87171; background: rgba(239,68,68,0.1); padding: 4px 8px; border-radius: 4px; }
+          .warn { color: #fbbf24; }
+        </style>
+      </head>
+      <body>
+        ${res.messages.map((m) => `<div class="line ${m.type}">${m.text}</div>`).join('')}
+      </body>
+      </html>
+    `;
+    setCompiledHtml(outHtml);
+
+    const errLower = (res.runtimeError || '').toLowerCase();
+    const isCompilerUnavailable =
+      errLower.includes('not installed') ||
+      errLower.includes('offline') ||
+      errLower.includes('connection failed');
+
+    return {
+      executed: true,
+      hasError: !res.success && !isCompilerUnavailable,
+      errorText: !res.success && !isCompilerUnavailable ? res.runtimeError : undefined,
+    };
   };
 
-  const handleRunCode = () => {
-    if (!lesson) return;
-    executeCurrentCode(editorCode, lesson.languageId);
-    toast('Code executed in sandbox', undefined, 'info');
+  const handleRunAndVerify = async () => {
+    if (!lesson || isRunning) return;
+    setIsRunning(true);
+    try {
+      const outcome = await executeCurrentCode(editorCode, lesson.languageId);
+      const verdict = verifyTypedSolution(lesson, editorCode, outcome);
+      setVerificationResult(verdict);
+
+      if (verdict.passed) {
+        const alreadyDone = lessonService.isLessonCompleted(lesson.id);
+        const res = lessonService.markLessonCompleted(lesson.id);
+        setIsCompleted(true);
+        gameAudio.playLessonComplete(!alreadyDone);
+
+        if (!alreadyDone) {
+          confetti({
+            particleCount: 80,
+            spread: 60,
+            origin: { y: 0.7 },
+          });
+          toast(`Completed: ${lesson.title}`, `+${res.xpGained} XP added to your profile!`, 'success');
+        } else {
+          toast('Solution Verified', 'Great job! Your typed solution passes all checks.', 'success');
+        }
+      } else {
+        gameAudio.playQuizAnswer(false);
+        toast('Verification Incomplete', 'Review the hint below the sandbox and try again.', 'error');
+      }
+    } finally {
+      setIsRunning(false);
+    }
   };
 
   const handleResetCode = () => {
     if (!lesson) return;
-    setEditorCode(lesson.exampleCode);
-    executeCurrentCode(lesson.exampleCode, lesson.languageId);
-    toast('Code restored to default example', undefined, 'info');
+    setEditorCode('');
+    setCompiledHtml('');
+    setConsoleMessages([]);
+    setSqlResult(undefined);
+    setVerificationResult(null);
+    toast('Sandbox cleared', 'Type your solution from scratch in the editor.', 'info');
   };
 
   const handleOpenInCodeLab = () => {
@@ -272,45 +592,17 @@ export const LessonDetailPage: React.FC<LessonDetailPageProps> = ({
     onNavigate('#/code-lab');
   };
 
-  const handleMarkComplete = () => {
-    if (!lesson) return;
-    const res = lessonService.markLessonCompleted(lesson.id);
-    setIsCompleted(true);
-    confetti({
-      particleCount: 80,
-      spread: 60,
-      origin: { y: 0.7 },
-    });
-    toast(`Completed: ${lesson.title}`, `+${res.xpGained} XP added to your profile!`, 'success');
+  const handleBlockedBlueprintCopy = (e: React.SyntheticEvent) => {
+    e.preventDefault();
+    toast('Blueprint copying disabled', 'Read the syntax blueprint and type it manually in the sandbox below.', 'info');
   };
 
-  const handleCheckPractice = () => {
-    if (!lesson || !lesson.practice) return;
-    const practice = lesson.practice;
-
-    if (practice.testType === 'keyword' && practice.expectedKeyword) {
-      if (practiceCode.includes(practice.expectedKeyword)) {
-        setPracticeResult({
-          checked: true,
-          passed: true,
-          message: 'Your code meets the challenge requirement.',
-        });
-        toast('Challenge Solved!', '+20 Bonus Practice XP', 'success');
-      } else {
-        setPracticeResult({
-          checked: true,
-          passed: false,
-          message: `Expected "${practice.expectedKeyword}" in your solution. Check the syntax blueprint above and try again.`,
-        });
-      }
-    } else {
-      setPracticeResult({
-        checked: true,
-        passed: true,
-        message: 'Solution verified and accepted!',
-      });
-      toast('Challenge Solved!', '+20 Bonus Practice XP', 'success');
+  const scrollToSandbox = () => {
+    const el = document.getElementById('try-it-yourself');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
+    toast('Complete the Sandbox Task', 'Type your code by hand and click Run & Verify to unlock completion.', 'info');
   };
 
   if (!lesson) {
@@ -333,7 +625,7 @@ export const LessonDetailPage: React.FC<LessonDetailPageProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      {/* Top Breadcrumbs and Action */}
+      {/* Top Breadcrumbs and Completion Status */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 mb-6 border-b border-slate-200 dark:border-slate-800">
         <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 min-w-0">
           <button
@@ -359,18 +651,21 @@ export const LessonDetailPage: React.FC<LessonDetailPageProps> = ({
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={handleMarkComplete}
-            className={`inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold transition whitespace-nowrap ${
-              isCompleted
-                ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
-                : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs'
-            }`}
-          >
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>{isCompleted ? 'Completed' : 'Mark Complete (+20 XP)'}</span>
-          </button>
+          {isCompleted ? (
+            <span className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 whitespace-nowrap">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>Completed (+20 XP)</span>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={scrollToSandbox}
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition whitespace-nowrap"
+            >
+              <Lock className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+              <span>Verify in Sandbox to Complete (+20 XP)</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -490,31 +785,161 @@ export const LessonDetailPage: React.FC<LessonDetailPageProps> = ({
             </p>
           </section>
 
-          {/* Section: Syntax */}
+          {/* Section: YOUR TASK (Placed directly ABOVE Syntax Blueprint) */}
+          {lesson.practice && (
+            <section
+              id="task"
+              className="space-y-3 p-5 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-900/60"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Target className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                  Your Task: {lesson.practice.title}
+                </h2>
+                <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 uppercase tracking-wide">
+                  {language?.name || lesson.languageId} Only
+                </span>
+              </div>
+              <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed font-medium">
+                {lesson.practice.instruction}
+              </p>
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                Study the Syntax Blueprint below, then type your solution by hand in the empty Live Sandbox and click <strong>Run &amp; Verify</strong> to unlock completion (+20 XP).
+              </p>
+            </section>
+          )}
+
+          {/* Section: Syntax Blueprint (Non-selectable / Non-copyable) */}
           <section id="syntax" className="space-y-3">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <Code2 className="w-4 h-4 text-cyan-500" />
-              Syntax Blueprint
-            </h2>
-            <div className="bg-[#090d16] text-indigo-300 p-4 rounded-xl font-mono text-xs overflow-x-auto border border-slate-800 leading-relaxed">
-              <pre>{lesson.syntax}</pre>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <Code2 className="w-4 h-4 text-cyan-500" />
+                Syntax Blueprint
+              </h2>
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                Read &amp; type manually — copying disabled
+              </span>
+            </div>
+            <div
+              onCopy={handleBlockedBlueprintCopy}
+              onCut={handleBlockedBlueprintCopy}
+              onContextMenu={handleBlockedBlueprintCopy}
+              onDragStart={handleBlockedBlueprintCopy}
+              className="bg-[#090d16] text-indigo-300 p-4 rounded-xl font-mono text-xs overflow-x-auto border border-slate-800 leading-relaxed select-none cursor-default"
+            >
+              <pre className="select-none">{lesson.syntax}</pre>
             </div>
           </section>
 
-          {/* Section: TRY IT YOURSELF */}
-          <section id="try-it-yourself" className="space-y-4 pt-4">
+          {/* Section: TRY IT YOURSELF (Empty Hand-Typed Sandbox with Customizable Height & Fullscreen) */}
+          <section
+            id="try-it-yourself"
+            className={
+              isSandboxFullscreen
+                ? 'fixed inset-0 z-50 bg-[#fafbfc] dark:bg-[#090d16] p-4 sm:p-6 flex flex-col gap-3 overflow-y-auto'
+                : 'space-y-4 pt-4'
+            }
+          >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <Play className="w-4 h-4 text-emerald-500" />
-                  Try It Yourself (Live Sandbox)
+                  <span>Try It Yourself (Live Sandbox)</span>
+                  {isSandboxFullscreen && (
+                    <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                      — {lesson.title}
+                    </span>
+                  )}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Predict what the code outputs, edit it, and press Run (or Ctrl+Enter).
+                  Type your {language?.name || lesson.languageId} code from scratch (copy-paste disabled) and press Run &amp; Verify (or Ctrl+Enter).
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {/* View mode toggle */}
+                <div
+                  role="group"
+                  aria-label="Sandbox layout mode"
+                  className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-0.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setSandboxViewMode('split')}
+                    title="Split View"
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold transition ${
+                      sandboxViewMode === 'split'
+                        ? 'bg-indigo-600 text-white'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <Columns2 className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Split</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSandboxViewMode('code')}
+                    title="Code Only"
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold transition ${
+                      sandboxViewMode === 'code'
+                        ? 'bg-indigo-600 text-white'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <Code2 className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Code</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSandboxViewMode('preview')}
+                    title="Preview Only"
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold transition ${
+                      sandboxViewMode === 'preview'
+                        ? 'bg-indigo-600 text-white'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Preview</span>
+                  </button>
+                </div>
+
+                {/* Editor height presets (shown in inline mode) */}
+                {!isSandboxFullscreen && (
+                  <div
+                    role="group"
+                    aria-label="Sandbox editor height"
+                    className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-0.5"
+                  >
+                    {SANDBOX_HEIGHT_PRESETS.map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => handleChangeSandboxHeight(preset.value)}
+                        title={preset.title}
+                        className={`px-2 py-1.5 rounded-md text-[11px] font-bold transition ${
+                          sandboxHeightPx === preset.value
+                            ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* Audio mute toggle */}
+                <button
+                  type="button"
+                  onClick={handleToggleMute}
+                  aria-label={audioMuted ? 'Unmute completion audio' : 'Mute completion audio'}
+                  title={audioMuted ? 'Unmute Sound Effects' : 'Mute Sound Effects'}
+                  className="min-h-[36px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                >
+                  {audioMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5 text-indigo-500" />}
+                </button>
+
                 {(lesson.languageId === 'html' ||
                   lesson.languageId === 'css' ||
                   lesson.languageId === 'javascript') && (
@@ -528,49 +953,106 @@ export const LessonDetailPage: React.FC<LessonDetailPageProps> = ({
                     <ExternalLink className="w-3.5 h-3.5" />
                   </button>
                 )}
+
                 <button
                   type="button"
                   onClick={handleResetCode}
-                  aria-label="Reset example code"
+                  aria-label="Clear sandbox"
                   className="min-h-[36px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-                  title="Reset Example"
+                  title="Clear Sandbox"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                 </button>
+
                 <button
                   type="button"
-                  onClick={handleRunCode}
-                  className="inline-flex items-center gap-1.5 min-h-[36px] px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs shadow-xs transition whitespace-nowrap"
+                  onClick={() => setIsSandboxFullscreen((prev) => !prev)}
+                  aria-label={isSandboxFullscreen ? 'Exit fullscreen sandbox' : 'Expand sandbox fullscreen'}
+                  title={isSandboxFullscreen ? 'Exit Fullscreen (Esc)' : 'Expand Fullscreen'}
+                  className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                >
+                  {isSandboxFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+                  {isSandboxFullscreen && <span className="hidden sm:inline">Exit</span>}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleRunAndVerify}
+                  disabled={isRunning}
+                  className="inline-flex items-center gap-1.5 min-h-[36px] px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-semibold text-xs shadow-xs transition whitespace-nowrap"
                 >
                   <Play className="w-3.5 h-3.5 fill-white" />
-                  <span>Run</span>
+                  <span>{isRunning ? 'Verifying...' : 'Run & Verify'}</span>
                 </button>
               </div>
             </div>
 
-            {/* Split Editor and Preview */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="h-72">
-                <CodeEditor
-                  code={editorCode}
-                  onChange={setEditorCode}
-                  language={lesson.languageId}
-                  onRun={handleRunCode}
-                  onReset={handleResetCode}
-                  minHeight="100%"
-                />
-              </div>
-              <div className="h-72">
-                <LivePreview
-                  compiledHtml={compiledHtml}
-                  sqlResult={sqlResult}
-                  consoleMessages={consoleMessages}
-                  onClearConsole={() => setConsoleMessages([])}
-                  language={lesson.languageId}
-                  onRefresh={handleRunCode}
-                />
-              </div>
+            {/* Editor & Live Preview Grid */}
+            <div
+              className={`grid gap-4 ${
+                sandboxViewMode === 'split' ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'
+              } ${isSandboxFullscreen ? 'flex-1 min-h-0' : ''}`}
+            >
+              {sandboxViewMode !== 'preview' && (
+                <div
+                  style={isSandboxFullscreen ? undefined : { height: `${sandboxHeightPx}px` }}
+                  className={isSandboxFullscreen ? 'h-full min-h-[360px]' : ''}
+                >
+                  <CodeEditor
+                    code={editorCode}
+                    onChange={setEditorCode}
+                    language={lesson.languageId}
+                    disableCopyPaste={true}
+                    runLabel="Run & Verify"
+                    onRun={handleRunAndVerify}
+                    onReset={handleResetCode}
+                    minHeight="100%"
+                  />
+                </div>
+              )}
+              {sandboxViewMode !== 'code' && (
+                <div
+                  style={isSandboxFullscreen ? undefined : { height: `${sandboxHeightPx}px` }}
+                  className={isSandboxFullscreen ? 'h-full min-h-[360px]' : ''}
+                >
+                  <LivePreview
+                    compiledHtml={compiledHtml}
+                    sqlResult={sqlResult}
+                    consoleMessages={consoleMessages}
+                    onClearConsole={() => setConsoleMessages([])}
+                    language={lesson.languageId}
+                    onRefresh={handleRunAndVerify}
+                  />
+                </div>
+              )}
             </div>
+
+            {/* Verification Feedback Banner */}
+            {verificationResult && (
+              <div
+                className={`p-4 rounded-xl border text-xs space-y-2 ${
+                  verificationResult.passed
+                    ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
+                    : 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-300'
+                }`}
+              >
+                <div className="flex items-start gap-2 font-semibold">
+                  {verificationResult.passed ? (
+                    <Check className="w-4 h-4 shrink-0 mt-0.5" />
+                  ) : (
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  )}
+                  <span>{verificationResult.message}</span>
+                </div>
+                {verificationResult.missingItems && verificationResult.missingItems.length > 0 && (
+                  <ul className="list-disc list-inside pl-6 space-y-1 font-medium">
+                    {verificationResult.missingItems.map((item, idx) => (
+                      <li key={idx}>Missing or incomplete: {item}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
           </section>
 
           {/* Section: Explanation & Active Retrieval Expected Output */}
@@ -613,7 +1095,7 @@ export const LessonDetailPage: React.FC<LessonDetailPageProps> = ({
                   </p>
                 ) : (
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Think through what the code above prints or renders first, then reveal to check your reasoning.
+                    Think through what the code prints or renders first, then reveal to check your reasoning.
                   </p>
                 )}
               </div>
@@ -648,63 +1130,6 @@ export const LessonDetailPage: React.FC<LessonDetailPageProps> = ({
               </ul>
             </div>
           </div>
-
-          {/* Section: Practice Challenge */}
-          {lesson.practice && (
-            <section
-              id="practice-challenge"
-              className="space-y-4 p-6 bg-slate-50 dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                    Hands-On Challenge
-                  </p>
-                  <h3 className="text-lg font-bold text-slate-900 dark:text-white mt-0.5">
-                    {lesson.practice.title}
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleCheckPractice}
-                  className="min-h-[40px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs transition whitespace-nowrap"
-                >
-                  Check Answer
-                </button>
-              </div>
-
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                {lesson.practice.instruction}
-              </p>
-
-              <div className="h-44">
-                <CodeEditor
-                  code={practiceCode}
-                  onChange={setPracticeCode}
-                  language={lesson.languageId}
-                  onRun={handleCheckPractice}
-                  minHeight="100%"
-                />
-              </div>
-
-              {practiceResult && (
-                <div
-                  className={`p-3 rounded-xl border text-xs font-medium flex items-center gap-2 ${
-                    practiceResult.passed
-                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
-                      : 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-300'
-                  }`}
-                >
-                  {practiceResult.passed ? (
-                    <Check className="w-4 h-4 shrink-0" />
-                  ) : (
-                    <AlertCircle className="w-4 h-4 shrink-0" />
-                  )}
-                  <span>{practiceResult.message}</span>
-                </div>
-              )}
-            </section>
-          )}
 
           {/* Bottom Previous & Next Navigation */}
           <div className="pt-8 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
@@ -755,8 +1180,13 @@ export const LessonDetailPage: React.FC<LessonDetailPageProps> = ({
             <a href="#why-use-it" className="block hover:text-indigo-600 dark:hover:text-indigo-400 transition">
               Why use it?
             </a>
+            {lesson.practice && (
+              <a href="#task" className="block hover:text-indigo-600 dark:hover:text-indigo-400 transition">
+                Your Task
+              </a>
+            )}
             <a href="#syntax" className="block hover:text-indigo-600 dark:hover:text-indigo-400 transition">
-              Syntax
+              Syntax Blueprint
             </a>
             <a
               href="#try-it-yourself"
@@ -767,14 +1197,6 @@ export const LessonDetailPage: React.FC<LessonDetailPageProps> = ({
             <a href="#explanation" className="block hover:text-indigo-600 dark:hover:text-indigo-400 transition">
               Expected Output
             </a>
-            {lesson.practice && (
-              <a
-                href="#practice-challenge"
-                className="block hover:text-indigo-600 dark:hover:text-indigo-400 transition"
-              >
-                Practice Challenge
-              </a>
-            )}
           </nav>
         </aside>
       </div>

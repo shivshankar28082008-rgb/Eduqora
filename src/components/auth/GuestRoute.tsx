@@ -1,7 +1,7 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import { BrandedLoader } from '../loading/BrandedLoader';
 
 interface GuestRouteProps {
   children: React.ReactNode;
@@ -17,16 +17,11 @@ export const GuestRoute: React.FC<GuestRouteProps> = ({ children }) => {
 
   if (loading) {
     return (
-      <div
-        className="min-h-[55vh] flex flex-col items-center justify-center px-4 text-center"
-        role="status"
-        aria-live="polite"
-      >
-        <Loader2 className="w-7 h-7 text-indigo-600 dark:text-indigo-400 animate-spin mb-3" />
-        <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-          Checking authentication status...
-        </p>
-      </div>
+      <BrandedLoader
+        variant="inline"
+        message="Preparing your learning experience..."
+        submessage="Checking sign-in status"
+      />
     );
   }
 
@@ -41,7 +36,6 @@ export const GuestRoute: React.FC<GuestRouteProps> = ({ children }) => {
       ? `${state.from.pathname}${state.from.search || ''}`
       : safeRedirect || '/dashboard';
 
-    // Prevent redirect loops back into auth screens
     const isAuthRoute = ['/login', '/signup', '/register', '/forgot-password', '/auth'].some((p) =>
       rawTarget.startsWith(p)
     );

@@ -18,9 +18,9 @@ export const LIST_TABLE_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h3>Unordered List (Bullet Points):</h3>
-  <ul style="line-height: 1.8; color: #334155;">
+  <ul>
     <li>Arrays &amp; Dynamic Arrays</li>
     <li>Singly &amp; Doubly Linked Lists</li>
     <li>Stacks &amp; Queues</li>
@@ -75,9 +75,9 @@ export const LIST_TABLE_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['type', 'start', 'reversed', 'Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h3>Binary Search Algorithm Steps:</h3>
-  <ol type="1" style="line-height: 1.8; color: #1e293b;">
+  <ol type="1">
     <li>Initialize two pointers: <code>left = 0</code> and <code>right = n - 1</code>.</li>
     <li>Calculate middle index: <code>mid = Math.floor((left + right) / 2)</code>.</li>
     <li>If <code>arr[mid] === target</code>, return index <code>mid</code>.</li>
@@ -181,14 +181,14 @@ export const LIST_TABLE_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h3>Data Structures Glossary (&lt;dl&gt;):</h3>
-  <dl style="line-height: 1.6; color: #334155;">
-    <dt style="font-weight: bold; color: #4f46e5; margin-top: 12px;">Stack</dt>
-    <dd style="margin-left: 20px;">A Last-In, First-Out (LIFO) linear data structure supporting push and pop.</dd>
+  <dl>
+    <dt>Stack</dt>
+    <dd>A Last-In, First-Out (LIFO) linear data structure supporting push and pop.</dd>
 
-    <dt style="font-weight: bold; color: #4f46e5; margin-top: 12px;">Queue</dt>
-    <dd style="margin-left: 20px;">A First-In, First-Out (FIFO) linear data structure supporting enqueue and dequeue.</dd>
+    <dt>Queue</dt>
+    <dd>A First-In, First-Out (FIFO) linear data structure supporting enqueue and dequeue.</dd>
   </dl>
 </body>
 </html>`,
@@ -238,12 +238,12 @@ export const LIST_TABLE_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h3>Editor Command Toolbar (&lt;menu&gt;):</h3>
-  <menu style="list-style: none; display: flex; gap: 8px; padding: 0; margin: 0;">
-    <li><button style="padding: 6px 12px; background: #e2e8f0; border: none; border-radius: 4px; cursor: pointer; font-weight: bold;">Run</button></li>
-    <li><button style="padding: 6px 12px; background: #e2e8f0; border: none; border-radius: 4px; cursor: pointer;">Reset</button></li>
-    <li><button style="padding: 6px 12px; background: #e2e8f0; border: none; border-radius: 4px; cursor: pointer;">Copy</button></li>
+  <menu>
+    <li><button>Run</button></li>
+    <li><button>Reset</button></li>
+    <li><button>Copy</button></li>
   </menu>
 </body>
 </html>`,
@@ -297,31 +297,31 @@ export const LIST_TABLE_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 14px;">
-    <caption style="font-weight: bold; margin-bottom: 8px; font-size: 16px; color: #1e293b;">
+<body>
+  <table>
+    <caption>
       Algorithm Complexity Matrix
     </caption>
     <thead>
-      <tr style="background: #4f46e5; color: white;">
-        <th style="padding: 10px; border: 1px solid #6366f1;">Algorithm</th>
-        <th style="padding: 10px; border: 1px solid #6366f1;">Best Time</th>
-        <th style="padding: 10px; border: 1px solid #6366f1;">Worst Time</th>
-        <th style="padding: 10px; border: 1px solid #6366f1;">Space</th>
+      <tr>
+        <th>Algorithm</th>
+        <th>Best Time</th>
+        <th>Worst Time</th>
+        <th>Space</th>
       </tr>
     </thead>
     <tbody>
-      <tr style="background: #f8fafc;">
-        <td style="padding: 8px 10px; border: 1px solid #e2e8f0; font-weight: bold;">Quick Sort</td>
-        <td style="padding: 8px 10px; border: 1px solid #e2e8f0;">O(n log n)</td>
-        <td style="padding: 8px 10px; border: 1px solid #e2e8f0; color: #dc2626;">O(n²)</td>
-        <td style="padding: 8px 10px; border: 1px solid #e2e8f0;">O(log n)</td>
+      <tr>
+        <td>Quick Sort</td>
+        <td>O(n log n)</td>
+        <td>O(n²)</td>
+        <td>O(log n)</td>
       </tr>
       <tr>
-        <td style="padding: 8px 10px; border: 1px solid #e2e8f0; font-weight: bold;">Merge Sort</td>
-        <td style="padding: 8px 10px; border: 1px solid #e2e8f0;">O(n log n)</td>
-        <td style="padding: 8px 10px; border: 1px solid #e2e8f0;">O(n log n)</td>
-        <td style="padding: 8px 10px; border: 1px solid #e2e8f0;">O(n)</td>
+        <td>Merge Sort</td>
+        <td>O(n log n)</td>
+        <td>O(n log n)</td>
+        <td>O(n)</td>
       </tr>
     </tbody>
   </table>
@@ -377,8 +377,8 @@ export const LIST_TABLE_TAGS: HtmlTagItem[] = [
     isVoid: false,
     closingTagUsage: 'Required (</caption>).',
     supportedAttributes: ['Global attributes'],
-    exampleCode: `<table border="1" style="border-collapse: collapse; width: 100%;">
-  <caption style="font-weight: bold; padding: 8px; caption-side: top; color: #4f46e5;">
+    exampleCode: `<table border="1">
+  <caption>
     Table 1.1: Student Marks in DSA Assessment
   </caption>
   <tr><th>Name</th><th>Score</th></tr>
@@ -429,22 +429,22 @@ export const LIST_TABLE_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <table style="width: 100%; border-collapse: collapse;">
+<body>
+  <table>
     <thead>
-      <tr style="background: #e2e8f0;">
-        <th style="padding: 8px; border: 1px solid #cbd5e1;">Item</th>
-        <th style="padding: 8px; border: 1px solid #cbd5e1;">Price</th>
+      <tr>
+        <th>Item</th>
+        <th>Price</th>
       </tr>
     </thead>
     <tbody>
-      <tr><td style="padding: 8px; border: 1px solid #cbd5e1;">HTML5 Mastery Course</td><td style="padding: 8px; border: 1px solid #cbd5e1;">$49</td></tr>
-      <tr><td style="padding: 8px; border: 1px solid #cbd5e1;">DSA Practice Lab</td><td style="padding: 8px; border: 1px solid #cbd5e1;">$79</td></tr>
+      <tr><td>HTML5 Mastery Course</td><td>$49</td></tr>
+      <tr><td>DSA Practice Lab</td><td>$79</td></tr>
     </tbody>
     <tfoot>
-      <tr style="background: #f1f5f9; font-weight: bold;">
-        <td style="padding: 8px; border: 1px solid #cbd5e1;">Total</td>
-        <td style="padding: 8px; border: 1px solid #cbd5e1;">$128</td>
+      <tr>
+        <td>Total</td>
+        <td>$128</td>
       </tr>
     </tfoot>
   </table>
@@ -500,8 +500,8 @@ export const LIST_TABLE_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['scope (on th)', 'colspan', 'rowspan', 'headers', 'Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <table border="1" style="border-collapse: collapse; width: 100%;">
+<body>
+  <table border="1">
     <tr>
       <th scope="col">Student</th>
       <th scope="col" colspan="2">Scores (Midterm &amp; Final)</th>
@@ -563,13 +563,13 @@ export const LIST_TABLE_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['span', 'Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <table border="1" style="border-collapse: collapse; width: 100%;">
+<body>
+  <table border="1">
     <!-- Colgroup styles entire columns in one clean declaration -->
     <colgroup>
-      <col style="background: #eef2ff; width: 40%;">
-      <col style="background: #ffffff; width: 30%;">
-      <col style="background: #f0fdf4; width: 30%;">
+      <col>
+      <col>
+      <col>
     </colgroup>
     <tr><th>Feature</th><th>Basic</th><th>Pro</th></tr>
     <tr><td>DSA Visualizer</td><td>Limited</td><td>Full Access</td></tr>

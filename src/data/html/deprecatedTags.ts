@@ -18,16 +18,16 @@ export const DEPRECATED_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Deprecated in HTML5 — No valid modern attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <!-- OBSOLETE HISTORICAL SYNTAX (DO NOT USE IN PRODUCTION) -->
-  <div style="background: #fee2e2; border: 1px solid #ef4444; padding: 12px; border-radius: 8px; margin-bottom: 16px;">
+  <div>
     <strong>⚠️ Obsolete Tag Warning:</strong> <code>&lt;center&gt;</code> is obsolete in HTML5.
   </div>
 
   <!-- MODERN RECOMMENDED CSS ALTERNATIVE -->
-  <div style="text-align: center; padding: 24px; background: #f0fdf4; border: 1px solid #86efac; border-radius: 8px;">
-    <h3 style="color: #166534; margin: 0;">Centered with Modern CSS</h3>
-    <p style="color: #15803d;">Using <code>text-align: center;</code> or Flexbox instead of &lt;center&gt;.</p>
+  <div>
+    <h3>Centered with Modern CSS</h3>
+    <p>Using <code>text-align: center;</code> or Flexbox instead of &lt;center&gt;.</p>
   </div>
 </body>
 </html>`,
@@ -78,12 +78,12 @@ export const DEPRECATED_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['color, face, size (all obsolete)'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <div style="background: #fef2f2; border: 1px solid #f87171; padding: 12px; border-radius: 8px; margin-bottom: 16px;">
+<body>
+  <div>
     <strong>Historical Obsolete Syntax:</strong> <code>&lt;font color="red" face="Arial"&gt;Text&lt;/font&gt;</code>
   </div>
 
-  <div style="font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 18px; color: #4f46e5; font-weight: bold;">
+  <div>
     Modern CSS Typography: Beautiful, responsive, and completely separated from markup!
   </div>
 </body>
@@ -131,23 +131,13 @@ export const DEPRECATED_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['behavior, direction, scrollamount, scrolldelay (all obsolete)'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <div style="background: #fee2e2; border: 1px solid #ef4444; padding: 12px; border-radius: 8px; margin-bottom: 16px;">
+<body>
+  <div>
     <strong>⚠️ Accessibility Hazard:</strong> <code>&lt;marquee&gt;</code> violates WCAG guidelines because users cannot pause the motion.
   </div>
 
   <!-- Modern Accessible Ticker with CSS Keyframes -->
-  <style>
-    @keyframes modernScroll {
-      0% { transform: translateX(100%); }
-      100% { transform: translateX(-100%); }
-    }
-    .ticker-container { overflow: hidden; white-space: nowrap; background: #1e1e2f; padding: 12px; border-radius: 8px; }
-    .ticker-text { display: inline-block; animation: modernScroll 12s linear infinite; color: #38bdf8; font-weight: bold; }
-    .ticker-container:hover .ticker-text { animation-play-state: paused; }
-  </style>
-
-  <div class="ticker-container" title="Hover mouse to pause animation!">
+<div class="ticker-container" title="Hover mouse to pause animation!">
     <span class="ticker-text">🚀 Modern Accessible CSS Ticker — Hover your mouse to pause!</span>
   </div>
 </body>
@@ -198,10 +188,10 @@ export const DEPRECATED_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['title (obsolete)'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <p>
     <strong>Modern Replacement:</strong>
-    <abbr title="North Atlantic Treaty Organization" style="text-decoration: underline dotted; cursor: help;">NATO</abbr>
+    <abbr title="North Atlantic Treaty Organization">NATO</abbr>
     is marked up using the modern <code>&lt;abbr&gt;</code> element instead of obsolete <code>&lt;acronym&gt;</code>.
   </p>
 </body>
@@ -248,8 +238,8 @@ export const DEPRECATED_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['code, archive, width, height (all obsolete)'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <div style="background: #fee2e2; border: 1px solid #ef4444; padding: 12px; border-radius: 8px; margin-bottom: 16px;">
+<body>
+  <div>
     <strong>⚠️ Security Risk:</strong> <code>&lt;applet&gt;</code> relies on NPAPI Java plugins, which are completely disabled and blocked in all modern browsers.
   </div>
   <p>Modern interactive applications run inside native <code>&lt;canvas&gt;</code> using JavaScript or WebAssembly (Wasm) with zero plugins!</p>
@@ -299,17 +289,8 @@ export const DEPRECATED_TAGS: HtmlTagItem[] = [
     exampleCode: `<!DOCTYPE html>
 <html>
 <head>
-  <style>
-    /* Modern Replacement for <basefont> */
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-size: 16px;
-      color: #1e293b;
-      line-height: 1.6;
-    }
-  </style>
 </head>
-<body style="padding: 20px;">
+<body>
   <h2>Document-Wide Typography</h2>
   <p>Styling applied globally via CSS on the <code>&lt;body&gt;</code> element replaces obsolete <code>&lt;basefont&gt;</code>.</p>
 </body>
@@ -363,7 +344,7 @@ export const DEPRECATED_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['src, loop (all obsolete)'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h3>Modern Controlled Audio:</h3>
   <p>Never play uninvited background audio. Always give users explicit play and volume controls:</p>
   <audio controls>
@@ -414,10 +395,10 @@ export const DEPRECATED_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['None'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <!-- Modern CSS Alternative to <big> -->
   <p>Normal text size in paragraph.</p>
-  <p style="font-size: 1.25rem; font-weight: 600; color: #4f46e5;">
+  <p>
     Larger text styled using modern CSS <code>font-size: 1.25rem</code> instead of obsolete &lt;big&gt;!
   </p>
 </body>
@@ -464,9 +445,9 @@ export const DEPRECATED_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['None'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h3>Directory Listing (Modern HTML):</h3>
-  <ul style="font-family: monospace; color: #475569; line-height: 1.6;">
+  <ul>
     <li>📁 /src</li>
     <li>📁 /public</li>
     <li>📄 index.html</li>
@@ -515,23 +496,23 @@ export const DEPRECATED_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['cols, rows, frameborder (all obsolete)'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <div style="background: #fee2e2; border: 1px solid #ef4444; padding: 12px; border-radius: 8px; margin-bottom: 16px;">
+<body>
+  <div>
     <strong>⚠️ Banned in HTML5:</strong> <code>&lt;frameset&gt;</code> and <code>&lt;frame&gt;</code> are completely obsolete.
   </div>
 
   <!-- Modern Layout via CSS Flexbox -->
-  <div style="display: flex; height: 180px; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden;">
-    <nav style="width: 140px; background: #1e293b; color: white; padding: 16px;">
+  <div>
+    <nav>
       <strong>Sidebar</strong>
-      <ul style="list-style: none; padding: 0; margin-top: 10px; font-size: 13px;">
+      <ul>
         <li>Overview</li>
         <li>Lessons</li>
       </ul>
     </nav>
-    <main style="flex: 1; padding: 16px; background: #ffffff;">
-      <h3 style="margin-top: 0;">Main Content Area</h3>
-      <p style="color: #64748b;">Built with CSS Flexbox instead of obsolete &lt;frameset&gt;!</p>
+    <main>
+      <h3>Main Content Area</h3>
+      <p>Built with CSS Flexbox instead of obsolete &lt;frameset&gt;!</p>
     </main>
   </div>
 </body>
@@ -582,11 +563,11 @@ export const DEPRECATED_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['prompt (obsolete)'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <!-- Modern Search Alternative -->
-  <form action="/search" method="get" style="display: flex; gap: 8px; max-width: 320px;">
-    <input type="search" name="q" placeholder="Search documentation..." style="flex: 1; padding: 8px; border: 1px solid #94a3b8; border-radius: 6px;">
-    <button type="submit" style="padding: 8px 16px; background: #4f46e5; color: white; border: none; border-radius: 6px;">Search</button>
+  <form action="/search" method="get">
+    <input type="search" name="q" placeholder="Search documentation...">
+    <button type="submit">Search</button>
   </form>
 </body>
 </html>`,
@@ -633,8 +614,8 @@ export const DEPRECATED_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['name, challenge, keytype (all obsolete)'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <div style="background: #fee2e2; border: 1px solid #ef4444; padding: 12px; border-radius: 8px; margin-bottom: 16px;">
+<body>
+  <div>
     <strong>⚠️ Obsolete Security Element:</strong> <code>&lt;keygen&gt;</code> was deprecated and completely removed from all browsers.
   </div>
   <p>Modern applications generate cryptographic signatures using the <strong>Web Crypto API</strong> (<code>window.crypto.subtle</code>) or Passkeys (WebAuthn).</p>
@@ -687,11 +668,11 @@ export const DEPRECATED_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['label, icon, type (all obsolete)'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <!-- Modern Context Menu using Buttons -->
-  <menu style="list-style: none; padding: 6px; margin: 0; background: white; border: 1px solid #cbd5e1; border-radius: 8px; width: 140px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
-    <li><button style="width: 100%; text-align: left; padding: 6px; background: none; border: none; cursor: pointer;">✂️ Cut</button></li>
-    <li><button style="width: 100%; text-align: left; padding: 6px; background: none; border: none; cursor: pointer;">📋 Copy</button></li>
+  <menu>
+    <li><button>✂️ Cut</button></li>
+    <li><button>📋 Copy</button></li>
   </menu>
 </body>
 </html>`,
@@ -737,9 +718,9 @@ export const DEPRECATED_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['None'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <!-- Modern CSS Alternative to <nobr> -->
-  <p style="white-space: nowrap; background: #eef2ff; padding: 8px; border-radius: 6px; color: #4338ca; font-weight: bold;">
+  <p>
     This line will never wrap to a new line, using CSS white-space: nowrap!
   </p>
 </body>
@@ -786,7 +767,7 @@ export const DEPRECATED_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['None'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <!-- Modern Object Fallback (no noembed needed) -->
   <object data="file.pdf" type="application/pdf" width="300" height="150">
     <p>Modern fallback: Plugin unavailable. <a href="file.pdf">Download</a></p>
@@ -842,9 +823,9 @@ export const DEPRECATED_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['name, value (all obsolete)'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <!-- Modern Parameter Passing: Directly via HTML attributes! -->
-  <video controls autoplay muted style="width: 300px; border-radius: 8px;">
+  <video controls autoplay muted>
     <source src="https://www.w3schools.com/html/mov_bbb.mp4" type="video/mp4">
   </video>
 </body>
@@ -893,12 +874,12 @@ export const DEPRECATED_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['type, size, width, height (all obsolete)'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <!-- Modern CSS Spacing Alternative to <spacer> -->
-  <div style="display: flex; gap: 24px; background: #f8fafc; padding: 20px; border-radius: 8px;">
-    <div style="background: #e0e7ff; padding: 12px; border-radius: 6px;">Element A</div>
+  <div>
+    <div>Element A</div>
     <!-- Clean gap: 24px replaces <spacer> -->
-    <div style="background: #e0e7ff; padding: 12px; border-radius: 6px;">Element B</div>
+    <div>Element B</div>
   </div>
 </body>
 </html>`,
@@ -949,7 +930,7 @@ export const DEPRECATED_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['None'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <p>Modern Replacement: Was <s>$100</s>, now <strong>$49</strong> (using semantic &lt;s&gt; tag instead of obsolete &lt;strike&gt;).</p>
 </body>
 </html>`,
@@ -995,7 +976,7 @@ export const DEPRECATED_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['None'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <p>Modern replacement: Use <code>const x = 42;</code> for computer code instead of obsolete &lt;tt&gt;.</p>
 </body>
 </html>`,
@@ -1041,13 +1022,13 @@ export const DEPRECATED_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['None'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <div style="background: #fee2e2; border: 1px solid #ef4444; padding: 12px; border-radius: 8px; margin-bottom: 16px;">
+<body>
+  <div>
     <strong>⚠️ Security Risk:</strong> <code>&lt;xmp&gt;</code> is obsolete. Modern browsers parse code using <code>&lt;pre&gt;&lt;code&gt;</code> with escaped entities.
   </div>
 
   <!-- Modern Safe Code Block -->
-  <pre style="background: #1e1e2f; color: #38bdf8; padding: 16px; border-radius: 8px; font-family: monospace;">
+  <pre>
 &lt;div class="card"&gt;
   &lt;h2&gt;Rendered safely with escaped brackets&lt;/h2&gt;
 &lt;/div&gt;

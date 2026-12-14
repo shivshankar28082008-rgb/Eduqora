@@ -18,14 +18,14 @@ export const FORM_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['action', 'method', 'enctype', 'novalidate', 'target', 'autocomplete'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <form action="/login" method="POST" style="max-width: 320px; background: #ffffff; padding: 20px; border-radius: 12px; border: 1px solid #cbd5e1; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
-    <h3 style="margin-top: 0; color: #1e293b;">Sign In to Codevaible</h3>
-    <div style="margin-bottom: 12px;">
-      <label for="user-email" style="display: block; font-size: 13px; font-weight: bold; margin-bottom: 4px; color: #475569;">Email Address</label>
-      <input type="email" id="user-email" name="email" required style="width: 100%; box-sizing: border-box; padding: 8px 12px; border: 1px solid #94a3b8; border-radius: 6px;">
+<body>
+  <form action="/login" method="POST">
+    <h3>Sign In to Codevaible</h3>
+    <div>
+      <label for="user-email">Email Address</label>
+      <input type="email" id="user-email" name="email" required>
     </div>
-    <button type="submit" style="width: 100%; padding: 10px; background: #4f46e5; color: white; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;">
+    <button type="submit">
       Sign In
     </button>
   </form>
@@ -77,19 +77,19 @@ export const FORM_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['type', 'name', 'value', 'placeholder', 'required', 'disabled', 'readonly', 'min', 'max', 'step', 'pattern', 'autocomplete', 'autofocus'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <div style="display: flex; flex-direction: column; gap: 12px; max-width: 320px;">
+<body>
+  <div>
     <div>
-      <label style="font-size: 12px; font-weight: bold; color: #475569;">Text Input:</label>
-      <input type="text" placeholder="John Doe" style="width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;">
+      <label>Text Input:</label>
+      <input type="text" placeholder="John Doe">
     </div>
     <div>
-      <label style="font-size: 12px; font-weight: bold; color: #475569;">Password Input (Masked):</label>
-      <input type="password" placeholder="••••••••" style="width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;">
+      <label>Password Input (Masked):</label>
+      <input type="password" placeholder="••••••••">
     </div>
     <div>
-      <label style="font-size: 12px; font-weight: bold; color: #475569;">Range Slider:</label>
-      <input type="range" min="0" max="100" value="75" style="width: 100%;">
+      <label>Range Slider:</label>
+      <input type="range" min="0" max="100" value="75">
     </div>
   </div>
 </body>
@@ -137,12 +137,12 @@ export const FORM_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['type', 'disabled', 'name', 'value', 'form', 'formaction', 'formmethod'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <div style="display: flex; gap: 10px; align-items: center;">
-    <button type="button" style="padding: 10px 18px; background: #4f46e5; color: white; border: none; border-radius: 8px; font-weight: bold; cursor: pointer;">
+<body>
+  <div>
+    <button type="button">
       Primary Action
     </button>
-    <button type="button" disabled style="padding: 10px 18px; background: #cbd5e1; color: #64748b; border: none; border-radius: 8px; font-weight: bold; cursor: not-allowed;">
+    <button type="button" disabled>
       Disabled State
     </button>
   </div>
@@ -191,11 +191,11 @@ export const FORM_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['for', 'Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <!-- Clicking the label text checks the checkbox automatically! -->
-  <div style="background: #f8fafc; padding: 16px; border-radius: 8px; border: 1px solid #e2e8f0; display: inline-flex; align-items: center; gap: 8px; cursor: pointer;">
-    <input type="checkbox" id="terms-agree" style="width: 18px; height: 18px; cursor: pointer;">
-    <label for="terms-agree" style="font-size: 14px; font-weight: 500; color: #1e293b; cursor: pointer;">
+  <div>
+    <input type="checkbox" id="terms-agree">
+    <label for="terms-agree">
       I agree to the Codevaible Learning Terms and Conditions (Click this text to test!)
     </label>
   </div>
@@ -245,9 +245,9 @@ export const FORM_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['name', 'multiple', 'size', 'required', 'disabled', 'value', 'selected (on option)', 'label (on optgroup)'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <label for="track-select" style="display: block; font-weight: bold; margin-bottom: 6px;">Choose Your Engineering Track:</label>
-  <select id="track-select" name="track" style="padding: 10px 14px; border-radius: 8px; border: 1px solid #94a3b8; font-size: 14px; width: 280px; background: white;">
+<body>
+  <label for="track-select">Choose Your Engineering Track:</label>
+  <select id="track-select" name="track">
     <optgroup label="Frontend Engineering">
       <option value="html5">HTML5 Semantic Architecture</option>
       <option value="css3" selected>Modern CSS &amp; Flexbox</option>
@@ -307,8 +307,8 @@ export const FORM_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['rows', 'cols', 'name', 'placeholder', 'required', 'maxlength', 'minlength', 'readonly', 'disabled'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <label for="feedback" style="display: block; font-weight: bold; margin-bottom: 6px; color: #1e293b;">
+<body>
+  <label for="feedback">
     Share Your Code Lab Feedback:
   </label>
   <textarea 
@@ -316,7 +316,6 @@ export const FORM_TAGS: HtmlTagItem[] = [
     name="feedback" 
     rows="5" 
     placeholder="Write your suggestions here..."
-    style="width: 100%; max-width: 450px; padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-family: inherit; font-size: 14px; box-sizing: border-box;"
   ></textarea>
 </body>
 </html>`,
@@ -364,16 +363,16 @@ export const FORM_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['disabled (on fieldset disables all nested inputs)', 'name', 'form', 'Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <fieldset style="border: 2px solid #6366f1; border-radius: 12px; padding: 16px 20px; max-width: 360px; background: #fafafa;">
-    <legend style="font-weight: bold; color: #4338ca; padding: 0 8px; font-size: 14px;">
+<body>
+  <fieldset>
+    <legend>
       Preferred Learning Speed
     </legend>
-    <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 6px;">
-      <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+    <div>
+      <label>
         <input type="radio" name="speed" value="standard" checked> Standard (1 Step/sec)
       </label>
-      <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+      <label>
         <input type="radio" name="speed" value="fast"> Fast (Turbo Mode)
       </label>
     </div>
@@ -427,15 +426,14 @@ export const FORM_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['id (referenced by input list attribute)', 'Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <label for="algorithm-input" style="display: block; font-weight: bold; margin-bottom: 6px;">
+<body>
+  <label for="algorithm-input">
     Search or Type Algorithm Name (Try typing "B" or "Q"):
   </label>
   <input 
     id="algorithm-input" 
     list="algo-options" 
-    placeholder="Type e.g. Binary Search..." 
-    style="padding: 10px; width: 300px; border: 1px solid #94a3b8; border-radius: 6px;"
+    placeholder="Type e.g. Binary Search..."
   >
 
   <datalist id="algo-options">
@@ -495,13 +493,13 @@ export const FORM_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['for', 'form', 'name', 'Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h3>Live Interactive Calculator (&lt;output&gt;):</h3>
-  <form oninput="total.value = parseInt(items.value) * 15" style="background: #f8fafc; padding: 20px; border-radius: 12px; max-width: 360px; border: 1px solid #e2e8f0;">
-    <label for="items" style="display: block; font-weight: bold; margin-bottom: 4px;">Number of Lessons ($15 each):</label>
-    <input type="range" id="items" value="4" min="1" max="10" style="width: 100%;">
+  <form oninput="total.value = parseInt(items.value) * 15">
+    <label for="items">Number of Lessons ($15 each):</label>
+    <input type="range" id="items" value="4" min="1" max="10">
     
-    <div style="margin-top: 16px; font-size: 18px; font-weight: bold; color: #4f46e5;">
+    <div>
       Total Cost: $<output name="total" for="items">60</output>
     </div>
   </form>
@@ -550,19 +548,19 @@ export const FORM_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['value', 'max', 'min', 'low', 'high', 'optimum', 'Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px; line-height: 1.8;">
+<body>
   <h3>Progress Bar vs Measurement Gauge:</h3>
   
   <div>
     <strong>Course Download Progress (&lt;progress&gt;):</strong><br>
-    <progress value="65" max="100" style="width: 250px; height: 18px; accent-color: #4f46e5;">65%</progress>
-    <span style="font-size: 13px; color: #475569; margin-left: 8px;">65%</span>
+    <progress value="65" max="100">65%</progress>
+    <span>65%</span>
   </div>
 
-  <div style="margin-top: 16px;">
+  <div>
     <strong>Memory Usage Gauge (&lt;meter&gt;):</strong><br>
-    <meter value="85" min="0" max="100" low="30" high="80" optimum="20" style="width: 250px; height: 18px;">85%</meter>
-    <span style="font-size: 13px; color: #dc2626; font-weight: bold; margin-left: 8px;">High Usage (Warning)</span>
+    <meter value="85" min="0" max="100" low="30" high="80" optimum="20">85%</meter>
+    <span>High Usage (Warning)</span>
   </div>
 </body>
 </html>`,

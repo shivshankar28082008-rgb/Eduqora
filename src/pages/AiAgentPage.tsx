@@ -18,6 +18,7 @@ import {
   ArrowRight,
   FileCode,
   Layout,
+  RefreshCw,
 } from 'lucide-react';
 import { CodeEditor } from '../components/CodeEditor';
 import { LivePreview } from '../components/LivePreview';
@@ -26,6 +27,7 @@ import { useToast } from '../components/Toast';
 import { executionService, initSqlDatabase } from '../services/executionService';
 import { storageService } from '../services/storageService';
 import { getBackendBaseUrl } from '../services/apiConfig';
+import { withTimeout, isOfflineError, useOnlineStatus } from '../utils/asyncHelpers';
 import { ConsoleOutputMessage, LanguageId, Project, ProjectFile } from '../types';
 
 type AgentMode = 'build' | 'debug' | 'refactor' | 'explain';
@@ -46,6 +48,10 @@ interface AgentTurn {
   nextSuggestions?: string[];
   runLanguage?: string;
   fileCount?: number;
+  retryPrompt?: string;
+  retryMode?: AgentMode;
+  retryLang?: TargetLang;
+  retryRuntimeError?: string;
   timestamp: number;
 }
 
@@ -217,6 +223,7 @@ p {
   const [exitCode, setExitCode] = useState<number | null>(null);
   const [executionTimeMs, setExecutionTimeMs] = useState<number | undefined>(undefined);
   const [copiedFile, setCopiedFile] = useState<boolean>(false);
+  const isOnline = useOnlineStatus();
 
   const threadEndRef = useRef<HTMLDivElement>(null);
 
@@ -295,11 +302,15 @@ p {
 
         if (backendLangs.includes(resolvedBackendLang)) {
           setCompiledHtml('');
-          const res = await executionService.executeBackendLanguage({
-            language: resolvedBackendLang,
-            code: firstFile.content,
-            files: targetFiles.map((f) => ({ name: f.name, content: f.content })),
-          });
+          const res = await withTimeout(
+            executionService.executeBackendLanguage({
+              language: resolvedBackendLang,
+              code: firstFile.content,
+              files: targetFiles.map((f) => ({ name: f.name, content: f.content })),
+            }),
+            25000,
+            'Sandbox execution timed out. Check for infinite loops or network issues and run again.'
+          );
           setConsoleMessages(res.messages);
           setExitCode(res.exitCode ?? (res.success ? 0 : 1));
           setExecutionTimeMs(res.executionTimeMs);
@@ -313,7 +324,19 @@ p {
         setIsExecuting(false);
       } catch (err: any) {
         setIsExecuting(false);
-        setLastRuntimeError(err?.message || 'Execution failed');
+        const errMsg = isOfflineError(err)
+          ? 'Cannot run backend languages while offline. Reconnect and try again.'
+          : err?.message || 'Execution failed';
+        setLastRuntimeError(errMsg);
+        setConsoleMessages((prev) => [
+          ...prev,
+          {
+            id: `exec-err-${Date.now()}`,
+            type: 'error',
+            text: errMsg,
+            timestamp: new Date().toLocaleTimeString(),
+          },
+        ]);
       }
     },
     []
@@ -336,6 +359,23 @@ p {
 
     const effectiveMode = overrideMode || mode;
     const effectiveLang = overrideLang || targetLanguage;
+
+    if (!isOnline) {
+      setTurns((prev) => [
+        ...prev,
+        {
+          id: `turn-err-${Date.now()}`,
+          role: 'error',
+          text: 'You appear to be offline. Reconnect to the internet and retry your AI Agent request.',
+          retryPrompt: cleanPrompt,
+          retryMode: effectiveMode,
+          retryLang: effectiveLang,
+          retryRuntimeError: runtimeErrorText,
+          timestamp: Date.now(),
+        },
+      ]);
+      return;
+    }
 
     const userTurn: AgentTurn = {
       id: `turn-u-${Date.now()}`,
@@ -366,9 +406,12 @@ p {
       let lastFetchErr: any = null;
 
       for (const endpoint of endpointCandidates) {
+        const controller = new AbortController();
+        const timerId = window.setTimeout(() => controller.abort(), 45000);
         try {
           response = await fetch(endpoint, {
             method: 'POST',
+            signal: controller.signal,
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               prompt: cleanPrompt,
@@ -379,8 +422,10 @@ p {
               history: historyPayload,
             }),
           });
+          window.clearTimeout(timerId);
           break;
         } catch (err) {
+          window.clearTimeout(timerId);
           lastFetchErr = err;
         }
       }
@@ -434,13 +479,22 @@ p {
         }
       }
     } catch (err: any) {
-      const msg = err?.message || 'Unable to generate code right now.';
+      const isAborted = err?.name === 'AbortError';
+      const msg = isAborted
+        ? 'AI Agent request timed out. Please try again with a shorter request or check your connection.'
+        : isOfflineError(err)
+        ? 'Connection lost while contacting AI Agent. Check your internet and click Retry.'
+        : err?.message || 'Unable to generate code right now.';
       setTurns((prev) => [
         ...prev,
         {
           id: `turn-err-${Date.now()}`,
           role: 'error',
           text: msg,
+          retryPrompt: cleanPrompt,
+          retryMode: effectiveMode,
+          retryLang: effectiveLang,
+          retryRuntimeError: runtimeErrorText,
           timestamp: Date.now(),
         },
       ]);
@@ -687,13 +741,32 @@ p {
                   return (
                     <div
                       key={turn.id}
-                      className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs text-rose-800 dark:text-rose-200 space-y-1.5"
+                      role="alert"
+                      className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs text-rose-800 dark:text-rose-200 space-y-2"
                     >
                       <div className="flex items-center gap-1.5 font-bold">
                         <AlertTriangle className="w-4 h-4 shrink-0" />
                         <span>Agent Notice</span>
                       </div>
                       <p className="leading-relaxed">{turn.text}</p>
+                      {turn.retryPrompt && (
+                        <button
+                          type="button"
+                          disabled={isGenerating}
+                          onClick={() =>
+                            callAiAgent(
+                              turn.retryPrompt!,
+                              turn.retryMode,
+                              turn.retryLang,
+                              turn.retryRuntimeError
+                            )
+                          }
+                          className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition disabled:opacity-50"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          <span>Retry</span>
+                        </button>
+                      )}
                     </div>
                   );
                 }
@@ -802,6 +875,7 @@ p {
               <button
                 type="submit"
                 disabled={isGenerating || !promptInput.trim()}
+                aria-busy={isGenerating}
                 className="min-h-[42px] inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold transition whitespace-nowrap"
               >
                 {isGenerating ? (

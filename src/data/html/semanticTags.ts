@@ -15,16 +15,16 @@ export const SEMANTIC_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px; background: #f8fafc;">
-  <header style="display: flex; justify-content: space-between; align-items: center; padding: 16px 24px; background: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-    <div style="font-weight: 800; font-size: 20px; color: #4f46e5;">Codevaible Lab</div>
+<body>
+  <header>
+    <div>Codevaible Lab</div>
     <nav>
-      <a href="#learn" style="margin-right: 16px; color: #64748b; text-decoration: none; font-weight: 500;">Learn</a>
-      <a href="#dsa" style="margin-right: 16px; color: #64748b; text-decoration: none; font-weight: 500;">DSA</a>
-      <a href="#practice" style="color: #4f46e5; text-decoration: none; font-weight: 700;">Practice</a>
+      <a href="#learn">Learn</a>
+      <a href="#dsa">DSA</a>
+      <a href="#practice">Practice</a>
     </nav>
   </header>
-  <main style="padding: 24px 0;">
+  <main>
     <h2>Semantic &lt;header&gt; in action</h2>
     <p>Provides a clean landmark for screen readers and search crawlers.</p>
   </main>
@@ -79,18 +79,18 @@ export const SEMANTIC_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <main>
     <h2>Welcome to Codevaible</h2>
     <p>Learn programming hands-on with live code editors.</p>
   </main>
 
-  <footer style="margin-top: 40px; padding: 24px; background: #0f172a; color: #94a3b8; border-radius: 12px; font-size: 13px;">
-    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+  <footer>
+    <div>
       <div>&copy; 2026 Codevaible Inc. All rights reserved.</div>
       <div>
-        <a href="#terms" style="color: #cbd5e1; margin-right: 16px; text-decoration: none;">Terms of Service</a>
-        <a href="#privacy" style="color: #cbd5e1; text-decoration: none;">Privacy Policy</a>
+        <a href="#terms">Terms of Service</a>
+        <a href="#privacy">Privacy Policy</a>
       </div>
     </div>
   </footer>
@@ -141,17 +141,17 @@ export const SEMANTIC_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <header style="border-bottom: 1px solid #ccc; padding-bottom: 8px;">
+<body>
+  <header>
     <strong>Global Header (Repeats on every page)</strong>
   </header>
 
-  <main style="padding: 24px 0;">
+  <main>
     <h1>Unique Article: Binary Search Trees in JavaScript</h1>
     <p>This content is unique to this specific page and wrapped semantically in the &lt;main&gt; landmark.</p>
   </main>
 
-  <footer style="border-top: 1px solid #ccc; padding-top: 8px; color: #666;">
+  <footer>
     Global Footer
   </footer>
 </body>
@@ -206,13 +206,13 @@ export const SEMANTIC_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global attributes', 'aria-label'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <nav aria-label="Primary Navigation" style="background: #1e293b; padding: 12px 20px; border-radius: 8px;">
-    <ul style="list-style: none; display: flex; gap: 20px; margin: 0; padding: 0;">
-      <li><a href="#home" style="color: #60a5fa; text-decoration: none; font-weight: bold;">Home</a></li>
-      <li><a href="#tutorials" style="color: #e2e8f0; text-decoration: none;">Tutorials</a></li>
-      <li><a href="#compiler" style="color: #e2e8f0; text-decoration: none;">Compiler</a></li>
-      <li><a href="#faq" style="color: #e2e8f0; text-decoration: none;">FAQ</a></li>
+<body>
+  <nav aria-label="Primary Navigation">
+    <ul>
+      <li><a href="#home">Home</a></li>
+      <li><a href="#tutorials">Tutorials</a></li>
+      <li><a href="#compiler">Compiler</a></li>
+      <li><a href="#faq">FAQ</a></li>
     </ul>
   </nav>
 </body>
@@ -266,14 +266,14 @@ export const SEMANTIC_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <section style="margin-bottom: 24px; padding: 16px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px;">
-    <h2 style="color: #166534; margin-top: 0;">Interactive DSA Visualizer</h2>
+<body>
+  <section>
+    <h2>Interactive DSA Visualizer</h2>
     <p>Watch algorithms step-by-step with real-time DOM element animations.</p>
   </section>
 
-  <section style="padding: 16px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px;">
-    <h2 style="color: #1e40af; margin-top: 0;">In-Browser Compiler</h2>
+  <section>
+    <h2>In-Browser Compiler</h2>
     <p>Write, run, and test HTML, CSS, JavaScript, and Python code instantly.</p>
   </section>
 </body>
@@ -324,14 +324,14 @@ export const SEMANTIC_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px; background: #f8fafc;">
-  <article style="background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 24px; max-width: 600px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
+<body>
+  <article>
     <header>
-      <h2 style="margin-top: 0; color: #1e293b;">Understanding Quicksort in JavaScript</h2>
-      <p style="color: #64748b; font-size: 13px;">By Alex Rivera &bull; Published on <time datetime="2026-03-15">March 15, 2026</time></p>
+      <h2>Understanding Quicksort in JavaScript</h2>
+      <p>By Alex Rivera &bull; Published on <time datetime="2026-03-15">March 15, 2026</time></p>
     </header>
-    <p style="line-height: 1.6; color: #334155;">Quicksort is an efficient divide-and-conquer algorithm with an average time complexity of O(n log n)...</p>
-    <footer style="margin-top: 16px; padding-top: 12px; border-top: 1px solid #f1f5f9; font-size: 12px; color: #64748b;">
+    <p>Quicksort is an efficient divide-and-conquer algorithm with an average time complexity of O(n log n)...</p>
+    <footer>
       Tags: #Algorithms #DSA #JavaScript
     </footer>
   </article>
@@ -386,15 +386,15 @@ export const SEMANTIC_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <div style="display: flex; gap: 20px; flex-wrap: wrap;">
-    <main style="flex: 3; min-width: 250px;">
+<body>
+  <div>
+    <main>
       <h2>Bubble Sort Analysis</h2>
       <p>Bubble sort is a simple comparison-based sorting algorithm that repeatedly steps through the list, compares adjacent elements and swaps them if they are in the wrong order.</p>
     </main>
-    <aside style="flex: 1; min-width: 200px; background: #fef3c7; border: 1px solid #fde68a; padding: 16px; border-radius: 8px; font-size: 13px;">
-      <h3 style="margin-top: 0; color: #92400e;">💡 Quick Fact</h3>
-      <p style="color: #78350f; margin-bottom: 0;">Bubble sort has a worst-case time complexity of O(n²), making it impractical for large datasets!</p>
+    <aside>
+      <h3>💡 Quick Fact</h3>
+      <p>Bubble sort has a worst-case time complexity of O(n²), making it impractical for large datasets!</p>
     </aside>
   </div>
 </body>
@@ -445,11 +445,11 @@ export const SEMANTIC_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <footer style="padding: 16px; background: #f1f5f9; border-radius: 8px;">
+<body>
+  <footer>
     <h3>Contact the Publisher</h3>
-    <address style="font-style: normal; line-height: 1.6; color: #475569;">
-      Written by <a href="mailto:support@codevaible.dev" style="color: #4f46e5; font-weight: bold;">Codevaible Team</a><br>
+    <address>
+      Written by <a href="mailto:support@codevaible.dev">Codevaible Team</a><br>
       Tech Park, Innovation Boulevard<br>
       Bengaluru, Karnataka, India<br>
       Phone: <a href="tel:+918000000000">+91 80000 00000</a>
@@ -504,10 +504,10 @@ export const SEMANTIC_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <hgroup style="border-left: 4px solid #4f46e5; padding-left: 16px; margin-bottom: 24px;">
-    <h1 style="margin: 0; color: #1e293b; font-size: 28px;">Codevaible Learning Lab</h1>
-    <p style="margin: 4px 0 0 0; color: #64748b; font-size: 16px;">Master Coding, DSA, and Full-Stack Engineering with Interactive Compilers</p>
+<body>
+  <hgroup>
+    <h1>Codevaible Learning Lab</h1>
+    <p>Master Coding, DSA, and Full-Stack Engineering with Interactive Compilers</p>
   </hgroup>
   <p>The subtitle is semantically associated with the main heading inside &lt;hgroup&gt;.</p>
 </body>
@@ -558,13 +558,13 @@ export const SEMANTIC_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <!-- Modern HTML5 search element -->
-  <search style="max-width: 450px; background: #ffffff; padding: 12px; border-radius: 12px; border: 1px solid #cbd5e1; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
-    <form action="/search" method="get" style="display: flex; gap: 8px;">
-      <label for="query" style="display: none;">Search algorithms</label>
-      <input type="search" id="query" name="q" placeholder="Search DSA topics (e.g. Quick Sort)..." style="flex: 1; padding: 8px 12px; border: 1px solid #94a3b8; border-radius: 6px; outline: none;">
-      <button type="submit" style="padding: 8px 16px; background: #4f46e5; color: white; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;">
+  <search>
+    <form action="/search" method="get">
+      <label for="query">Search algorithms</label>
+      <input type="search" id="query" name="q" placeholder="Search DSA topics (e.g. Quick Sort)...">
+      <button type="submit">
         Search
       </button>
     </form>
@@ -619,23 +619,23 @@ export const SEMANTIC_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['open', 'name (accordion grouping)', 'Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <div style="max-width: 480px; display: flex; flex-direction: column; gap: 12px;">
+<body>
+  <div>
     
-    <details style="border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; background: #ffffff;">
-      <summary style="font-weight: bold; cursor: pointer; color: #1e293b;">
+    <details>
+      <summary>
         What is the time complexity of Quick Sort?
       </summary>
-      <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #f1f5f9; color: #475569; font-size: 14px;">
+      <div>
         Average case is <strong>O(n log n)</strong>, and worst case is <strong>O(n²)</strong> when the pivot is poorly chosen.
       </div>
     </details>
 
-    <details open style="border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; background: #ffffff;">
-      <summary style="font-weight: bold; cursor: pointer; color: #1e293b;">
+    <details open>
+      <summary>
         Does &lt;details&gt; require JavaScript to toggle?
       </summary>
-      <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #f1f5f9; color: #475569; font-size: 14px;">
+      <div>
         No! Browsers natively handle the open/close toggle state without writing any JS code.
       </div>
     </details>
@@ -689,12 +689,12 @@ export const SEMANTIC_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <details style="border: 1px solid #4f46e5; border-radius: 8px; padding: 12px; background: #eef2ff;">
-    <summary style="font-weight: bold; cursor: pointer; color: #4338ca;">
+<body>
+  <details>
+    <summary>
       Click here to reveal secret code!
     </summary>
-    <pre style="background: #1e1e2f; color: #38bdf8; padding: 12px; border-radius: 6px; margin-top: 10px;">const SECRET_KEY = "codevaible_2026";</pre>
+    <pre>const SECRET_KEY = "codevaible_2026";</pre>
   </details>
 </body>
 </html>`,
@@ -743,17 +743,17 @@ export const SEMANTIC_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['open', 'Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h2>Native HTML5 &lt;dialog&gt; Modal</h2>
-  <button id="open-btn" style="padding: 10px 18px; background: #4f46e5; color: white; border: none; border-radius: 8px; font-weight: bold; cursor: pointer;">
+  <button id="open-btn">
     Open Native Modal
   </button>
 
-  <dialog id="fav-dialog" style="padding: 24px; border: none; border-radius: 16px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.3); max-width: 400px;">
-    <h3 style="margin-top: 0; color: #1e293b;">Confirm Action</h3>
-    <p style="color: #64748b; line-height: 1.5;">This native dialog traps focus and dims the background with CSS ::backdrop pseudo-element!</p>
-    <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px;">
-      <button id="close-btn" style="padding: 8px 16px; background: #e2e8f0; color: #334155; border: none; border-radius: 6px; cursor: pointer;">
+  <dialog id="fav-dialog">
+    <h3>Confirm Action</h3>
+    <p>This native dialog traps focus and dims the background with CSS ::backdrop pseudo-element!</p>
+    <div>
+      <button id="close-btn">
         Close (or press Esc)
       </button>
     </div>

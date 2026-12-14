@@ -108,7 +108,7 @@ export const QuizPage: React.FC<{ onNavigate: (route: string) => void }> = ({ on
   const [solveTimes, setSolveTimes] = useState<Record<string, number>>({});
   const [timeLeft, setTimeLeft] = useState<number>(QUESTION_TIME_LIMIT_SEC);
   const [quizFinished, setQuizFinished] = useState<boolean>(false);
-  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => !gameAudio.isMuted());
 
   const xpAwardedRef = useRef<boolean>(false);
 
@@ -150,7 +150,7 @@ export const QuizPage: React.FC<{ onNavigate: (route: string) => void }> = ({ on
               : st
           );
           if (soundEnabled) {
-            gameAudio.playError();
+            gameAudio.playQuizAnswer(false);
           }
           return 0;
         }
@@ -171,11 +171,7 @@ export const QuizPage: React.FC<{ onNavigate: (route: string) => void }> = ({ on
     setSolveTimes((prev) => ({ ...prev, [currentQ.id]: elapsed }));
 
     if (soundEnabled) {
-      if (isCorrect) {
-        gameAudio.playSuccess();
-      } else {
-        gameAudio.playError();
-      }
+      gameAudio.playQuizAnswer(isCorrect);
     }
   };
 
@@ -211,12 +207,16 @@ export const QuizPage: React.FC<{ onNavigate: (route: string) => void }> = ({ on
       });
     }
 
+    if (soundEnabled) {
+      gameAudio.playQuizComplete(score > 0);
+    }
+
     toast(
       `${selectedCourse.name} Quiz finished: ${score}/${denominator} (+${xpGained} XP)`,
       undefined,
       score > 0 ? 'success' : 'info'
     );
-  }, [answeredCount, calculateScore, deck.length, selectedCourse.name, toast]);
+  }, [answeredCount, calculateScore, deck.length, selectedCourse.name, soundEnabled, toast]);
 
   const handleNextQuestion = () => {
     if (currentQuestionIdx < deck.length - 1) {
@@ -279,7 +279,11 @@ export const QuizPage: React.FC<{ onNavigate: (route: string) => void }> = ({ on
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => setSoundEnabled((s) => !s)}
+              onClick={() => {
+                const next = !soundEnabled;
+                setSoundEnabled(next);
+                gameAudio.setMuted(!next);
+              }}
               className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 transition whitespace-nowrap"
               aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
             >

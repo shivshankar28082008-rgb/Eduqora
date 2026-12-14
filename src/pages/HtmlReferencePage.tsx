@@ -1,44 +1,29 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Search, 
   BookOpen, 
   Code2, 
   Copy, 
-  Check, 
   Play, 
-  RotateCcw, 
   ArrowLeft, 
   ArrowRight, 
   AlertTriangle, 
   Sparkles, 
   HelpCircle, 
   Tag, 
-  Filter, 
-  Eye, 
   Lightbulb, 
-  ExternalLink,
   ChevronRight,
   ChevronDown,
-  Layout,
-  Type,
-  Image as ImageIcon,
-  List,
-  Table as TableIcon,
-  CheckSquare,
-  Palette,
-  Zap,
   CheckCircle2,
-  Layers,
   ShieldAlert,
-  Trash2,
   History,
   Info
 } from 'lucide-react';
 import { HTML_CATEGORIES, HTML_TAGS_DATA } from '../data/htmlReferenceData';
-import { HtmlTagCategory, HtmlTagItem } from '../types/htmlReferenceTypes';
-import { storageService } from '../services/storageService';
 import { useToast } from '../components/Toast';
 import { HtmlLivePlayground } from '../components/html/HtmlLivePlayground';
+import { updatePageSEO } from '../services/seoService';
+import { HtmlTagItem } from '../types/htmlReferenceTypes';
 
 interface HtmlReferencePageProps {
   initialTagId?: string;
@@ -88,8 +73,6 @@ export const HtmlReferencePage: React.FC<HtmlReferencePageProps> = ({ initialTag
       return [];
     }
   });
-
-  const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
   // Sync initialTagId when prop changes
   useEffect(() => {
@@ -148,54 +131,37 @@ export const HtmlReferencePage: React.FC<HtmlReferencePageProps> = ({ initialTag
   const prevTag = currentIndex > 0 ? HTML_TAGS_DATA[currentIndex - 1] : null;
   const nextTag = currentIndex < HTML_TAGS_DATA.length - 1 ? HTML_TAGS_DATA[currentIndex + 1] : null;
 
-  // Sync interactive HTML when tag changes
+  // Sync interactive HTML & dynamic SEO when tag changes
   useEffect(() => {
     setInteractiveHtml(currentTag.exampleCode);
     setOpenFaqIndices({});
     setShowExerciseHint(false);
     setShowExerciseSolution(false);
     setRunCount(prev => prev + 1);
-  }, [currentTag.id]);
 
-  // Handle live preview updates
-  const updateIframePreview = () => {
-    const iframe = iframeRef.current;
-    if (!iframe) return;
+    const rawTitle = `${currentTag.name} HTML5 Tag Reference | Codevaible`;
+    const seoTitle = rawTitle.length <= 60 ? rawTitle : `${currentTag.name} HTML5 Guide | Codevaible`.slice(0, 60);
+    const baseDesc = `${currentTag.shortDesc} Explore syntax, attributes, accessibility tips, and live Code Lab preview on Codevaible.`;
+    const seoDesc = baseDesc.length > 160 ? `${baseDesc.slice(0, 157)}...` : baseDesc;
 
-    const fullDoc = `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <meta charset="utf-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1.0">
-          <style>
-            body {
-              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-              padding: 16px;
-              margin: 0;
-              color: #1e293b;
-              background: #ffffff;
-              line-height: 1.5;
-            }
-          </style>
-        </head>
-        <body>
-          ${interactiveHtml}
-        </body>
-      </html>
-    `;
-    iframe.srcdoc = fullDoc;
-  };
-
-  useEffect(() => {
-    updateIframePreview();
-  }, [interactiveHtml, runCount]);
-
-  const handleRunCode = () => {
-    updateIframePreview();
-    setRunCount(prev => prev + 1);
-    toast('Code executed in live preview sandbox', undefined, 'success');
-  };
+    updatePageSEO({
+      title: seoTitle,
+      description: seoDesc,
+      canonicalPath: `/html-reference/${currentTag.id}`,
+      keywords: `${currentTag.name}, ${currentTag.id}, html5 reference, html tag guide, codevaible`,
+      ogType: 'article',
+      breadcrumbs: [
+        { name: 'Home', path: '/' },
+        { name: 'HTML Reference', path: '/html-reference' },
+        { name: currentTag.name, path: `/html-reference/${currentTag.id}` },
+      ],
+      schema: {
+        '@type': 'TechArticle',
+        headline: `${currentTag.name} — HTML5 Element Reference`,
+        description: seoDesc,
+      },
+    });
+  }, [currentTag.id, currentTag.name, currentTag.shortDesc]);
 
   const handleCopy = (code: string) => {
     navigator.clipboard.writeText(code);
@@ -207,11 +173,6 @@ export const HtmlReferencePage: React.FC<HtmlReferencePageProps> = ({ initialTag
   const handleResetSandbox = () => {
     setInteractiveHtml(currentTag.exampleCode);
     toast('Sandbox code reset to original example', undefined, 'info');
-  };
-
-  const handleClearSandbox = () => {
-    setInteractiveHtml('<!-- Write your custom HTML experiment here -->\n');
-    toast('Editor cleared', undefined, 'info');
   };
 
   const handleLoadExerciseInSandbox = () => {
@@ -741,23 +702,80 @@ export const HtmlReferencePage: React.FC<HtmlReferencePageProps> = ({ initialTag
             <HtmlLivePlayground
               key={`${currentTag.id}-${runCount}`}
               initialHtml={interactiveHtml}
-              initialCss={`/* Live Styles for ${currentTag.name} */
+              initialCss={`/* Default Preview Stylesheet (styles.css) for ${currentTag.name} */
+* { box-sizing: border-box; }
 body {
   font-family: system-ui, -apple-system, sans-serif;
-  padding: 24px;
+  padding: 20px;
+  margin: 0;
   background: #f8fafc;
   color: #0f172a;
   line-height: 1.6;
 }
-
-.card {
-  background: white;
-  padding: 20px;
-  border-radius: 12px;
-  border: 1px solid #e2e8f0;
-  max-width: 480px;
-  box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
+h1, h2, h3, h4 { color: #0f172a; margin-top: 0; }
+a { color: #4f46e5; font-weight: 500; }
+.box, .card, article, section, aside, fieldset {
+  background: #ffffff;
+  padding: 16px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  margin-bottom: 12px;
 }
+.box { background: #eef2ff; border-color: #c7d2fe; color: #312e81; font-weight: 500; }
+aside { background: #fffbeb; border-color: #fde68a; }
+header, nav, footer {
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: #0f172a;
+  color: #f8fafc;
+  margin-bottom: 12px;
+}
+header a, nav a, footer a { color: #93c5fd; margin-right: 12px; text-decoration: none; }
+nav ul, menu { list-style: none; display: flex; gap: 12px; padding: 0; margin: 0; }
+.badge, .highlight {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 6px;
+  background: #e0e7ff;
+  color: #3730a3;
+  font-size: 12px;
+  font-weight: 700;
+}
+button, .btn, [role="button"] {
+  padding: 8px 14px;
+  background: #4f46e5;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+input, select, textarea {
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 14px;
+}
+[tabindex="0"]:focus { outline: 2px solid #4f46e5; outline-offset: 2px; }
+table { width: 100%; border-collapse: collapse; background: #ffffff; }
+caption { font-weight: 700; padding: 8px; color: #4f46e5; }
+th, td { padding: 8px 10px; border: 1px solid #cbd5e1; text-align: left; }
+th { background: #e0e7ff; color: #1e293b; }
+blockquote { border-left: 4px solid #4f46e5; padding: 8px 16px; margin: 0; background: #eef2ff; }
+pre, code, kbd, samp { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+pre { background: #0f172a; color: #38bdf8; padding: 14px; border-radius: 8px; overflow-x: auto; }
+kbd { background: #e2e8f0; border: 1px solid #cbd5e1; padding: 2px 6px; border-radius: 4px; }
+mark { background: #fef08a; padding: 1px 4px; border-radius: 3px; }
+details { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 14px; margin-bottom: 8px; }
+summary { font-weight: 700; cursor: pointer; }
+dialog { border: 1px solid #cbd5e1; border-radius: 12px; padding: 20px; }
+progress, meter { width: 240px; height: 18px; accent-color: #4f46e5; }
+@keyframes modernScroll { 0% { transform: translateX(100%); } 100% { transform: translateX(-100%); } }
+.ticker-container { overflow: hidden; white-space: nowrap; background: #0f172a; padding: 10px; border-radius: 8px; }
+.ticker-text { display: inline-block; animation: modernScroll 12s linear infinite; color: #38bdf8; font-weight: 700; }
+.ticker-container:hover .ticker-text { animation-play-state: paused; }
 `}
               initialJs={`// Live JavaScript interactions for ${currentTag.name}
 console.log("Code Lab loaded for element: ${currentTag.name}");

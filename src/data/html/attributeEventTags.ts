@@ -19,16 +19,11 @@ export const ATTRIBUTE_EVENT_TAGS: HtmlTagItem[] = [
     exampleCode: `<!DOCTYPE html>
 <html>
 <head>
-  <style>
-    .card { background: #ffffff; padding: 20px; border-radius: 12px; border: 1px solid #cbd5e1; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
-    .badge { display: inline-block; padding: 4px 10px; border-radius: 99px; font-size: 12px; font-weight: bold; background: #e0e7ff; color: #4338ca; }
-    .btn { padding: 8px 16px; background: #4f46e5; color: white; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; }
-  </style>
 </head>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <div class="card">
     <span class="badge">class="badge"</span>
-    <h3 style="margin-top: 10px;">Reusable Styling via Class Attribute</h3>
+    <h3>Reusable Styling via Class Attribute</h3>
     <button class="btn">Explore Courses</button>
   </div>
 </body>
@@ -76,11 +71,11 @@ export const ATTRIBUTE_EVENT_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global to all HTML elements'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <div id="counter-card" style="padding: 20px; background: #1e1e2f; color: white; border-radius: 12px; max-width: 320px;">
-    <h3 style="margin-top: 0; color: #38bdf8;">Unique ID Selector</h3>
+<body>
+  <div id="counter-card">
+    <h3>Unique ID Selector</h3>
     <p id="count-label">Count: 0</p>
-    <button id="inc-button" style="padding: 8px 16px; background: #6366f1; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">
+    <button id="inc-button">
       Increment via ID
     </button>
   </div>
@@ -136,12 +131,12 @@ export const ATTRIBUTE_EVENT_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global to all HTML elements'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <button id="toggle-btn" style="padding: 8px 16px; background: #4f46e5; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">
+<body>
+  <button id="toggle-btn">
     Toggle Hidden Secret Note
   </button>
 
-  <div id="secret-box" hidden style="margin-top: 16px; padding: 16px; background: #ecfdf5; border: 1px solid #10b981; border-radius: 8px; color: #065f46;">
+  <div id="secret-box" hidden>
     🎉 Congratulations! You revealed this box using the native <code>hidden</code> attribute!
   </div>
 
@@ -193,19 +188,19 @@ export const ATTRIBUTE_EVENT_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global to all HTML elements'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h3>Keyboard Navigation Test (Press TAB to cycle):</h3>
-  <div style="display: flex; gap: 12px;">
+  <div>
     <!-- Naturally focusable -->
-    <button style="padding: 8px 14px;">Button 1</button>
+    <button>Button 1</button>
     
     <!-- Custom focusable card via tabindex="0" -->
-    <div tabindex="0" style="padding: 8px 14px; background: #f1f5f9; border: 2px solid transparent; border-radius: 6px; cursor: pointer; outline: none;" onfocus="this.style.borderColor='#4f46e5'" onblur="this.style.borderColor='transparent'">
+    <div tabindex="0">
       Custom Card (tabindex="0")
     </div>
 
     <!-- Skipped from Tab order via tabindex="-1" -->
-    <button tabindex="-1" style="padding: 8px 14px; opacity: 0.6;">Skipped (tabindex="-1")</button>
+    <button tabindex="-1">Skipped (tabindex="-1")</button>
   </div>
 </body>
 </html>`,
@@ -248,17 +243,17 @@ export const ATTRIBUTE_EVENT_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global to all HTML elements'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h3>Data-* Attributes in Action:</h3>
-  <div style="display: flex; gap: 10px;">
-    <button class="topic-btn" data-topic-id="arrays" data-complexity="O(1)" style="padding: 8px 14px; background: #e0e7ff; color: #3730a3; border: 1px solid #c7d2fe; border-radius: 6px; cursor: pointer;">
+  <div>
+    <button class="topic-btn" data-topic-id="arrays" data-complexity="O(1)">
       Arrays
     </button>
-    <button class="topic-btn" data-topic-id="trees" data-complexity="O(log n)" style="padding: 8px 14px; background: #e0e7ff; color: #3730a3; border: 1px solid #c7d2fe; border-radius: 6px; cursor: pointer;">
+    <button class="topic-btn" data-topic-id="trees" data-complexity="O(log n)">
       Binary Trees
     </button>
   </div>
-  <p id="info-box" style="margin-top: 16px; font-weight: bold; color: #1e293b;">Click a topic button to read its data-* dataset!</p>
+  <p id="info-box">Click a topic button to read its data-* dataset!</p>
 
   <script>
     document.querySelectorAll('.topic-btn').forEach(btn => {
@@ -314,11 +309,11 @@ export const ATTRIBUTE_EVENT_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global event attribute'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <button id="alert-btn" style="padding: 10px 18px; background: #4f46e5; color: white; border: none; border-radius: 8px; font-weight: bold; cursor: pointer;">
+<body>
+  <button id="alert-btn">
     Click Me to Trigger Event!
   </button>
-  <p id="click-status" style="margin-top: 12px; color: #475569;">Button not clicked yet.</p>
+  <p id="click-status">Button not clicked yet.</p>
 
   <script>
     document.getElementById('alert-btn').addEventListener('click', () => {
@@ -375,18 +370,18 @@ export const ATTRIBUTE_EVENT_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global event attribute on input, select, textarea'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <div style="max-width: 340px; display: flex; flex-direction: column; gap: 12px;">
+<body>
+  <div>
     <div>
-      <label style="font-size: 12px; font-weight: bold;">oninput (Live on every keystroke):</label>
-      <input type="text" id="live-in" placeholder="Type here..." style="width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;">
-      <span id="live-out" style="font-size: 13px; color: #4f46e5; font-weight: 500; display: block; margin-top: 4px;">Live: (empty)</span>
+      <label>oninput (Live on every keystroke):</label>
+      <input type="text" id="live-in" placeholder="Type here...">
+      <span id="live-out">Live: (empty)</span>
     </div>
 
     <div>
-      <label style="font-size: 12px; font-weight: bold;">onchange (Only after focus leaves):</label>
-      <input type="text" id="change-in" placeholder="Type then click away..." style="width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;">
-      <span id="change-out" style="font-size: 13px; color: #16a34a; font-weight: 500; display: block; margin-top: 4px;">Committed: (empty)</span>
+      <label>onchange (Only after focus leaves):</label>
+      <input type="text" id="change-in" placeholder="Type then click away...">
+      <span id="change-out">Committed: (empty)</span>
     </div>
   </div>
 
@@ -452,24 +447,24 @@ export const ATTRIBUTE_EVENT_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['type', 'name', 'value', 'min', 'max', 'step', 'pattern', 'required'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h3>HTML5 Specialized Input Types:</h3>
-  <div style="display: grid; grid-template-columns: repeat(auto-fit, min-width: 220px); gap: 12px; max-width: 500px;">
+  <div>
     <div>
-      <label style="font-size: 12px; font-weight: bold;">Date Picker:</label>
-      <input type="date" style="width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px;">
+      <label>Date Picker:</label>
+      <input type="date">
     </div>
     <div>
-      <label style="font-size: 12px; font-weight: bold;">Color Picker:</label>
-      <input type="color" value="#4f46e5" style="width: 100%; height: 36px; padding: 2px; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer;">
+      <label>Color Picker:</label>
+      <input type="color" value="#4f46e5">
     </div>
     <div>
-      <label style="font-size: 12px; font-weight: bold;">Numeric Counter (min 1, max 10):</label>
-      <input type="number" min="1" max="10" value="5" style="width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px;">
+      <label>Numeric Counter (min 1, max 10):</label>
+      <input type="number" min="1" max="10" value="5">
     </div>
     <div>
-      <label style="font-size: 12px; font-weight: bold;">File Upload:</label>
-      <input type="file" accept=".pdf,.png" style="width: 100%; font-size: 12px;">
+      <label>File Upload:</label>
+      <input type="file" accept=".pdf,.png">
     </div>
   </div>
 </body>

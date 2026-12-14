@@ -176,10 +176,145 @@ body {
   animation: cvBalloonPop 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .cv-balloon-float {
-    animation: none;
+/* ==========================================================================
+   Codevaible Premium Branded Loading, Skeleton & Navigation Motion
+   ========================================================================== */
+@keyframes cvLoaderEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
+
+@keyframes cvBrandGlow {
+  0%, 100% {
+    opacity: 0.42;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 0.78;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes cvRingSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes cvSkeletonShimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes cvNavIndeterminate {
+  0% {
+    transform: translateX(-100%) scaleX(0.35);
+  }
+  50% {
+    transform: translateX(25%) scaleX(0.65);
+  }
+  100% {
+    transform: translateX(120%) scaleX(0.35);
+  }
+}
+
+.cv-loader-enter {
+  animation: cvLoaderEnter 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.cv-brand-glow {
+  animation: cvBrandGlow 2.4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.cv-ring-spin {
+  animation: cvRingSpin 1.05s linear infinite;
+  will-change: transform;
+}
+
+.cv-skeleton-bone {
+  position: relative;
+  overflow: hidden;
+  background-color: #e2e8f0;
+}
+
+.dark .cv-skeleton-bone {
+  background-color: #1e293b;
+}
+
+.cv-skeleton-bone::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 100%
+  );
+  animation: cvSkeletonShimmer 1.45s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+
+.dark .cv-skeleton-bone::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(148, 163, 184, 0.14) 50%,
+    transparent 100%
+  );
+}
+
+.cv-nav-progress-bar {
+  animation: cvNavIndeterminate 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  transform-origin: left center;
+  will-change: transform;
+}
+
+@keyframes cvPageReveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.cv-page-enter {
+  animation: cvPageReveal 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-balloon-float,
+  .cv-loader-enter,
+  .cv-brand-glow,
+  .cv-ring-spin,
+  .cv-nav-progress-bar,
+  .cv-page-enter {
+    animation: none !important;
+  }
+
+  .cv-skeleton-bone::after {
+    animation: none !important;
+    display: none;
+  }
+}
+
 
 

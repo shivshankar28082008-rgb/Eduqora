@@ -19,7 +19,7 @@ export const MEDIA_GRAPHICS_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['src', 'alt', 'width', 'height', 'loading', 'srcset', 'sizes', 'crossorigin', 'decoding'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h3>Accessible &amp; Responsive Image</h3>
   <img 
     src="https://images.unsplash.com/photo-1517694712202-14dd9538aa97?w=600&auto=format&fit=crop" 
@@ -27,7 +27,6 @@ export const MEDIA_GRAPHICS_TAGS: HtmlTagItem[] = [
     width="500" 
     height="300" 
     loading="lazy"
-    style="max-width: 100%; height: auto; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);"
   >
 </body>
 </html>`,
@@ -79,7 +78,7 @@ export const MEDIA_GRAPHICS_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h3>Responsive &lt;picture&gt; with Format Fallback:</h3>
   <picture>
     <!-- WebP for modern browsers -->
@@ -87,8 +86,7 @@ export const MEDIA_GRAPHICS_TAGS: HtmlTagItem[] = [
     <!-- Fallback standard JPEG -->
     <img 
       src="https://images.unsplash.com/photo-1555066931-4365d14bab8c?w=600&fm=jpg" 
-      alt="Clean source code on monitor" 
-      style="max-width: 100%; border-radius: 8px;"
+      alt="Clean source code on monitor"
     >
   </picture>
 </body>
@@ -187,16 +185,16 @@ export const MEDIA_GRAPHICS_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['src', 'controls', 'autoplay', 'muted', 'loop', 'poster (video)', 'preload', 'playsinline'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h3>HTML5 Native Video &amp; Audio:</h3>
   
-  <video controls width="400" poster="https://images.unsplash.com/photo-1517694712202-14dd9538aa97?w=400" style="border-radius: 8px;">
+  <video controls width="400" poster="https://images.unsplash.com/photo-1517694712202-14dd9538aa97?w=400">
     <source src="https://www.w3schools.com/html/mov_bbb.mp4" type="video/mp4">
     Your browser does not support HTML5 video.
   </video>
 
-  <div style="margin-top: 16px;">
-    <audio controls style="width: 400px;">
+  <div>
+    <audio controls>
       <source src="https://www.w3schools.com/html/horse.mp3" type="audio/mpeg">
       Your browser does not support the audio element.
     </audio>
@@ -295,15 +293,14 @@ export const MEDIA_GRAPHICS_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['src', 'title', 'width', 'height', 'loading', 'sandbox', 'allow', 'allowfullscreen', 'referrerpolicy'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h3>Embedded Interactive Sandbox:</h3>
   <iframe 
-    srcdoc="<h2 style='font-family: sans-serif; color: #4f46e5;'>Inside Sandboxed IFrame!</h2><p style='font-family: sans-serif;'>Fully isolated from the parent document.</p>"
+    srcdoc="<h2>Inside Sandboxed IFrame!</h2><p>Fully isolated from the parent document.</p>"
     title="Interactive Code Preview"
     width="100%" 
     height="180" 
     sandbox="allow-scripts"
-    style="border: 2px solid #cbd5e1; border-radius: 8px;"
   ></iframe>
 </body>
 </html>`,
@@ -355,11 +352,11 @@ export const MEDIA_GRAPHICS_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['src (for embed)', 'data (for object)', 'type', 'width', 'height', 'Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h3>Embedded PDF with Fallback:</h3>
-  <object data="sample.pdf" type="application/pdf" width="100%" height="200" style="border: 1px solid #ccc; border-radius: 8px;">
-    <p style="padding: 16px; color: #475569;">
-      Your browser does not have a PDF plugin. <a href="sample.pdf" style="color: #4f46e5; font-weight: bold;">Click here to download the PDF</a>.
+  <object data="sample.pdf" type="application/pdf" width="100%" height="200">
+    <p>
+      Your browser does not have a PDF plugin. <a href="sample.pdf">Click here to download the PDF</a>.
     </p>
   </object>
 </body>
@@ -409,14 +406,13 @@ export const MEDIA_GRAPHICS_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
-  <figure style="margin: 0; max-width: 450px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
+<body>
+  <figure>
     <img 
       src="https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?w=500" 
-      alt="Matrix of glowing digital code" 
-      style="width: 100%; border-radius: 8px;"
+      alt="Matrix of glowing digital code"
     >
-    <figcaption style="margin-top: 10px; font-size: 13px; color: #64748b; text-align: center; font-style: italic;">
+    <figcaption>
       Figure 1.1: Machine code instruction matrix in high-performance computing.
     </figcaption>
   </figure>
@@ -469,7 +465,7 @@ export const MEDIA_GRAPHICS_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['shape', 'coords', 'href', 'alt (mandatory on area)', 'target', 'name (on map)'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h3>Clickable Image Map</h3>
   <img 
     src="https://images.unsplash.com/photo-1517694712202-14dd9538aa97?w=400" 
@@ -477,7 +473,6 @@ export const MEDIA_GRAPHICS_TAGS: HtmlTagItem[] = [
     usemap="#deskmap" 
     width="400" 
     height="250"
-    style="border-radius: 8px;"
   >
 
   <map name="deskmap">
@@ -535,9 +530,9 @@ export const MEDIA_GRAPHICS_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['width', 'height', 'Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h3>Dynamic Canvas 2D Drawing:</h3>
-  <canvas id="dsaCanvas" width="360" height="120" style="background: #0f172a; border-radius: 8px;"></canvas>
+  <canvas id="dsaCanvas" width="360" height="120"></canvas>
 
   <script>
     const canvas = document.getElementById('dsaCanvas');
@@ -600,9 +595,9 @@ export const MEDIA_GRAPHICS_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['viewBox', 'width', 'height', 'xmlns', 'fill', 'stroke'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h3>Inline Scalable Vector Graphics (&lt;svg&gt;):</h3>
-  <svg width="280" height="100" viewBox="0 0 280 100" style="background: #f8fafc; border-radius: 8px; border: 1px solid #e2e8f0;">
+  <svg width="280" height="100" viewBox="0 0 280 100">
     <!-- Node 1 -->
     <circle cx="50" cy="50" r="24" fill="#4f46e5" />
     <text x="50" y="55" fill="white" font-size="14" font-weight="bold" text-anchor="middle">10</text>
@@ -614,7 +609,7 @@ export const MEDIA_GRAPHICS_TAGS: HtmlTagItem[] = [
     <circle cx="190" cy="50" r="24" fill="#10b981" />
     <text x="190" y="55" fill="white" font-size="14" font-weight="bold" text-anchor="middle">20</text>
   </svg>
-  <p style="font-size: 13px; color: #64748b;">A Linked List node pair rendered with crisp vector &lt;svg&gt; elements!</p>
+  <p>A Linked List node pair rendered with crisp vector &lt;svg&gt; elements!</p>
 </body>
 </html>`,
     accessibilityGuidance: 'Add role="img" and an inner <title> tag (e.g. <svg role="img"><title>Linked list diagram</title>...</svg>) for screen readers.',
@@ -662,7 +657,7 @@ export const MEDIA_GRAPHICS_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['display', 'xmlns'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px; font-size: 20px;">
+<body>
   <h3>Native MathML Equation:</h3>
   <math display="block">
     <mrow>
@@ -737,19 +732,19 @@ export const MEDIA_GRAPHICS_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['id (on template)', 'name (on slot)', 'Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h3>HTML5 Template Cloning Demo</h3>
-  <button id="add-btn" style="padding: 8px 16px; background: #4f46e5; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">
+  <button id="add-btn">
     Clone New Card from &lt;template&gt;
   </button>
   
-  <div id="card-container" style="display: flex; gap: 12px; flex-wrap: wrap; margin-top: 16px;"></div>
+  <div id="card-container"></div>
 
   <!-- Reusable inert template -->
   <template id="card-tmpl">
-    <div style="background: #eef2ff; border: 1px solid #c7d2fe; padding: 12px 18px; border-radius: 8px; width: 180px;">
-      <h4 style="margin: 0; color: #3730a3;">Dynamic Card</h4>
-      <p style="margin: 4px 0 0 0; font-size: 12px; color: #4338ca;">Created via template cloning!</p>
+    <div>
+      <h4>Dynamic Card</h4>
+      <p>Created via template cloning!</p>
     </div>
   </template>
 

@@ -26,6 +26,7 @@ import { DsaPlayground } from '../components/dsa/DsaPlayground';
 import { DsaHtmlVisualizerLab } from '../components/dsa/DsaHtmlVisualizerLab';
 import { DsaLessonView } from '../components/dsa/DsaLessonView';
 import { storageService } from '../services/storageService';
+import { updatePageSEO } from '../services/seoService';
 
 interface DsaPageProps {
   initialTopicId?: string;
@@ -62,6 +63,42 @@ export const DsaPage: React.FC<DsaPageProps> = ({ initialTopicId, onNavigate }) 
       setSelectedTopicId(initialTopicId);
     }
   }, [initialTopicId]);
+
+  useEffect(() => {
+    if (!selectedTopicId) return;
+    const topic = DSA_TOPICS.find((t) => t.id === selectedTopicId);
+    if (!topic) return;
+
+    const rawTitle = `${topic.name} (${topic.difficulty}) — DSA Guide | Codevaible`;
+    const title = rawTitle.length > 60 ? `${topic.name} — DSA Guide | Codevaible` : rawTitle;
+    const baseDesc = `${topic.shortDesc} Best: ${topic.timeComplexity.best}, Worst: ${topic.timeComplexity.worst}. Interactive DSA lesson & code lab.`;
+    const description =
+      baseDesc.length < 120
+        ? `${baseDesc} Practice step-by-step in browser on Codevaible.`
+        : baseDesc.length > 160
+        ? `${baseDesc.slice(0, 157)}...`
+        : baseDesc;
+
+    updatePageSEO({
+      title: title.slice(0, 60),
+      description,
+      canonicalPath: `/dsa/${topic.id}`,
+      ogType: 'article',
+      breadcrumbs: [
+        { name: 'Home', path: '/' },
+        { name: 'DSA', path: '/dsa' },
+        { name: topic.name, path: `/dsa/${topic.id}` },
+      ],
+      schema: {
+        '@context': 'https://schema.org',
+        '@type': 'TechArticle',
+        headline: topic.name,
+        description,
+        proficiencyLevel: topic.difficulty,
+        author: { '@type': 'Organization', name: 'Codevaible' },
+      },
+    });
+  }, [selectedTopicId]);
 
   // Filter topics
   const filteredTopics = DSA_TOPICS.filter(t => {

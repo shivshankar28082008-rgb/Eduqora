@@ -19,10 +19,6 @@ export const STRUCTURE_TAGS: HtmlTagItem[] = [
 <head>
   <meta charset="UTF-8">
   <title>HTML5 Standards Mode Example</title>
-  <style>
-    body { font-family: system-ui, sans-serif; padding: 20px; line-height: 1.6; }
-    .box { background: #e0e7ff; color: #3730a3; padding: 12px; border-radius: 8px; font-weight: 500; }
-  </style>
 </head>
 <body>
   <h2>Standards Mode Active</h2>
@@ -98,10 +94,6 @@ export const STRUCTURE_TAGS: HtmlTagItem[] = [
 <head>
   <meta charset="UTF-8">
   <title>Root Element Demo</title>
-  <style>
-    body { font-family: sans-serif; padding: 24px; background: #f8fafc; }
-    .badge { display: inline-block; background: #22c55e; color: white; padding: 4px 10px; border-radius: 99px; font-size: 12px; font-weight: bold; }
-  </style>
 </head>
 <body>
   <span class="badge">lang="hi" active</span>
@@ -162,9 +154,6 @@ export const STRUCTURE_TAGS: HtmlTagItem[] = [
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Head Section Mastery</title>
-  <style>
-    .card { background: #312e81; color: #e0e7ff; padding: 20px; border-radius: 12px; font-family: sans-serif; }
-  </style>
 </head>
 <body>
   <div class="card">
@@ -221,7 +210,7 @@ export const STRUCTURE_TAGS: HtmlTagItem[] = [
   <meta charset="UTF-8">
   <title>Codevaible — Master Modern Full-Stack Web Development</title>
 </head>
-<body style="font-family: system-ui; padding: 24px;">
+<body>
   <h2>Check the Browser Tab Title!</h2>
   <p>The &lt;title&gt; element defines: <strong>Codevaible — Master Modern Full-Stack Web Development</strong></p>
   <p>Search engines use this as the primary blue clickable headline in search rankings.</p>
@@ -278,7 +267,7 @@ export const STRUCTURE_TAGS: HtmlTagItem[] = [
   <meta property="og:type" content="website">
   <title>Meta Tag Explorer</title>
 </head>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h3>Meta Tags Loaded</h3>
   <ul>
     <li><strong>Charset:</strong> UTF-8 (supports all international emojis & symbols: 🚀 💻 🎉)</li>
@@ -338,7 +327,7 @@ export const STRUCTURE_TAGS: HtmlTagItem[] = [
   <!-- Favicon link -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚀</text></svg>">
 </head>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h3>External Assets Linked</h3>
   <p>The &lt;link&gt; element connects stylesheets, preconnects CDN domains, and sets tab favicons.</p>
 </body>`,
@@ -392,7 +381,7 @@ export const STRUCTURE_TAGS: HtmlTagItem[] = [
   <base href="https://images.unsplash.com/" target="_blank">
   <title>Base Tag Demo</title>
 </head>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h3>Base URL Demonstration</h3>
   <p>All relative paths resolve against <code>https://images.unsplash.com/</code> and open in new tabs:</p>
   <a href="photo-1517694712202-14dd9538aa97?w=300">Click to Open Unsplash Image in New Window</a>
@@ -454,7 +443,7 @@ export const STRUCTURE_TAGS: HtmlTagItem[] = [
     .gradient-card h2 { margin: 0 0 8px 0; }
   </style>
 </head>
-<body style="padding: 20px;">
+<body>
   <div class="gradient-card">
     <h2>Styled with &lt;style&gt;</h2>
     <p>Internal CSS declared directly inside the document &lt;head&gt;!</p>
@@ -519,10 +508,10 @@ export const STRUCTURE_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['src', 'type', 'async', 'defer', 'crossorigin', 'integrity', 'nomodule'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h2>Interactive JavaScript Demo</h2>
   <p id="counter-text">Current Count: 0</p>
-  <button id="count-btn" style="padding: 8px 16px; background: #4f46e5; color: white; border: none; border-radius: 6px; cursor: pointer;">
+  <button id="count-btn">
     Increment Counter
   </button>
 
@@ -587,14 +576,14 @@ export const STRUCTURE_TAGS: HtmlTagItem[] = [
     supportedAttributes: ['Global attributes'],
     exampleCode: `<!DOCTYPE html>
 <html>
-<body style="font-family: sans-serif; padding: 20px;">
+<body>
   <h2>Web Application Screen</h2>
   <div id="app">
     <p>JavaScript is active! Interactive features are functional.</p>
   </div>
 
   <noscript>
-    <div style="background: #fee2e2; border: 1px solid #ef4444; color: #991b1b; padding: 16px; border-radius: 8px;">
+    <div>
       <strong>JavaScript Disabled:</strong> For full interactive functionality, please enable JavaScript in your browser settings.
     </div>
   </noscript>
@@ -649,14 +638,14 @@ export const STRUCTURE_TAGS: HtmlTagItem[] = [
   <meta charset="UTF-8">
   <title>Body Element Demo</title>
 </head>
-<body style="margin: 0; font-family: system-ui; background: #0f172a; color: #f8fafc; padding: 40px;">
+<body>
   <header>
-    <h1 style="color: #818cf8; margin-top: 0;">Inside the &lt;body&gt;</h1>
+    <h1>Inside the &lt;body&gt;</h1>
   </header>
   <main>
     <p>Everything rendered inside this window lives inside the document &lt;body&gt; container.</p>
   </main>
-  <footer style="margin-top: 40px; font-size: 12px; color: #94a3b8;">
+  <footer>
     &copy; Codevaible Coding Lab
   </footer>
 </body>

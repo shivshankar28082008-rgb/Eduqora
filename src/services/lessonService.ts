@@ -99,13 +99,10 @@ export const lessonService = {
 
   getLanguageProgress(languageId: LanguageId): number {
     const progress = storageService.getProgress();
-    if (progress.languageProgress[languageId] !== undefined) {
-      return progress.languageProgress[languageId];
-    }
     const all = this.getLessonsByLanguage(languageId);
     if (all.length === 0) return 0;
     const done = all.filter(l => progress.completedLessons.includes(l.id)).length;
-    return Math.round((done / all.length) * 100);
+    return Math.min(100, Math.round((done / all.length) * 100));
   },
 
   setLastVisited(languageId: LanguageId, lessonId: string, title: string): void {

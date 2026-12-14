@@ -25,6 +25,7 @@ import {
 } from '../utils/authValidation';
 import { Logo } from '../components/Logo';
 import { useToast } from '../components/Toast';
+import { withTimeout, isOfflineError, useOnlineStatus } from '../utils/asyncHelpers';
 
 export const SignupPage: React.FC = () => {
   const navigate = useNavigate();
@@ -55,6 +56,7 @@ export const SignupPage: React.FC = () => {
   const [unauthorizedDomain, setUnauthorizedDomain] = useState<string | null>(null);
   const [verificationEmailSentTo, setVerificationEmailSentTo] = useState<string | null>(null);
   const [isResending, setIsResending] = useState(false);
+  const isOnline = useOnlineStatus();
 
   useEffect(() => {
     if (authRedirectError) {
@@ -90,7 +92,13 @@ export const SignupPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting || isGoogleLoading) return;
     setErrorMsg(null);
+
+    if (!isOnline) {
+      setErrorMsg('You are currently offline. Please reconnect to create your account.');
+      return;
+    }
 
     const nameErr = validateFullName(fullName);
     if (nameErr) return setErrorMsg(nameErr);
@@ -110,13 +118,17 @@ export const SignupPage: React.FC = () => {
 
     setIsSubmitting(true);
     try {
-      const result = await signUp({
-        fullName,
-        username: normalizeUsername(username),
-        email,
-        password,
-        confirmPassword,
-      });
+      const result = await withTimeout(
+        signUp({
+          fullName,
+          username: normalizeUsername(username),
+          email,
+          password,
+          confirmPassword,
+        }),
+        15000,
+        'Account creation timed out. Please check your connection and try again.'
+      );
 
       if (result.needsEmailVerification) {
         setVerificationEmailSentTo(email.trim().toLowerCase());
@@ -136,30 +148,53 @@ export const SignupPage: React.FC = () => {
         : safeRedirect || '/dashboard';
       navigate(target, { replace: true });
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Registration failed. Please check your details.');
+      setErrorMsg(
+        isOfflineError(err)
+          ? 'Connection lost during sign-up. Please reconnect and try again.'
+          : err?.message || 'Registration failed. Please check your details.'
+      );
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleResend = async () => {
-    if (!verificationEmailSentTo) return;
+    if (!verificationEmailSentTo || isResending) return;
     setIsResending(true);
     try {
-      await resendVerificationEmail(verificationEmailSentTo);
+      await withTimeout(
+        resendVerificationEmail(verificationEmailSentTo),
+        15000,
+        'Verification email request timed out. Please try again.'
+      );
       toast('Verification email resent! Check your inbox.', undefined, 'success');
     } catch (err: any) {
-      toast(err?.message || 'Could not resend verification email.', undefined, 'error');
+      toast(
+        isOfflineError(err)
+          ? 'You appear to be offline. Reconnect and try again.'
+          : err?.message || 'Could not resend verification email.',
+        undefined,
+        'error'
+      );
     } finally {
       setIsResending(false);
     }
   };
 
   const handleGoogleSignup = async () => {
+    if (isGoogleLoading || isSubmitting) return;
     setErrorMsg(null);
+    if (!isOnline) {
+      setErrorMsg('You are currently offline. Please reconnect to sign up with Google.');
+      return;
+    }
     setIsGoogleLoading(true);
     try {
-      const fbUser = await signInWithFirebaseGoogle();
+      const fbUser = await withTimeout(
+        signInWithFirebaseGoogle(),
+        20000,
+        'Google sign-up timed out. Please check your connection and try again.'
+      );
       if (!fbUser) {
         if (firebaseService.isGoogleRedirectPending()) {
           return;
@@ -179,7 +214,11 @@ export const SignupPage: React.FC = () => {
         : safeRedirect || '/dashboard';
       navigate(target, { replace: true });
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Could not sign up with Google.');
+      setErrorMsg(
+        isOfflineError(err)
+          ? 'Connection issue detected. Reconnect and try signing up with Google again.'
+          : err?.message || 'Could not sign up with Google.'
+      );
     } finally {
       if (!firebaseService.isGoogleRedirectPending()) {
         setIsGoogleLoading(false);
@@ -272,7 +311,8 @@ export const SignupPage: React.FC = () => {
         <button
           type="button"
           onClick={handleGoogleSignup}
-          disabled={isGoogleLoading}
+          disabled={isGoogleLoading || isSubmitting}
+          aria-busy={isGoogleLoading}
           className="w-full min-h-[44px] py-2.5 px-4 mb-5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-sm font-semibold flex items-center justify-center gap-2.5 transition shadow-2xs disabled:opacity-50"
         >
           <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -472,7 +512,8 @@ export const SignupPage: React.FC = () => {
 
           <button
             type="submit"
-            disabled={isSubmitting || loading}
+            disabled={isSubmitting || isGoogleLoading || loading}
+            aria-busy={isSubmitting}
             className="w-full min-h-[46px] py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md shadow-indigo-500/20 transition disabled:opacity-50 flex items-center justify-center gap-2 mt-2"
           >
             {isSubmitting ? (

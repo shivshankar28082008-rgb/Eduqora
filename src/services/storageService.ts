@@ -17,15 +17,17 @@ const LEGACY_KEYS = {
   THEME: 'eduqora_theme',
 };
 
+const PROGRESS_MIGRATION_KEY = 'codevaible_progress_v2';
+
 const DEFAULT_USER: UserProfile = {
   id: 'usr_codevaible_demo',
   name: 'Codevaible Learner',
   email: 'learner@codevaible.in',
-  level: 3,
-  xp: 380,
-  streak: 5,
+  level: 1,
+  xp: 0,
+  streak: 0,
   lastActiveDate: new Date().toISOString().split('T')[0],
-  joinedDate: '2026-01-15',
+  joinedDate: new Date().toISOString().split('T')[0],
   settings: {
     theme: 'light',
     editorFontSize: 14,
@@ -35,19 +37,15 @@ const DEFAULT_USER: UserProfile = {
 };
 
 const DEFAULT_PROGRESS: UserProgress = {
-  completedLessons: ['html-intro', 'html-document-structure', 'css-intro'],
-  completedChallenges: ['html-intro'],
-  lastVisitedLesson: {
-    languageId: 'html',
-    lessonId: 'html-headings-paragraphs',
-    title: 'Headings & Paragraphs',
-  },
+  completedLessons: [],
+  completedChallenges: [],
+  lastVisitedLesson: undefined,
   languageProgress: {
-    html: 35,
-    css: 20,
-    javascript: 15,
-    python: 10,
-    sql: 15,
+    html: 0,
+    css: 0,
+    javascript: 0,
+    python: 0,
+    sql: 0,
     c: 0,
     cpp: 0,
     java: 0,
@@ -58,32 +56,7 @@ const DEFAULT_PROGRESS: UserProgress = {
   },
 };
 
-const DEFAULT_ACTIVITIES: ActivityItem[] = [
-  {
-    id: 'act-1',
-    timestamp: Date.now() - 3600000 * 4,
-    type: 'lesson_completed',
-    title: 'Completed HTML Document Structure',
-    detail: 'Understood <!DOCTYPE html>, head metadata, and body elements.',
-    xpGained: 10,
-  },
-  {
-    id: 'act-2',
-    timestamp: Date.now() - 3600000 * 18,
-    type: 'project_created',
-    title: 'Created Modern Calculator Project',
-    detail: 'Initialized calculator app with HTML/CSS/JS in Code Lab.',
-    xpGained: 50,
-  },
-  {
-    id: 'act-3',
-    timestamp: Date.now() - 86400000,
-    type: 'streak_maintained',
-    title: 'Maintained 5-Day Learning Streak',
-    detail: 'Logged in and completed practice on consecutive days.',
-    xpGained: 20,
-  },
-];
+const DEFAULT_ACTIVITIES: ActivityItem[] = [];
 
 function seedDefaultProjects(): Project[] {
   return PROJECT_TEMPLATES.map((tmpl, idx) => ({
@@ -125,9 +98,31 @@ export const storageService = {
 
   getProgress(): UserProgress {
     try {
+      const migrated = localStorage.getItem(PROGRESS_MIGRATION_KEY) === '1';
       const data = localStorage.getItem(KEYS.PROGRESS) || localStorage.getItem(LEGACY_KEYS.PROGRESS);
-      if (data) return JSON.parse(data);
+      if (data) {
+        const parsed = JSON.parse(data) as UserProgress;
+        const isLegacySeed =
+          !migrated &&
+          Array.isArray(parsed?.completedLessons) &&
+          parsed.completedLessons.length === 3 &&
+          parsed.completedLessons[0] === 'html-intro' &&
+          parsed.completedLessons[1] === 'html-document-structure' &&
+          parsed.completedLessons[2] === 'css-intro' &&
+          parsed.languageProgress?.html === 35;
+
+        if (isLegacySeed) {
+          localStorage.setItem(KEYS.PROGRESS, JSON.stringify(DEFAULT_PROGRESS));
+          localStorage.setItem(PROGRESS_MIGRATION_KEY, '1');
+          return DEFAULT_PROGRESS;
+        }
+        if (!migrated) {
+          localStorage.setItem(PROGRESS_MIGRATION_KEY, '1');
+        }
+        return parsed;
+      }
       localStorage.setItem(KEYS.PROGRESS, JSON.stringify(DEFAULT_PROGRESS));
+      localStorage.setItem(PROGRESS_MIGRATION_KEY, '1');
       return DEFAULT_PROGRESS;
     } catch {
       return DEFAULT_PROGRESS;

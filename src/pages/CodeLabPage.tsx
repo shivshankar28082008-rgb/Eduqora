@@ -40,6 +40,7 @@ import { CodeEditor } from '../components/CodeEditor';
 import { LivePreview, PreviewLayoutMode } from '../components/LivePreview';
 import { useToast } from '../components/Toast';
 import { LanguageIcon } from '../components/LanguageIcon';
+import { CodeLabSkeleton } from '../components/loading/Skeletons';
 import { Project, ProjectFile, LanguageId, ConsoleOutputMessage } from '../types';
 
 const renderFileIcon = (fileName: string) => {
@@ -59,10 +60,47 @@ const renderFileIcon = (fileName: string) => {
   return <FileText className="w-3.5 h-3.5 text-slate-400" />;
 };
 
+const ACTIVE_WORKSPACE_KEY = 'codevaible-active-codelab-workspace';
+
+interface SavedWorkspaceState {
+  project: Project;
+  activeFileId: string;
+  stdinInput?: string;
+}
+
+function readSavedWorkspace(): SavedWorkspaceState | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_WORKSPACE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SavedWorkspaceState;
+    if (
+      parsed &&
+      parsed.project &&
+      Array.isArray(parsed.project.files) &&
+      parsed.project.files.length > 0 &&
+      (parsed.project.language === 'html' || parsed.project.language === 'css')
+    ) {
+      return parsed;
+    }
+  } catch {
+    // ignore malformed workspace JSON
+  }
+  return null;
+}
+
+function writeSavedWorkspace(state: SavedWorkspaceState): void {
+  try {
+    localStorage.setItem(ACTIVE_WORKSPACE_KEY, JSON.stringify(state));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 interface CodeLabPageProps {
   projectId?: string;
   templateId?: string;
   initialLang?: LanguageId;
+  hasExplicitLang?: boolean;
   onNavigate: (route: string) => void;
 }
 
@@ -70,6 +108,7 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
   projectId,
   templateId,
   initialLang = 'html',
+  hasExplicitLang = false,
   onNavigate,
 }) => {
   const { toast } = useToast();
@@ -160,11 +199,15 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
     }
   };
 
-  // Load project or initialize from draft/template/blank
+  // Load project or restore active workspace across navigation
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const isDraftHandoff = params.get('draft') === '1';
+    const explicitLangParam = (hasExplicitLang ? initialLang : params.get('lang')) as LanguageId | null;
+    const targetExplicitLang = explicitLangParam === 'css' ? 'css' : explicitLangParam === 'html' ? 'html' : null;
     let currentProj: Project | undefined;
+    let restoredActiveFileId: string | undefined;
+    let restoredStdin: string | undefined;
 
     if (isDraftHandoff) {
       try {
@@ -188,10 +231,11 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
               createdAt: Date.now(),
               updatedAt: Date.now(),
             };
+            sessionStorage.removeItem('codevaible-draft-handoff');
           }
         }
       } catch {
-        // Fallback to blank project if draft payload is malformed
+        // Fallback if draft payload is malformed
       }
     }
 
@@ -202,6 +246,15 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
     }
 
     if (!currentProj) {
+      const saved = readSavedWorkspace();
+      if (saved && (!targetExplicitLang || saved.project.language === targetExplicitLang)) {
+        currentProj = saved.project;
+        restoredActiveFileId = saved.activeFileId;
+        restoredStdin = saved.stdinInput;
+      }
+    }
+
+    if (!currentProj) {
       const safeLang = (initialLang === 'css') ? 'css' : 'html';
       currentProj = projectService.createBlankProject('Codevaible Web Project', safeLang);
     } else if (currentProj.language !== 'html' && currentProj.language !== 'css') {
@@ -209,14 +262,47 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
     }
 
     setProject(currentProj);
+    let nextActiveFileId = '';
     if (currentProj.files.length > 0) {
-      const entry = currentProj.files.find(f => f.isEntry) || currentProj.files[0];
+      const matchedSavedFile = restoredActiveFileId
+        ? currentProj.files.find(f => f.id === restoredActiveFileId)
+        : undefined;
+      const entry = matchedSavedFile || currentProj.files.find(f => f.isEntry) || currentProj.files[0];
+      nextActiveFileId = entry.id;
       setActiveFileId(entry.id);
     }
+    if (restoredStdin !== undefined) {
+      setStdinInput(restoredStdin);
+    }
+
+    writeSavedWorkspace({
+      project: currentProj,
+      activeFileId: nextActiveFileId,
+      stdinInput: restoredStdin !== undefined ? restoredStdin : stdinInput,
+    });
 
     // Auto-run initially
     runProject(currentProj);
-  }, [projectId, templateId, initialLang, location.search]);
+  }, [projectId, templateId, initialLang, hasExplicitLang, location.search]);
+
+  // Continuously persist active Code Lab edits so navigating to another section never loses code
+  useEffect(() => {
+    if (!project || !activeFileId) return;
+    const stamped: Project = { ...project, updatedAt: Date.now() };
+    writeSavedWorkspace({
+      project: stamped,
+      activeFileId,
+      stdinInput,
+    });
+
+    const savedProjects = storageService.getProjects();
+    const idx = savedProjects.findIndex(p => p.id === stamped.id);
+    if (idx >= 0) {
+      const next = [...savedProjects];
+      next[idx] = stamped;
+      storageService.saveProjects(next);
+    }
+  }, [project, activeFileId, stdinInput]);
 
   // Global Ctrl/Cmd + Enter shortcut to run code inside Code Lab
   useEffect(() => {
@@ -588,6 +674,10 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
   };
 
   const activeFile = project?.files.find(f => f.id === activeFileId) || project?.files[0];
+
+  if (!project) {
+    return <CodeLabSkeleton />;
+  }
 
   return (
     <div className={`flex flex-col w-full ${isFullscreen ? 'fixed inset-0 z-50 bg-[#090d16]' : 'h-[calc(100dvh-57px)] sm:h-[calc(100dvh-64px)] max-h-[calc(100dvh-57px)] sm:max-h-[calc(100dvh-64px)] bg-[#090d16] text-[#f1f5f9]'}`}>

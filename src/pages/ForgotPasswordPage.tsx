@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Mail, ArrowLeft, CheckCircle2, AlertCircle, Loader2, KeyRound } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { validateEmail } from '../utils/authValidation';
+import { withTimeout, isOfflineError, useOnlineStatus } from '../utils/asyncHelpers';
 import { Logo } from '../components/Logo';
 
 export const ForgotPasswordPage: React.FC = () => {
@@ -11,10 +12,17 @@ export const ForgotPasswordPage: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
+  const isOnline = useOnlineStatus();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setErrorMsg(null);
+
+    if (!isOnline) {
+      setErrorMsg('You are currently offline. Please reconnect to request a password reset link.');
+      return;
+    }
 
     const emailErr = validateEmail(email);
     if (emailErr) {
@@ -24,10 +32,18 @@ export const ForgotPasswordPage: React.FC = () => {
 
     setIsSubmitting(true);
     try {
-      await sendPasswordReset(email.trim());
+      await withTimeout(
+        sendPasswordReset(email.trim()),
+        15000,
+        'Password reset request timed out. Please try again.'
+      );
       setSentTo(email.trim().toLowerCase());
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Unable to send password reset email.');
+      setErrorMsg(
+        isOfflineError(err)
+          ? 'Connection lost while sending recovery email. Please reconnect and try again.'
+          : err?.message || 'Unable to send password reset email.'
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -104,6 +120,7 @@ export const ForgotPasswordPage: React.FC = () => {
             <button
               type="submit"
               disabled={isSubmitting || loading}
+              aria-busy={isSubmitting}
               className="w-full min-h-[46px] py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md shadow-indigo-500/20 transition disabled:opacity-50 flex items-center justify-center gap-2"
             >
               {isSubmitting ? (

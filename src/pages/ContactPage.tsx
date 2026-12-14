@@ -8,9 +8,11 @@ import {
   Sparkles,
   Loader2,
   AlertTriangle,
+  RefreshCw,
 } from 'lucide-react';
 import { useToast } from '../components/Toast';
 import { storageService } from '../services/storageService';
+import { isOfflineError, useOnlineStatus } from '../utils/asyncHelpers';
 
 interface ContactPageProps {
   onNavigate: (route: string) => void;
@@ -28,9 +30,9 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
+  const isOnline = useOnlineStatus();
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitMessage = async () => {
     if (isSubmitting) return;
 
     const cleanName = name.trim();
@@ -42,12 +44,23 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
       return;
     }
 
+    if (!isOnline) {
+      const offlineMsg = 'You are currently offline. Reconnect to the internet and try sending again.';
+      setSubmitError(offlineMsg);
+      toast(offlineMsg, undefined, 'error');
+      return;
+    }
+
     setIsSubmitting(true);
     setSubmitError(null);
+
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 12000);
 
     try {
       const response = await fetch('https://api.web3forms.com/submit', {
         method: 'POST',
+        signal: controller.signal,
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json',
@@ -79,12 +92,23 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
       setSubmitted(true);
       toast('Thank you! Your message has been sent successfully.', undefined, 'success');
     } catch (err: any) {
-      const errMsg = err?.message || 'Failed to send message. Please check your connection and retry.';
+      const isAborted = err?.name === 'AbortError';
+      const errMsg = isAborted
+        ? 'Request timed out. Please check your connection and retry.'
+        : isOfflineError(err)
+        ? 'You appear to be offline. Reconnect and retry sending your message.'
+        : err?.message || 'Failed to send message. Please check your connection and retry.';
       setSubmitError(errMsg);
       toast(errMsg, undefined, 'error');
     } finally {
+      window.clearTimeout(timeoutId);
       setIsSubmitting(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitMessage();
   };
 
   return (
@@ -203,9 +227,23 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
               />
 
               {submitError && (
-                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-200 flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{submitError}</span>
+                <div
+                  role="alert"
+                  className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-200 flex flex-wrap items-center justify-between gap-2.5"
+                >
+                  <div className="flex items-start gap-2 min-w-0">
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{submitError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={submitMessage}
+                    disabled={isSubmitting}
+                    className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition disabled:opacity-50"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    Retry
+                  </button>
                 </div>
               )}
 
@@ -297,7 +335,8 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-semibold shadow-xs transition"
+                aria-busy={isSubmitting}
+                className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-semibold shadow-xs transition"
               >
                 {isSubmitting ? (
                   <>

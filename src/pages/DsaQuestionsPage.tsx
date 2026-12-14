@@ -29,6 +29,7 @@ import { DSA_QUESTIONS_DATA } from '../data/dsaQuestionsData';
 import { DsaQuestionItem, DsaQuestionType } from '../types/dsaQuestionTypes';
 import { storageService } from '../services/storageService';
 import { useToast } from '../components/Toast';
+import { updatePageSEO } from '../services/seoService';
 
 interface DsaQuestionsPageProps {
   initialQuestionId?: string;
@@ -73,7 +74,7 @@ export const DsaQuestionsPage: React.FC<DsaQuestionsPageProps> = ({ initialQuest
   const [showSolution, setShowSolution] = useState<boolean>(false);
   const [copiedSolution, setCopiedSolution] = useState<boolean>(false);
 
-  // Sync state when question changes
+  // Sync state & SEO when question changes
   useEffect(() => {
     setUserCode(currentQ.starterCode || '');
     setCodeOutput('');
@@ -83,7 +84,37 @@ export const DsaQuestionsPage: React.FC<DsaQuestionsPageProps> = ({ initialQuest
     setHasCheckedAnswer(false);
     setShowHintIndex(null);
     setShowSolution(false);
-  }, [currentQ.id]);
+
+    const rawTitle = `${currentQ.title} — DSA Problem | Codevaible`;
+    const title = rawTitle.length > 60 ? `${currentQ.title.slice(0, 38)} — DSA | Codevaible` : rawTitle;
+    const rawDesc = `${currentQ.difficulty} ${currentQ.categoryLabel} challenge: ${currentQ.statement.replace(/\s+/g, ' ').trim()}`;
+    const description =
+      rawDesc.length > 160
+        ? `${rawDesc.slice(0, 157)}...`
+        : rawDesc.length < 120
+        ? `${rawDesc} Run automated tests and learn optimal DSA patterns on Codevaible.`
+        : rawDesc;
+
+    updatePageSEO({
+      title: title.slice(0, 60),
+      description: description.slice(0, 160),
+      canonicalPath: `/dsa-questions/${currentQ.id}`,
+      ogType: 'article',
+      breadcrumbs: [
+        { name: 'Home', path: '/' },
+        { name: 'DSA Questions', path: '/dsa-questions' },
+        { name: currentQ.title, path: `/dsa-questions/${currentQ.id}` },
+      ],
+      schema: {
+        '@context': 'https://schema.org',
+        '@type': 'TechArticle',
+        headline: currentQ.title,
+        description: description.slice(0, 160),
+        proficiencyLevel: currentQ.difficulty,
+        author: { '@type': 'Organization', name: 'Codevaible' },
+      },
+    });
+  }, [currentQ.id, currentQ.title, currentQ.difficulty, currentQ.categoryLabel, currentQ.statement]);
 
   // Filter list
   const filteredQuestions = DSA_QUESTIONS_DATA.filter(q => {

@@ -12,6 +12,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { validateEmail } from '../utils/authValidation';
 import { Logo } from '../components/Logo';
+import { BrandedLoader } from '../components/loading/BrandedLoader';
 import { useToast } from '../components/Toast';
 
 export const VerifyEmailPage: React.FC = () => {
@@ -46,6 +47,7 @@ export const VerifyEmailPage: React.FC = () => {
     : '/dashboard';
 
   const handleRefreshCheck = async () => {
+    if (isChecking) return;
     setStatusError(null);
     setIsChecking(true);
     try {
@@ -65,6 +67,7 @@ export const VerifyEmailPage: React.FC = () => {
 
   const handleResend = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isResending) return;
     setStatusError(null);
     setResendOk(false);
 
@@ -94,12 +97,11 @@ export const VerifyEmailPage: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="min-h-[55vh] flex flex-col items-center justify-center px-4">
-        <Loader2 className="w-7 h-7 text-indigo-600 dark:text-indigo-400 animate-spin mb-3" />
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Checking verification status...
-        </p>
-      </div>
+      <BrandedLoader
+        variant="inline"
+        message="Loading your workspace..."
+        submessage="Checking email verification status"
+      />
     );
   }
 

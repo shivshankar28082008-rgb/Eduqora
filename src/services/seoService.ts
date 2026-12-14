@@ -116,12 +116,14 @@ export function updatePageSEO(metadata: PageMetadata): void {
   updateMetaProperty('og:type', metadata.ogType || 'website');
   updateMetaProperty('og:image', absoluteOgImage);
   updateMetaProperty('og:image:secure_url', absoluteOgImage);
+  updateMetaProperty('og:image:alt', metadata.title);
 
   // 7. Twitter / X Card Tags
   updateMetaName('twitter:card', 'summary_large_image');
   updateMetaName('twitter:title', metadata.title);
   updateMetaName('twitter:description', metadata.description);
   updateMetaName('twitter:image', absoluteOgImage);
+  updateMetaName('twitter:image:alt', metadata.title);
   updateMetaName('twitter:url', canonicalUrl);
 
   // 8. Dynamic JSON-LD Structured Data (Page Schema + BreadcrumbList)
@@ -176,6 +178,23 @@ export function getRouteMetadata(pathParts: string[]): PageMetadata {
       keywords: 'Codevaible, coding learning lab, learn HTML5 CSS3, online code editor, live HTML compiler, DSA visualizer, coding projects',
       ogType: 'website',
       breadcrumbs: [{ name: 'Home', path: '/' }],
+      schema: {
+        '@type': 'CollectionPage',
+        'name': 'Codevaible Coding Learning Lab',
+        'url': `${PRIMARY_ORIGIN}/`,
+        'description': 'Interactive coding education platform featuring structured courses, a browser-based Code Lab compiler, visual DSA guides, and coding games.',
+        'mainEntity': {
+          '@type': 'ItemList',
+          'itemListElement': [
+            { '@type': 'ListItem', 'position': 1, 'name': 'Code Lab IDE', 'url': `${PRIMARY_ORIGIN}/code-lab` },
+            { '@type': 'ListItem', 'position': 2, 'name': 'Interactive Courses', 'url': `${PRIMARY_ORIGIN}/learn` },
+            { '@type': 'ListItem', 'position': 3, 'name': 'HTML5 Reference', 'url': `${PRIMARY_ORIGIN}/html-reference` },
+            { '@type': 'ListItem', 'position': 4, 'name': 'DSA Visualizer', 'url': `${PRIMARY_ORIGIN}/dsa` },
+            { '@type': 'ListItem', 'position': 5, 'name': 'AI Coding Agent', 'url': `${PRIMARY_ORIGIN}/ai-agent` },
+            { '@type': 'ListItem', 'position': 6, 'name': 'Game Zone', 'url': `${PRIMARY_ORIGIN}/game-zone` },
+          ],
+        },
+      },
     };
   }
 
@@ -444,7 +463,7 @@ export function getRouteMetadata(pathParts: string[]): PageMetadata {
     case 'quizzes':
       return {
         title: 'Course-Wise Timed Coding & DSA Quizzes (30s) | Codevaible',
-        description: 'Select any course (HTML5, CSS3, JavaScript, Python, SQL, C, C++, Java, or DSA) and answer timed 30-second conceptual questions with instant explanations and XP.',
+        description: 'Select HTML5, CSS3, JavaScript, Python, SQL, C, C++, Java, or DSA and solve timed 30-second conceptual questions with instant explanations and XP.',
         canonicalPath: '/quiz',
         keywords: 'programming quiz, html quiz, css quiz, javascript quiz, python quiz, sql quiz, dsa quiz, timed coding quiz, codevaible',
         breadcrumbs: [
@@ -462,8 +481,8 @@ export function getRouteMetadata(pathParts: string[]): PageMetadata {
     case 'agent':
     case 'ai':
       return {
-        title: 'Codevaible AI Coding Agent – Generate & Run Code Live | Codevaible',
-        description: 'Build full HTML/CSS/JS web apps, Python scripts, C/C++ algorithms, and SQL queries with the Codevaible AI Coding Agent, complete with live sandbox execution and auto-fix.',
+        title: 'AI Coding Agent – Generate & Run Code | Codevaible',
+        description: 'Generate HTML/CSS/JS apps, Python, C/C++, and SQL code with the Codevaible AI Coding Agent, complete with live sandbox execution and auto-fix.',
         canonicalPath: '/ai-agent',
         keywords: 'ai code generator, ai coding agent, build html css js with ai, python ai generator, codevaible ai agent',
         breadcrumbs: [
@@ -489,7 +508,7 @@ export function getRouteMetadata(pathParts: string[]): PageMetadata {
     case 'gamezone':
       return {
         title: 'Game Zone – Bug Hunter & 12 Coding Games | Codevaible',
-        description: 'Play 12 interactive coding games up to Level 10 including Bug Hunter, SQL Query Quest, Regex Detective, Binary Blitz, HTML Balloon, CSS Color Master, JS, Python, C, C++, DSA Race, and Code Maze.',
+        description: 'Play 12 interactive coding games up to Level 10 including Bug Hunter, SQL Query Quest, Regex Detective, Binary Blitz, HTML Balloon, and DSA Race.',
         canonicalPath: '/game-zone',
         keywords: 'bug hunter game, sql query game, regex game, binary bitwise game, coding games, html balloon challenge, css flexbox game, python puzzle, dsa race, codevaible game zone',
         breadcrumbs: [
@@ -564,7 +583,7 @@ export function getRouteMetadata(pathParts: string[]): PageMetadata {
     case 'privacy-policy':
     case 'privacy':
       return {
-        title: 'Privacy Policy | Codevaible',
+        title: 'Privacy Policy & Ad Disclosures | Codevaible',
         description: 'Read the Codevaible Privacy Policy covering guest local storage, optional account data, Web3Forms contact inquiries, and Google AdSense advertising cookies.',
         canonicalPath: '/privacy-policy',
         keywords: 'codevaible privacy policy, google adsense privacy, cookies, data protection',
@@ -601,7 +620,7 @@ export function getRouteMetadata(pathParts: string[]): PageMetadata {
     case 'cookie-policy':
     case 'cookies':
       return {
-        title: 'Cookie Policy | Codevaible',
+        title: 'Cookie & Storage Policy | Codevaible',
         description: 'Learn how Codevaible uses essential storage, analytics, and Google AdSense advertising cookies, plus how to manage or opt out of cookies.',
         canonicalPath: '/cookie-policy',
         keywords: 'codevaible cookie policy, advertising cookies, dart cookie opt out',
@@ -618,8 +637,8 @@ export function getRouteMetadata(pathParts: string[]): PageMetadata {
 
     case 'disclaimer':
       return {
-        title: 'Disclaimer | Codevaible',
-        description: 'Educational content, Code Lab sandbox, AI output, and third-party advertising disclaimer for Codevaible Coding Learning Lab.',
+        title: 'Educational & Ad Disclaimer | Codevaible',
+        description: 'Read educational content, Code Lab sandbox, AI output, and third-party advertising disclaimers for Codevaible Coding Learning Lab.',
         canonicalPath: '/disclaimer',
         keywords: 'codevaible disclaimer, educational disclaimer, advertising disclosure',
         breadcrumbs: [

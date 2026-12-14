@@ -9,6 +9,7 @@ import {
 } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { formatSupabaseAuthError } from '../utils/authValidation';
+import { BrandedLoader } from '../components/loading/BrandedLoader';
 
 interface AuthCallbackPageProps {
   onProcessedUrl?: () => void;
@@ -133,18 +134,19 @@ export const AuthCallbackPage: React.FC<AuthCallbackPageProps> = ({ onProcessedU
     void processCallback();
   }, [navigate, isRecoveryMode, onProcessedUrl]);
 
+  if (status === 'processing') {
+    return (
+      <BrandedLoader
+        variant="inline"
+        message="Loading your workspace..."
+        submessage={message}
+      />
+    );
+  }
+
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
       <div className="max-w-md mx-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-8 shadow-sm text-center space-y-4">
-        {status === 'processing' && (
-          <>
-            <Loader2 className="w-8 h-8 text-indigo-600 dark:text-indigo-400 animate-spin mx-auto" />
-            <h1 className="text-lg font-bold text-slate-900 dark:text-white">
-              Verifying Link...
-            </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">{message}</p>
-          </>
-        )}
 
         {status === 'success' && (
           <>

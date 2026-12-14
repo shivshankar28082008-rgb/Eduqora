@@ -64,6 +64,9 @@ import { RegexDetectiveGame } from '../components/games/RegexDetectiveGame';
 import { BinaryBitBlitzGame } from '../components/games/BinaryBitBlitzGame';
 import { ArcadeCodingGameId } from '../data/arcadeGamesData';
 import { useToast } from '../components/Toast';
+import { LeaderboardRowsSkeleton } from '../components/loading/Skeletons';
+import { AsyncStatePanel } from '../components/loading/AsyncStatePanel';
+import { isOfflineError, useOnlineStatus, withTimeout } from '../utils/asyncHelpers';
 
 interface GameZonePageProps {
   onNavigate: (route: string) => void;
@@ -74,6 +77,7 @@ type ZoneTab = 'arcade' | 'levels' | 'badges-history' | 'leaderboard';
 export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
   const { toast } = useToast();
   const { isAuthenticated, isEmailVerified, firebaseUser, user } = useAuth();
+  const isOnline = useOnlineStatus();
   const navigate = useNavigate();
   const isLoggedIn = isAuthenticated && isEmailVerified;
   const activeUid = firebaseUser?.uid || user?.id || null;
@@ -156,31 +160,48 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
   ) => {
     setLbLoading(true);
     setLbError(null);
-    if (gameFilter === 'bug-hunter') {
-      const res = await bugHunterService.fetchLeaderboard({
-        timeframe,
-        pageSize: 20,
-        cursor: append ? lbCursor : null,
-      });
-      if (res.error) setLbError(res.error);
-      setBhLbEntries((prev) => (append ? [...prev, ...res.entries] : res.entries));
-      setBhOwnEntry(res.ownEntry);
-      setBhOwnRank(res.ownRank);
-      setLbCursor(res.lastDoc);
-      setLbHasMore(res.hasMore);
-    } else {
-      const htmlTf: 'weekly' | 'all' = timeframe === 'all' ? 'all' : 'weekly';
-      const res = await gameService.fetchLeaderboard({
-        timeframe: htmlTf,
-        pageSize: 15,
-        cursor: append ? lbCursor : null,
-      });
-      if (res.error) setLbError(res.error);
-      setLbEntries((prev) => (append ? [...prev, ...res.entries] : res.entries));
-      setLbCursor(res.lastDoc);
-      setLbHasMore(res.hasMore);
+    try {
+      if (gameFilter === 'bug-hunter') {
+        const res = await withTimeout(
+          bugHunterService.fetchLeaderboard({
+            timeframe,
+            pageSize: 20,
+            cursor: append ? lbCursor : null,
+          }),
+          12000,
+          'Leaderboard request timed out. Please try again.'
+        );
+        if (res.error) setLbError(res.error);
+        setBhLbEntries((prev) => (append ? [...prev, ...res.entries] : res.entries));
+        setBhOwnEntry(res.ownEntry);
+        setBhOwnRank(res.ownRank);
+        setLbCursor(res.lastDoc);
+        setLbHasMore(res.hasMore);
+      } else {
+        const htmlTf: 'weekly' | 'all' = timeframe === 'all' ? 'all' : 'weekly';
+        const res = await withTimeout(
+          gameService.fetchLeaderboard({
+            timeframe: htmlTf,
+            pageSize: 15,
+            cursor: append ? lbCursor : null,
+          }),
+          12000,
+          'Leaderboard request timed out. Please try again.'
+        );
+        if (res.error) setLbError(res.error);
+        setLbEntries((prev) => (append ? [...prev, ...res.entries] : res.entries));
+        setLbCursor(res.lastDoc);
+        setLbHasMore(res.hasMore);
+      }
+    } catch (err: any) {
+      setLbError(
+        isOfflineError(err)
+          ? 'You appear to be offline. Reconnect to view live leaderboard scores.'
+          : err?.message || 'Unable to load leaderboard right now.'
+      );
+    } finally {
+      setLbLoading(false);
     }
-    setLbLoading(false);
   };
 
   useEffect(() => {
@@ -1069,9 +1090,14 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
               </div>
 
               {lbError && (
-                <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300">
-                  Leaderboard notice: {lbError}
-                </div>
+                <AsyncStatePanel
+                  compact
+                  title={isOnline ? 'Leaderboard notice' : 'Offline — Leaderboard unavailable'}
+                  message={lbError}
+                  isOffline={!isOnline}
+                  onRetry={() => loadLeaderboard(lbGameFilter, lbTimeframe, false)}
+                  retryLabel="Retry Leaderboard"
+                />
               )}
 
               {/* Signed-In Student's Own Bug Hunter Rank Card */}
@@ -1101,9 +1127,7 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
 
               {lbGameFilter === 'bug-hunter' ? (
                 lbLoading && bhLbEntries.length === 0 ? (
-                  <div className="py-12 text-center text-xs text-slate-500">
-                    Loading Bug Hunter leaderboard rankings...
-                  </div>
+                  <LeaderboardRowsSkeleton />
                 ) : bhLbEntries.length === 0 ? (
                   <div className="py-12 text-center space-y-3 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
                     <Bug className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
@@ -1177,9 +1201,7 @@ export const GameZonePage: React.FC<GameZonePageProps> = ({ onNavigate }) => {
                   </div>
                 )
               ) : lbLoading && lbEntries.length === 0 ? (
-                <div className="py-12 text-center text-xs text-slate-500">
-                  Loading leaderboard rankings...
-                </div>
+                <LeaderboardRowsSkeleton />
               ) : lbEntries.length === 0 ? (
                 <div className="py-12 text-center space-y-3 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
                   <Trophy className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />

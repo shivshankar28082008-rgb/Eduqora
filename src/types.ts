@@ -39,6 +39,11 @@ export interface PracticeChallenge {
   domSelector?: string;
   domCheckProperty?: string;
   domExpectedValue?: string;
+  requiredPatterns?: Array<{
+    pattern: string;
+    label: string;
+    isRegex?: boolean;
+  }>;
 }
 
 export interface Lesson {

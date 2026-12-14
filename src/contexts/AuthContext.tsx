@@ -20,6 +20,7 @@ import {
   validateUsername,
   evaluatePasswordStrength,
 } from '../utils/authValidation';
+import { withTimeout } from '../utils/asyncHelpers';
 
 export interface StudentProfile {
   id: string;
@@ -164,9 +165,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       let existingDoc = null;
       if (verified) {
         try {
-          existingDoc = await firebaseService.getUserProfile(fbUser.uid);
+          existingDoc = await withTimeout(
+            firebaseService.getUserProfile(fbUser.uid),
+            5000,
+            'Profile sync timed out.'
+          );
         } catch {
-          // Fallback cleanly if profile doc hasn't been created yet
+          // Fallback cleanly if profile doc hasn't been created yet or connection is slow
         }
       }
       if (requestId !== fetchRequestIdRef.current) return null;
@@ -211,11 +216,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setProfileLoading(true);
 
     try {
-      const { data, error } = await sb
-        .from('profiles')
-        .select('*')
-        .eq('id', activeUser.id)
-        .maybeSingle();
+      const { data, error } = await withTimeout(
+        Promise.resolve(
+          sb
+            .from('profiles')
+            .select('*')
+            .eq('id', activeUser.id)
+            .maybeSingle()
+        ),
+        6000,
+        'Profile request timed out.'
+      );
 
       if (requestId !== fetchRequestIdRef.current) return null;
 
@@ -250,12 +261,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let fbAuthEventReceived = false;
     let fbRedirectSettled = false;
     let authSub: { unsubscribe: () => void } | null = null;
+    let failsafeTimer: number | undefined;
 
     const finishIfReady = () => {
       if (mounted && sbResolved && fbAuthEventReceived && fbRedirectSettled) {
+        if (failsafeTimer !== undefined) {
+          window.clearTimeout(failsafeTimer);
+          failsafeTimer = undefined;
+        }
         setLoading(false);
       }
     };
+
+    // Safety failsafe so initial app hydration never hangs indefinitely on slow or offline networks
+    failsafeTimer = window.setTimeout(() => {
+      if (!mounted) return;
+      sbResolved = true;
+      fbAuthEventReceived = true;
+      fbRedirectSettled = true;
+      setLoading(false);
+    }, 4000);
 
     // Resolve any pending Google OAuth redirect result from standalone browser sessions
     const resolveRedirect = async () => {
@@ -382,6 +407,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     return () => {
       mounted = false;
+      if (failsafeTimer !== undefined) {
+        window.clearTimeout(failsafeTimer);
+      }
       unsubscribeFirebase();
       authSub?.unsubscribe();
     };
@@ -394,10 +422,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!normalized) return false;
 
     try {
-      const { data, error } = await sb.rpc('is_username_available', {
-        candidate_username: normalized,
-        exclude_user_id: excludeUserId ?? null,
-      });
+      const { data, error } = await withTimeout(
+        Promise.resolve(
+          sb.rpc('is_username_available', {
+            candidate_username: normalized,
+            exclude_user_id: excludeUserId ?? null,
+          })
+        ),
+        5000,
+        'Username availability check timed out.'
+      );
 
       if (error) {
         return true;

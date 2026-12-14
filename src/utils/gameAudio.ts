@@ -142,6 +142,89 @@ class GameAudioEngine {
       });
     } catch {}
   }
+
+  /** Subtle warm chime for lesson verification & completion */
+  playLessonComplete(isFirstCompletion = true): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    try {
+      const notes = isFirstCompletion ? [523.25, 659.25, 783.99] : [659.25, 880];
+      notes.forEach((freq, idx) => {
+        const now = ctx.currentTime + idx * 0.065;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(isFirstCompletion ? 0.08 : 0.06, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.24);
+      });
+    } catch {}
+  }
+
+  /** Subtle tactile feedback on quiz option submission */
+  playQuizAnswer(isCorrect: boolean): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    try {
+      if (isCorrect) {
+        const notes = [587.33, 880];
+        notes.forEach((freq, idx) => {
+          const now = ctx.currentTime + idx * 0.055;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.075, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.16);
+        });
+      } else {
+        const notes = [246.94, 196];
+        notes.forEach((freq, idx) => {
+          const now = ctx.currentTime + idx * 0.065;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.055, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.14);
+        });
+      }
+    } catch {}
+  }
+
+  /** Subtle completion cadence when submitting/finishing a quiz */
+  playQuizComplete(passed: boolean): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    try {
+      const notes = passed ? [523.25, 659.25, 783.99, 1046.5] : [392, 329.63];
+      notes.forEach((freq, idx) => {
+        const now = ctx.currentTime + idx * 0.075;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.07, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.26);
+      });
+    } catch {}
+  }
 }
 
 export const gameAudio = new GameAudioEngine();

@@ -29,6 +29,8 @@ import {
   validateUsername,
 } from '../utils/authValidation';
 import { useToast } from '../components/Toast';
+import { ProfileSkeleton } from '../components/loading/Skeletons';
+import { isOfflineError, withTimeout } from '../utils/asyncHelpers';
 
 export const ProfilePage: React.FC = () => {
   const navigate = useNavigate();
@@ -89,6 +91,7 @@ export const ProfilePage: React.FC = () => {
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving) return;
     setFormError(null);
     setSaveSuccess(false);
 
@@ -106,48 +109,65 @@ export const ProfilePage: React.FC = () => {
     setIsSaving(true);
     try {
       if (authProvider !== 'firebase') {
-        const available = await checkUsernameAvailable(username, user?.id);
+        const available = await withTimeout(
+          checkUsernameAvailable(username, user?.id),
+          10000,
+          'Username check timed out. Please retry.'
+        );
         if (!available) {
           setFormError('This username is already taken. Please choose another.');
           return;
         }
       }
 
-      await updateProfile({
-        fullName,
-        username: username ? normalizeUsername(username) : '',
-        avatarUrl: avatarUrl.trim(),
-      });
+      await withTimeout(
+        updateProfile({
+          fullName,
+          username: username ? normalizeUsername(username) : '',
+          avatarUrl: avatarUrl.trim(),
+        }),
+        12000,
+        'Saving your profile took too long. Please check your connection and try again.'
+      );
       setSaveSuccess(true);
       toast('Profile saved cleanly!', undefined, 'success');
     } catch (err: any) {
-      setFormError(err?.message || 'Unable to update profile.');
+      setFormError(
+        isOfflineError(err)
+          ? 'You appear to be offline. Reconnect to save your profile changes.'
+          : err?.message || 'Unable to update profile.'
+      );
     } finally {
       setIsSaving(false);
     }
   };
 
   const handleCloudSync = async () => {
-    if (!activeUserId) return;
+    if (!activeUserId || isSyncing) return;
     setIsSyncing(true);
-    setSyncMessage(
-      authProvider === 'firebase'
-        ? 'Syncing projects with Cloud Firestore...'
-        : 'Syncing projects with Supabase...'
-    );
+    setSyncMessage('Syncing projects with cloud workspace...');
     try {
-      const result = await projectService.syncAllToCloud(activeUserId);
-      await fetchProfile(user);
+      const result = await withTimeout(
+        projectService.syncAllToCloud(activeUserId),
+        15000,
+        'Cloud sync timed out. Please try again.'
+      );
+      await withTimeout(fetchProfile(user), 10000);
       setSyncMessage(`Synced ${result.syncedCount} project(s) with cloud workspace.`);
       toast('Cloud workspace synced!', undefined, 'success');
-    } catch {
-      setSyncMessage('Could not sync projects right now.');
+    } catch (err: any) {
+      const msg = isOfflineError(err)
+        ? 'You are offline. Reconnect and tap Sync Projects to try again.'
+        : err?.message || 'Could not sync projects right now.';
+      setSyncMessage(msg);
+      toast('Cloud sync interrupted', msg, 'error');
     } finally {
       setIsSyncing(false);
     }
   };
 
   const handleLogout = async () => {
+    if (isLoggingOut) return;
     setIsLoggingOut(true);
     try {
       await signOut();
@@ -159,6 +179,10 @@ export const ProfilePage: React.FC = () => {
       setIsLoggingOut(false);
     }
   };
+
+  if (profileLoading && !profile && !fullName) {
+    return <ProfileSkeleton />;
+  }
 
   const displayInitial = (fullName || username || activeEmail || 'C').charAt(0).toUpperCase();
   const safeAvatarPreview =
@@ -295,8 +319,7 @@ export const ProfilePage: React.FC = () => {
 
           {!profile && !profileLoading && authProvider !== 'firebase' && (
             <div className="mb-4 p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300">
-              No profile row found yet in <code className="font-mono">public.profiles</code>. Fill
-              in your details and click Save Profile Changes to initialize your row.
+              Your cloud profile details are not initialized yet. Fill in your details and click Save Profile Changes to set up your profile.
             </div>
           )}
 
