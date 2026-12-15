@@ -28,6 +28,29 @@ export interface DatabaseStatus {
   lastError: string | null;
 }
 
+function sanitizeDbError(err: unknown): string {
+  const code = String((err as any)?.code || '').toUpperCase();
+  switch (code) {
+    case 'ER_ACCESS_DENIED_ERROR':
+    case 'ER_DBACCESS_DENIED_ERROR':
+      return 'MySQL authentication failed. Verify DB_USER and DB_PASSWORD in server environment variables.';
+    case 'ER_BAD_DB_ERROR':
+      return 'Configured MySQL database does not exist. Verify DB_NAME on Hostinger.';
+    case 'ENOTFOUND':
+    case 'EAI_AGAIN':
+      return 'Unable to resolve MySQL host. Verify DB_HOST in server environment variables.';
+    case 'ECONNREFUSED':
+      return 'Connection refused by MySQL server. Verify DB_HOST, DB_PORT, and Hostinger Remote MySQL access.';
+    case 'ETIMEDOUT':
+    case 'PROTOCOL_CONNECTION_LOST':
+      return 'MySQL connection timed out. Check Hostinger firewall/Remote MySQL allowlist.';
+    default:
+      return code
+        ? `MySQL connection error (${code}). Check server configuration.`
+        : 'Unable to connect to MySQL database.';
+  }
+}
+
 export function isMysqlConfigured(): boolean {
   return Boolean(
     process.env.DB_HOST?.trim() &&
@@ -44,7 +67,7 @@ export function getDatabaseStatus(): DatabaseStatus {
     connected: configured && mysqlConnected,
     mode: configured && mysqlConnected ? 'mysql' : 'local-preview-store',
     hostConfigured: Boolean(process.env.DB_HOST?.trim()),
-    databaseName: configured ? process.env.DB_NAME?.trim() || null : null,
+    databaseName: configured ? 'Hostinger MySQL' : null,
     lastError: mysqlInitError,
   };
 }
@@ -120,9 +143,13 @@ export async function withMysqlTransaction<T>(
 }
 
 async function runSqlSchemaStatements(p: Pool): Promise<void> {
-  const schemaPath = path.join(process.cwd(), 'src', 'server', 'migrations', '001_initial_schema.sql');
-  if (!fs.existsSync(schemaPath)) {
-    throw new Error(`Migration SQL file not found at ${schemaPath}`);
+  const candidatePaths = [
+    path.join(process.cwd(), 'src', 'server', 'migrations', '001_initial_schema.sql'),
+    path.join(__dirname, '..', 'migrations', '001_initial_schema.sql'),
+  ];
+  const schemaPath = candidatePaths.find((candidate) => fs.existsSync(candidate));
+  if (!schemaPath) {
+    throw new Error('Migration SQL file 001_initial_schema.sql not found.');
   }
   const rawSql = fs.readFileSync(schemaPath, 'utf-8');
   const statements = rawSql
@@ -359,16 +386,23 @@ export async function initializeDatabase(): Promise<DatabaseStatus> {
     try {
       const p = getMysqlPool()!;
       const conn = await p.getConnection();
-      await conn.ping();
-      conn.release();
+      try {
+        await conn.ping();
+        const [selectOneRows] = await conn.query<RowDataPacket[]>('SELECT 1 AS ok');
+        if (Number(selectOneRows[0]?.ok) !== 1) {
+          throw new Error('SELECT 1 health query returned unexpected result.');
+        }
+      } finally {
+        conn.release();
+      }
       await runSqlSchemaStatements(p);
       await seedMysqlBaselineIfEmpty(p);
       mysqlConnected = true;
       mysqlInitError = null;
-      console.log('[Codevaible DB] Hostinger MySQL connected and schema verified.');
-    } catch (err: any) {
+      console.log('[Codevaible DB] Hostinger MySQL connected (SELECT 1 OK) and schema verified.');
+    } catch (err: unknown) {
       mysqlConnected = false;
-      mysqlInitError = err?.message || 'Unable to connect to MySQL database.';
+      mysqlInitError = sanitizeDbError(err);
       console.warn('[Codevaible DB] MySQL connection skipped/failed; preview fallback active:', mysqlInitError);
     }
   })();
@@ -380,36 +414,66 @@ export async function initializeDatabase(): Promise<DatabaseStatus> {
 export async function testMysqlConnectionLive(): Promise<{
   ok: boolean;
   message: string;
+  selectOneOk?: boolean;
+  readWriteOk?: boolean;
   serverVersion?: string;
   tablesCount?: number;
 }> {
   if (!isMysqlConfigured()) {
     return {
       ok: false,
+      selectOneOk: false,
+      readWriteOk: false,
       message: 'MySQL environment variables (DB_HOST, DB_NAME, DB_USER, DB_PASSWORD) are not configured yet.',
     };
   }
   try {
     const p = getMysqlPool()!;
+    const [selectOneRows] = await p.query<RowDataPacket[]>('SELECT 1 AS ok');
+    const selectOneOk = Number(selectOneRows[0]?.ok) === 1;
     const [verRows] = await p.query<RowDataPacket[]>('SELECT VERSION() AS version');
     const [tblRows] = await p.query<RowDataPacket[]>(
       'SELECT COUNT(*) AS cnt FROM information_schema.tables WHERE table_schema = ?',
       [process.env.DB_NAME!.trim()]
     );
+
+    // Verify transactional read & write capability without leaving test artifacts
+    let readWriteOk = false;
+    const conn = await p.getConnection();
+    try {
+      await conn.beginTransaction();
+      await conn.execute(
+        `INSERT INTO site_settings (setting_key, setting_value, category, is_public, updated_by)
+         VALUES ('__rw_probe__', 'ok', 'system', 0, 'healthcheck')
+         ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`
+      );
+      const [probeRows] = await conn.execute<RowDataPacket[]>(
+        `SELECT setting_value FROM site_settings WHERE setting_key = '__rw_probe__' LIMIT 1`
+      );
+      readWriteOk = probeRows[0]?.setting_value === 'ok';
+      await conn.rollback();
+    } finally {
+      conn.release();
+    }
+
     mysqlConnected = true;
     mysqlInitError = null;
     return {
-      ok: true,
-      message: 'Connected to MySQL successfully.',
+      ok: selectOneOk && readWriteOk,
+      selectOneOk,
+      readWriteOk,
+      message: 'Connected to MySQL successfully (SELECT 1 and transactional read/write verified).',
       serverVersion: String(verRows[0]?.version || 'unknown'),
       tablesCount: Number(tblRows[0]?.cnt || 0),
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
     mysqlConnected = false;
-    mysqlInitError = err?.message || 'MySQL connection failed.';
+    mysqlInitError = sanitizeDbError(err);
     return {
       ok: false,
-      message: mysqlInitError || 'MySQL connection failed.',
+      selectOneOk: false,
+      readWriteOk: false,
+      message: mysqlInitError,
     };
   }
 }
