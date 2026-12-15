@@ -10,6 +10,7 @@ import {
 import { auth as firebaseAuth } from '../services/firebase';
 import { firebaseService } from '../services/firebaseService';
 import { authService } from '../services/authService';
+import { syncStudentProfileToServer } from '../services/cmsService';
 import {
   formatSupabaseAuthError,
   normalizeUsername,
@@ -193,6 +194,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         joined_date: syncedUser.joinedDate,
       };
       setProfile(mapped);
+      if (fbUser.email) {
+        syncStudentProfileToServer({
+          id: fbUser.uid,
+          firebaseUid: fbUser.uid,
+          name: syncedUser.name || fbUser.displayName || fbUser.email.split('@')[0],
+          email: fbUser.email,
+          avatar: syncedUser.avatar || fbUser.photoURL || null,
+          xp: syncedUser.xp,
+          level: syncedUser.level,
+          streak: syncedUser.streak,
+          lastActiveDate: syncedUser.lastActiveDate || null,
+        });
+      }
       return mapped;
     } finally {
       if (requestId === fetchRequestIdRef.current) {
@@ -245,6 +259,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const mapped = mapRawProfileRow(data as Record<string, any>);
       setProfile(mapped);
       authService.syncAuthenticatedUser(activeUser, mapped);
+      if (activeUser.email) {
+        syncStudentProfileToServer({
+          id: activeUser.id,
+          firebaseUid: null,
+          name: mapped.full_name || mapped.username || activeUser.email.split('@')[0],
+          email: activeUser.email,
+          avatar: mapped.avatar_url || null,
+          xp: mapped.xp,
+          level: mapped.level,
+          streak: mapped.streak,
+          lastActiveDate: mapped.last_active_date || null,
+        });
+      }
       return mapped;
     } catch {
       return null;

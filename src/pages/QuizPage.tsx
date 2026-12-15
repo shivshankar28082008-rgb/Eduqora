@@ -19,6 +19,7 @@ import {
 import { QUIZ_COURSES, QuizCourse, QuizCourseId, QuizQuestion } from '../data/quizData';
 import { storageService } from '../services/storageService';
 import { authService } from '../services/authService';
+import { syncQuizAttemptToServer } from '../services/cmsService';
 import { useToast } from '../components/Toast';
 import { gameAudio } from '../utils/gameAudio';
 import { LanguageIcon } from '../components/LanguageIcon';
@@ -211,12 +212,22 @@ export const QuizPage: React.FC<{ onNavigate: (route: string) => void }> = ({ on
       gameAudio.playQuizComplete(score > 0);
     }
 
+    const currentUser = authService.getCurrentUser();
+    syncQuizAttemptToServer({
+      quizId: selectedCourse.id,
+      userId: currentUser?.id && currentUser.id !== 'usr_guest' ? currentUser.id : null,
+      score: Math.round((score / denominator) * 100),
+      totalQuestions: denominator,
+      correctCount: score,
+      xpEarned: xpGained,
+    });
+
     toast(
       `${selectedCourse.name} Quiz finished: ${score}/${denominator} (+${xpGained} XP)`,
       undefined,
       score > 0 ? 'success' : 'info'
     );
-  }, [answeredCount, calculateScore, deck.length, selectedCourse.name, soundEnabled, toast]);
+  }, [answeredCount, calculateScore, deck.length, selectedCourse.id, selectedCourse.name, soundEnabled, toast]);
 
   const handleNextQuestion = () => {
     if (currentQuestionIdx < deck.length - 1) {

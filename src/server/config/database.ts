@@ -1,0 +1,415 @@
+import mysql, { type Pool, type PoolConnection, type RowDataPacket, type ResultSetHeader } from 'mysql2/promise';
+import fs from 'fs';
+import path from 'path';
+import bcrypt from 'bcryptjs';
+import { LANGUAGES_DATA } from '../../data/languagesData';
+import { LESSONS_DATA } from '../../data/lessonsData';
+import { QUIZ_COURSES } from '../../data/quizData';
+import { RESOURCES_DATA } from '../../data/resourcesData';
+import {
+  DEFAULT_FOOTER_CONTENT,
+  DEFAULT_GAME_CONFIGS,
+  DEFAULT_HOMEPAGE_CONTENT,
+  DEFAULT_NAVIGATION_ITEMS,
+  DEFAULT_SEO_OVERRIDES,
+} from '../data/defaultCms';
+
+let pool: Pool | null = null;
+let mysqlConnected = false;
+let mysqlInitError: string | null = null;
+let initializedPromise: Promise<void> | null = null;
+
+export interface DatabaseStatus {
+  configured: boolean;
+  connected: boolean;
+  mode: 'mysql' | 'local-preview-store';
+  hostConfigured: boolean;
+  databaseName: string | null;
+  lastError: string | null;
+}
+
+export function isMysqlConfigured(): boolean {
+  return Boolean(
+    process.env.DB_HOST?.trim() &&
+      process.env.DB_NAME?.trim() &&
+      process.env.DB_USER?.trim() &&
+      process.env.DB_PASSWORD !== undefined
+  );
+}
+
+export function getDatabaseStatus(): DatabaseStatus {
+  const configured = isMysqlConfigured();
+  return {
+    configured,
+    connected: configured && mysqlConnected,
+    mode: configured && mysqlConnected ? 'mysql' : 'local-preview-store',
+    hostConfigured: Boolean(process.env.DB_HOST?.trim()),
+    databaseName: configured ? process.env.DB_NAME?.trim() || null : null,
+    lastError: mysqlInitError,
+  };
+}
+
+export function getMysqlPool(): Pool | null {
+  if (!isMysqlConfigured()) return null;
+  if (!pool) {
+    const port = parseInt(process.env.DB_PORT || '3306', 10);
+    const useSsl = process.env.DB_SSL === 'true' || process.env.DB_SSL === '1';
+    pool = mysql.createPool({
+      host: process.env.DB_HOST!.trim(),
+      port: Number.isFinite(port) ? port : 3306,
+      database: process.env.DB_NAME!.trim(),
+      user: process.env.DB_USER!.trim(),
+      password: process.env.DB_PASSWORD || '',
+      waitForConnections: true,
+      connectionLimit: parseInt(process.env.DB_POOL_LIMIT || '10', 10) || 10,
+      queueLimit: 0,
+      connectTimeout: 8000,
+      enableKeepAlive: true,
+      keepAliveInitialDelay: 10000,
+      timezone: 'Z',
+      charset: 'utf8mb4',
+      ...(useSsl ? { ssl: { rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false' } } : {}),
+    });
+  }
+  return pool;
+}
+
+export async function executeQuery<T extends RowDataPacket[]>(
+  sql: string,
+  params: unknown[] = []
+): Promise<T> {
+  const p = getMysqlPool();
+  if (!p) {
+    throw new Error('MySQL is not configured in environment variables.');
+  }
+  const [rows] = await p.execute<T>(sql, params as any[]);
+  return rows;
+}
+
+export async function executeMutation(
+  sql: string,
+  params: unknown[] = []
+): Promise<ResultSetHeader> {
+  const p = getMysqlPool();
+  if (!p) {
+    throw new Error('MySQL is not configured in environment variables.');
+  }
+  const [result] = await p.execute<ResultSetHeader>(sql, params as any[]);
+  return result;
+}
+
+export async function withMysqlTransaction<T>(
+  fn: (conn: PoolConnection) => Promise<T>
+): Promise<T> {
+  const p = getMysqlPool();
+  if (!p) {
+    throw new Error('MySQL is not configured in environment variables.');
+  }
+  const conn = await p.getConnection();
+  try {
+    await conn.beginTransaction();
+    const res = await fn(conn);
+    await conn.commit();
+    return res;
+  } catch (err) {
+    await conn.rollback().catch(() => {});
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
+async function runSqlSchemaStatements(p: Pool): Promise<void> {
+  const schemaPath = path.join(process.cwd(), 'src', 'server', 'migrations', '001_initial_schema.sql');
+  if (!fs.existsSync(schemaPath)) {
+    throw new Error(`Migration SQL file not found at ${schemaPath}`);
+  }
+  const rawSql = fs.readFileSync(schemaPath, 'utf-8');
+  const statements = rawSql
+    .split(/;\s*(?:\r?\n|$)/)
+    .map((s) =>
+      s
+        .split('\n')
+        .filter((line) => !line.trim().startsWith('--'))
+        .join('\n')
+        .trim()
+    )
+    .filter(Boolean);
+
+  for (const stmt of statements) {
+    await p.query(stmt);
+  }
+}
+
+async function seedMysqlBaselineIfEmpty(p: Pool): Promise<void> {
+  // 1. Homepage CMS baseline
+  const [hpRows] = await p.execute<RowDataPacket[]>('SELECT COUNT(*) AS cnt FROM homepage_content');
+  if (Number(hpRows[0]?.cnt || 0) === 0) {
+    const nowJson = JSON.stringify(DEFAULT_HOMEPAGE_CONTENT);
+    await p.execute(
+      `INSERT INTO homepage_content (version, status, content_json, notes, created_by, published_by, published_at)
+       VALUES (1, 'published', ?, 'Initial production homepage configuration', 'system', 'system', CURRENT_TIMESTAMP)`,
+      [nowJson]
+    );
+  }
+
+  // 2. Navigation items baseline
+  const [navRows] = await p.execute<RowDataPacket[]>('SELECT COUNT(*) AS cnt FROM navigation_items');
+  if (Number(navRows[0]?.cnt || 0) === 0) {
+    for (const item of DEFAULT_NAVIGATION_ITEMS) {
+      await p.execute(
+        `INSERT INTO navigation_items (location, label, href, icon, highlight, sort_order, is_enabled, is_external)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          item.location,
+          item.label,
+          item.href,
+          item.icon,
+          item.highlight ? 1 : 0,
+          item.sortOrder,
+          item.isEnabled ? 1 : 0,
+          item.isExternal ? 1 : 0,
+        ]
+      );
+    }
+  }
+
+  // 3. Footer content baseline
+  const [footerRows] = await p.execute<RowDataPacket[]>('SELECT COUNT(*) AS cnt FROM footer_content');
+  if (Number(footerRows[0]?.cnt || 0) === 0) {
+    await p.execute(
+      `INSERT INTO footer_content (brand_tagline, edition_badge, motto_text, copyright_text, support_email, legal_note, social_links_json, status, version)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'published', 1)`,
+      [
+        DEFAULT_FOOTER_CONTENT.brandTagline,
+        DEFAULT_FOOTER_CONTENT.editionBadge,
+        DEFAULT_FOOTER_CONTENT.mottoText,
+        DEFAULT_FOOTER_CONTENT.copyrightText,
+        DEFAULT_FOOTER_CONTENT.supportEmail,
+        DEFAULT_FOOTER_CONTENT.legalNote,
+        JSON.stringify(DEFAULT_FOOTER_CONTENT.socialLinks),
+      ]
+    );
+  }
+
+  // 4. Site settings (SEO + Game Zone config)
+  const [seoRows] = await p.execute<RowDataPacket[]>(
+    `SELECT COUNT(*) AS cnt FROM site_settings WHERE setting_key = 'seo_overrides'`
+  );
+  if (Number(seoRows[0]?.cnt || 0) === 0) {
+    await p.execute(
+      `INSERT INTO site_settings (setting_key, setting_value, category, is_public, updated_by)
+       VALUES ('seo_overrides', ?, 'seo', 1, 'system')`,
+      [JSON.stringify(DEFAULT_SEO_OVERRIDES)]
+    );
+  }
+
+  const [gameCfgRows] = await p.execute<RowDataPacket[]>(
+    `SELECT COUNT(*) AS cnt FROM site_settings WHERE setting_key = 'game_zone_configs'`
+  );
+  if (Number(gameCfgRows[0]?.cnt || 0) === 0) {
+    await p.execute(
+      `INSERT INTO site_settings (setting_key, setting_value, category, is_public, updated_by)
+       VALUES ('game_zone_configs', ?, 'games', 1, 'system')`,
+      [JSON.stringify(DEFAULT_GAME_CONFIGS)]
+    );
+  }
+
+  // 5. Courses baseline
+  const [courseRows] = await p.execute<RowDataPacket[]>('SELECT COUNT(*) AS cnt FROM courses');
+  if (Number(courseRows[0]?.cnt || 0) === 0) {
+    for (let idx = 0; idx < LANGUAGES_DATA.length; idx++) {
+      const lang = LANGUAGES_DATA[idx];
+      await p.execute(
+        `INSERT INTO courses (id, slug, name, short_desc, description, category, difficulty, thumbnail_url, color, badge_bg, icon_name, lesson_count, sort_order, is_published, is_popular, video_embed_url)
+         VALUES (?, ?, ?, ?, ?, 'Programming', ?, '', ?, ?, ?, ?, ?, 1, ?, ?)
+         ON DUPLICATE KEY UPDATE name = VALUES(name)`,
+        [
+          lang.id,
+          lang.id,
+          lang.name,
+          lang.shortDesc,
+          lang.description,
+          lang.difficulty,
+          lang.color,
+          lang.badgeBg,
+          lang.iconName,
+          lang.lessonCount,
+          idx + 1,
+          lang.popular ? 1 : 0,
+          lang.videoEmbedUrl || '',
+        ]
+      );
+    }
+  }
+
+  // 6. Lessons baseline
+  const [lessonRows] = await p.execute<RowDataPacket[]>('SELECT COUNT(*) AS cnt FROM lessons');
+  if (Number(lessonRows[0]?.cnt || 0) === 0) {
+    for (const lesson of LESSONS_DATA) {
+      await p.execute(
+        `INSERT INTO lessons (id, course_id, language_id, slug, order_index, title, description, difficulty, estimated_minutes, what_is_it, why_use_it, syntax, example_code, css_code, js_code, expected_output, explanation, important_notes_json, common_mistakes_json, practice_json, quiz_json, is_published)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 1)
+         ON DUPLICATE KEY UPDATE title = VALUES(title)`,
+        [
+          lesson.id,
+          lesson.languageId,
+          lesson.languageId,
+          lesson.slug,
+          lesson.order,
+          lesson.title,
+          lesson.description,
+          lesson.difficulty,
+          lesson.estimatedMinutes,
+          lesson.whatIsIt,
+          lesson.whyUseIt,
+          lesson.syntax,
+          lesson.exampleCode,
+          lesson.cssCode || '',
+          lesson.jsCode || '',
+          lesson.expectedOutput,
+          lesson.explanation,
+          JSON.stringify(lesson.importantNotes || []),
+          JSON.stringify(lesson.commonMistakes || []),
+          lesson.practice ? JSON.stringify(lesson.practice) : null,
+        ]
+      );
+    }
+  }
+
+  // 7. Quizzes & Questions baseline
+  const [quizRows] = await p.execute<RowDataPacket[]>('SELECT COUNT(*) AS cnt FROM quizzes');
+  if (Number(quizRows[0]?.cnt || 0) === 0) {
+    for (const qc of QUIZ_COURSES) {
+      const quizId = `quiz-${qc.id}`;
+      await p.execute(
+        `INSERT INTO quizzes (id, course_id, lesson_id, title, slug, description, difficulty, time_limit_sec, total_marks, passing_marks, is_published)
+         VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, 1)
+         ON DUPLICATE KEY UPDATE title = VALUES(title)`,
+        [
+          quizId,
+          qc.id,
+          `${qc.name} Assessment`,
+          qc.id,
+          qc.subtitle,
+          qc.difficulty,
+          qc.secondsPerQuestion || 30,
+          qc.questions.length,
+          Math.ceil(qc.questions.length * 0.6),
+        ]
+      );
+
+      for (let i = 0; i < qc.questions.length; i++) {
+        const q = qc.questions[i];
+        await p.execute(
+          `INSERT INTO quiz_questions (id, quiz_id, question_text, options_json, correct_index, explanation, marks, sort_order)
+           VALUES (?, ?, ?, ?, ?, ?, 1, ?)
+           ON DUPLICATE KEY UPDATE question_text = VALUES(question_text)`,
+          [q.id, quizId, q.question, JSON.stringify(q.options), q.correctIndex, q.explanation, i + 1]
+        );
+      }
+    }
+  }
+
+  // 8. Resources baseline
+  const [resRows] = await p.execute<RowDataPacket[]>('SELECT COUNT(*) AS cnt FROM resources');
+  if (Number(resRows[0]?.cnt || 0) === 0) {
+    for (let i = 0; i < RESOURCES_DATA.length; i++) {
+      const r = RESOURCES_DATA[i];
+      await p.execute(
+        `INSERT INTO resources (id, language_id, title, category, summary, sections_json, sort_order, is_published)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+         ON DUPLICATE KEY UPDATE title = VALUES(title)`,
+        [r.id, r.languageId, r.title, r.category, r.summary, JSON.stringify(r.sections), i + 1]
+      );
+    }
+  }
+
+  // 9. Optional Env Admin Bootstrap (only if ADMIN_EMAIL & ADMIN_PASSWORD are both provided)
+  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  if (adminEmail && adminPassword && adminPassword.length >= 8) {
+    const [existingAdmins] = await p.execute<RowDataPacket[]>(
+      'SELECT COUNT(*) AS cnt FROM admin_users'
+    );
+    if (Number(existingAdmins[0]?.cnt || 0) === 0) {
+      const hash = await bcrypt.hash(adminPassword, 12);
+      await p.execute(
+        `INSERT INTO admin_users (email, name, password_hash, role, is_active)
+         VALUES (?, ?, ?, 'super_admin', 1)`,
+        [adminEmail, process.env.ADMIN_NAME?.trim() || 'Platform Admin', hash]
+      );
+    }
+  }
+}
+
+export async function initializeDatabase(): Promise<DatabaseStatus> {
+  if (initializedPromise) {
+    await initializedPromise;
+    return getDatabaseStatus();
+  }
+
+  initializedPromise = (async () => {
+    if (!isMysqlConfigured()) {
+      mysqlConnected = false;
+      mysqlInitError = null;
+      return;
+    }
+
+    try {
+      const p = getMysqlPool()!;
+      const conn = await p.getConnection();
+      await conn.ping();
+      conn.release();
+      await runSqlSchemaStatements(p);
+      await seedMysqlBaselineIfEmpty(p);
+      mysqlConnected = true;
+      mysqlInitError = null;
+      console.log('[Codevaible DB] Hostinger MySQL connected and schema verified.');
+    } catch (err: any) {
+      mysqlConnected = false;
+      mysqlInitError = err?.message || 'Unable to connect to MySQL database.';
+      console.warn('[Codevaible DB] MySQL connection skipped/failed; preview fallback active:', mysqlInitError);
+    }
+  })();
+
+  await initializedPromise;
+  return getDatabaseStatus();
+}
+
+export async function testMysqlConnectionLive(): Promise<{
+  ok: boolean;
+  message: string;
+  serverVersion?: string;
+  tablesCount?: number;
+}> {
+  if (!isMysqlConfigured()) {
+    return {
+      ok: false,
+      message: 'MySQL environment variables (DB_HOST, DB_NAME, DB_USER, DB_PASSWORD) are not configured yet.',
+    };
+  }
+  try {
+    const p = getMysqlPool()!;
+    const [verRows] = await p.query<RowDataPacket[]>('SELECT VERSION() AS version');
+    const [tblRows] = await p.query<RowDataPacket[]>(
+      'SELECT COUNT(*) AS cnt FROM information_schema.tables WHERE table_schema = ?',
+      [process.env.DB_NAME!.trim()]
+    );
+    mysqlConnected = true;
+    mysqlInitError = null;
+    return {
+      ok: true,
+      message: 'Connected to MySQL successfully.',
+      serverVersion: String(verRows[0]?.version || 'unknown'),
+      tablesCount: Number(tblRows[0]?.cnt || 0),
+    };
+  } catch (err: any) {
+    mysqlConnected = false;
+    mysqlInitError = err?.message || 'MySQL connection failed.';
+    return {
+      ok: false,
+      message: mysqlInitError || 'MySQL connection failed.',
+    };
+  }
+}

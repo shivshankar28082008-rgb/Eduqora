@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useToast } from '../components/Toast';
 import { storageService } from '../services/storageService';
+import { syncContactMessageToServer } from '../services/cmsService';
 import { isOfflineError, useOnlineStatus } from '../utils/asyncHelpers';
 
 interface ContactPageProps {
@@ -87,6 +88,13 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
         title: `Sent ${topic} message`,
         detail: `Your message: "${cleanMessage.slice(0, 45)}..." was sent via Web3Forms.`,
         xpGained: 10,
+      });
+
+      syncContactMessageToServer({
+        name: cleanName,
+        email: cleanEmail,
+        topic,
+        message: cleanMessage,
       });
 
       setSubmitted(true);

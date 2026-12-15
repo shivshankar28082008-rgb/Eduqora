@@ -18,6 +18,11 @@ import { getBugHunterChallengeById } from './src/data/bugHunterData';
 import { evaluateBugHunterSubmission } from './src/utils/bugHunterScoring';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { getRouteMetadata } from './src/services/seoService';
+import { getDatabaseStatus, initializeDatabase } from './src/server/config/database';
+import { authRouter } from './src/server/routes/authRoutes';
+import { cmsPublicRouter } from './src/server/routes/cmsPublicRoutes';
+import { adminRouter } from './src/server/routes/adminRoutes';
+import { cmsRepository } from './src/server/services/cmsRepository';
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '3000', 10);
@@ -43,6 +48,13 @@ app.use((req, res, next) => {
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+// Mount CMS, Admin & Student Sync API routes
+app.use('/api', authRouter);
+app.use('/api', cmsPublicRouter);
+app.use('/api', adminRouter);
+app.use('/Codevaible/api', authRouter, cmsPublicRouter, adminRouter);
+app.use('/Eduqora/api', authRouter, cmsPublicRouter, adminRouter);
 
 interface ExecutionRequest {
   language: 'c' | 'cpp' | 'java' | 'python' | 'php' | 'go' | 'rust' | 'csharp' | 'cs';
@@ -135,6 +147,7 @@ const healthHandler = (_req: express.Request, res: express.Response) => {
 
   res.json({
     status: 'ok',
+    database: getDatabaseStatus(),
     compilers: {
       gcc: !!gccPath,
       gpp: !!gppPath,
@@ -2079,14 +2092,35 @@ async function startServer() {
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;');
 
-  const injectRouteSeoIntoHtml = (html: string, reqPath: string) => {
+  const injectRouteSeoIntoHtml = async (html: string, reqPath: string) => {
     const parts = (reqPath || '/').split('?')[0].split('/').filter(Boolean);
     const meta = getRouteMetadata(parts);
-    const safeTitle = escapeHtmlAttr(meta.title);
-    const safeDesc = escapeHtmlAttr(meta.description);
-    const canonicalPath = meta.canonicalPath || '/';
-    const canonicalUrl = `https://codevaible.in${canonicalPath.startsWith('/') ? canonicalPath : `/${canonicalPath}`}`;
-    const robotsVal = meta.noindex
+    const normalizedRoute = `/${parts.join('/')}`.replace(/\/+$/, '') || '/';
+    let title = meta.title;
+    let description = meta.description;
+    let canonicalPath = meta.canonicalPath || '/';
+    let noindex = Boolean(meta.noindex);
+    let customCanonicalUrl = '';
+
+    try {
+      const seoOverrides = await cmsRepository.getSeoOverrides();
+      const matched = seoOverrides.find((s) => s.routeKey === normalizedRoute);
+      if (matched) {
+        if (matched.title) title = matched.title;
+        if (matched.description) description = matched.description;
+        if (matched.canonicalUrl) customCanonicalUrl = matched.canonicalUrl;
+        if (matched.noindex) noindex = true;
+      }
+    } catch {
+      // Keep static fallback metadata on DB error
+    }
+
+    const safeTitle = escapeHtmlAttr(title);
+    const safeDesc = escapeHtmlAttr(description);
+    const canonicalUrl =
+      customCanonicalUrl ||
+      `https://codevaible.in${canonicalPath.startsWith('/') ? canonicalPath : `/${canonicalPath}`}`;
+    const robotsVal = noindex
       ? 'noindex, nofollow'
       : 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1';
 
@@ -2095,14 +2129,16 @@ async function startServer() {
       .replace(/<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i, `<meta name="description" content="${safeDesc}" />`)
       .replace(/<meta\s+name="robots"\s+content="[^"]*"\s*\/?>/i, `<meta name="robots" content="${robotsVal}" />`)
       .replace(/<meta\s+name="googlebot"\s+content="[^"]*"\s*\/?>/i, `<meta name="googlebot" content="${robotsVal}" />`)
-      .replace(/<link\s+rel="canonical"\s+href="[^"]*"[^>]*\/?>/i, `<link rel="canonical" href="${canonicalUrl}" id="canonical-url" />`)
-      .replace(/<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:url" content="${canonicalUrl}" />`)
+      .replace(/<link\s+rel="canonical"\s+href="[^"]*"[^>]*\/?>/i, `<link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" id="canonical-url" />`)
+      .replace(/<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:url" content="${escapeHtmlAttr(canonicalUrl)}" />`)
       .replace(/<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:title" content="${safeTitle}" />`)
       .replace(/<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:description" content="${safeDesc}" />`)
-      .replace(/<meta\s+name="twitter:url"\s+content="[^"]*"\s*\/?>/i, `<meta name="twitter:url" content="${canonicalUrl}" />`)
+      .replace(/<meta\s+name="twitter:url"\s+content="[^"]*"\s*\/?>/i, `<meta name="twitter:url" content="${escapeHtmlAttr(canonicalUrl)}" />`)
       .replace(/<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i, `<meta name="twitter:title" content="${safeTitle}" />`)
       .replace(/<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i, `<meta name="twitter:description" content="${safeDesc}" />`);
   };
+
+  await initializeDatabase();
 
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
@@ -2115,11 +2151,11 @@ async function startServer() {
     app.use('/Codevaible', express.static(distPath));
     app.use('/Eduqora', express.static(distPath));
     app.use(express.static(distPath));
-    app.get('*', (req, res) => {
+    app.get('*', async (req, res) => {
       const indexPath = path.join(distPath, 'index.html');
       try {
         const rawHtml = fs.readFileSync(indexPath, 'utf-8');
-        const seoHtml = injectRouteSeoIntoHtml(rawHtml, req.path);
+        const seoHtml = await injectRouteSeoIntoHtml(rawHtml, req.path);
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         return res.send(seoHtml);
       } catch {

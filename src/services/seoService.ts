@@ -28,6 +28,8 @@ export interface PageMetadata {
   title: string;
   description: string;
   canonicalPath?: string;
+  canonicalUrl?: string;
+  socialImage?: string;
   keywords?: string;
   ogType?: 'website' | 'article';
   noindex?: boolean;
@@ -97,8 +99,13 @@ export function updatePageSEO(metadata: PageMetadata): void {
   const origin = resolveCanonicalOrigin();
   const rawPath = metadata.canonicalPath || '/';
   const normalizedPath = rawPath === '/' ? '/' : (rawPath.startsWith('/') ? rawPath : `/${rawPath}`);
-  const canonicalUrl = `${origin}${normalizedPath}`;
-  const absoluteOgImage = `${origin}${SOCIAL_IMAGE_PATH}`;
+  const canonicalUrl = metadata.canonicalUrl?.trim() || `${origin}${normalizedPath}`;
+  const rawSocial = metadata.socialImage?.trim();
+  const absoluteOgImage = rawSocial
+    ? rawSocial.startsWith('http')
+      ? rawSocial
+      : `${origin}${rawSocial.startsWith('/') ? rawSocial : `/${rawSocial}`}`
+    : `${origin}${SOCIAL_IMAGE_PATH}`;
 
   let canonicalLink = document.querySelector('link[rel="canonical"]');
   if (!canonicalLink) {
@@ -682,6 +689,14 @@ export function getRouteMetadata(pathParts: string[]): PageMetadata {
         title: 'Student Learning Dashboard | Codevaible',
         description: 'Track your completed lessons, XP, daily learning streak, and saved projects in your Codevaible dashboard.',
         canonicalPath: '/dashboard',
+        noindex: true,
+      };
+
+    case 'admin':
+      return {
+        title: 'Admin Console | Codevaible',
+        description: 'Codevaible platform management and CMS dashboard.',
+        canonicalPath: '/admin',
         noindex: true,
       };
 

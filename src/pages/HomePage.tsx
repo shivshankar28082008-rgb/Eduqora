@@ -16,6 +16,12 @@ import {
 import { LANGUAGES_DATA } from '../data/languagesData';
 import { executionService } from '../services/executionService';
 import { toCrawlableHref } from '../services/seoService';
+import {
+  getCachedCmsBootstrap,
+  subscribeCmsBootstrap,
+  type PublicCmsBootstrap,
+} from '../services/cmsService';
+import { DEFAULT_HOMEPAGE_CONTENT } from '../server/data/defaultCms';
 import { ConsoleOutputMessage } from '../types';
 import { LanguageIcon } from '../components/LanguageIcon';
 
@@ -53,6 +59,17 @@ if (btn) {
 }`;
 
 export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
+  const [cmsData, setCmsData] = useState<PublicCmsBootstrap | null>(() => getCachedCmsBootstrap());
+
+  useEffect(() => {
+    return subscribeCmsBootstrap((data) => setCmsData(data));
+  }, []);
+
+  const hp = cmsData?.homepage || DEFAULT_HOMEPAGE_CONTENT;
+  const activeAnnouncement = cmsData?.announcements?.find(
+    (a) => a.placement === 'homepage' || a.placement === 'both'
+  );
+
   // Hero interactive multi-file Code Lab preview state
   const [heroFiles, setHeroFiles] = useState<{
     'index.html': string;
@@ -270,8 +287,74 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
     }
   };
 
+  const FEATURE_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
+    Laptop,
+    BookOpen,
+    Code2,
+    Flame,
+  };
+  const FEATURE_ACCENTS = [
+    'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400',
+    'bg-blue-500/10 text-blue-600 dark:text-blue-400',
+    'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
+    'bg-amber-500/10 text-amber-600 dark:text-amber-400',
+  ];
+
+  const publishedCourses =
+    cmsData?.courses && cmsData.courses.length > 0
+      ? cmsData.courses
+          .filter((c) => c.isPublished)
+          .sort((a, b) => a.sortOrder - b.sortOrder)
+          .slice(0, 6)
+      : LANGUAGES_DATA.slice(0, 6);
+
+  const bannerEnabled = Boolean(
+    (hp.homepageAnnouncement?.enabled && hp.homepageAnnouncement.text) || activeAnnouncement
+  );
+  const bannerBadge = hp.homepageAnnouncement?.enabled
+    ? hp.homepageAnnouncement.badge
+    : activeAnnouncement?.badgeText || 'Update';
+  const bannerText = hp.homepageAnnouncement?.enabled
+    ? hp.homepageAnnouncement.text
+    : activeAnnouncement
+    ? `${activeAnnouncement.title}: ${activeAnnouncement.message}`
+    : '';
+  const bannerCtaText = hp.homepageAnnouncement?.enabled
+    ? hp.homepageAnnouncement.ctaText
+    : activeAnnouncement?.ctaLabel || '';
+  const bannerCtaUrl = hp.homepageAnnouncement?.enabled
+    ? hp.homepageAnnouncement.ctaUrl
+    : activeAnnouncement?.ctaUrl || '#/learn';
+
   return (
     <div className="flex flex-col min-h-screen bg-[#fafbfc] dark:bg-[#090d16]">
+      {bannerEnabled && bannerText && (
+        <div className="bg-indigo-600 text-white px-4 py-2.5 text-xs">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-center gap-2 text-center">
+            {bannerBadge && (
+              <span className="px-2 py-0.5 rounded bg-white/20 font-bold uppercase tracking-wider text-[10px]">
+                {bannerBadge}
+              </span>
+            )}
+            <span className="font-medium">{bannerText}</span>
+            {bannerCtaText && (
+              <a
+                href={bannerCtaUrl.startsWith('https://') ? bannerCtaUrl : toCrawlableHref(bannerCtaUrl)}
+                onClick={(e) => {
+                  if (!bannerCtaUrl.startsWith('https://')) {
+                    e.preventDefault();
+                    onNavigate(bannerCtaUrl);
+                  }
+                }}
+                className="underline font-bold hover:text-indigo-100"
+              >
+                {bannerCtaText}
+              </a>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* 1. HERO SECTION */}
       <section className="relative pt-12 pb-20 lg:pt-16 lg:pb-24 overflow-hidden border-b border-slate-200/70 dark:border-slate-800/70">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -279,70 +362,66 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             {/* Left Hero Content */}
             <div className="lg:col-span-6 space-y-6 text-center lg:text-left">
               <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 tracking-wide">
-                Codevaible Coding Learning Lab · Zero-Setup Browser Workspace
+                {hp.hero.eyebrow}
               </p>
 
               <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight text-slate-900 dark:text-white leading-[1.08] text-balance">
-                Learn Code.{' '}
+                {hp.hero.headingPrefix}{' '}
                 <span className="bg-gradient-to-r from-indigo-600 via-indigo-500 to-violet-600 bg-clip-text text-transparent">
-                  Build Real Ideas.
+                  {hp.hero.headingHighlight}
                 </span>
               </h1>
 
               <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl mx-auto lg:mx-0">
-                Skip local compiler setup and fragmented tutorials. Understand concepts clearly, run real code directly in your browser, and ship guided projects step by step.
+                {hp.hero.description}
               </p>
 
               {/* CTA Hierarchy: One dominant primary CTA + clean secondary actions */}
               <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3 pt-2">
                 <a
-                  href={toCrawlableHref('#/learn')}
+                  href={toCrawlableHref(hp.hero.primaryCtaUrl || '#/learn')}
                   onClick={(e) => {
                     e.preventDefault();
-                    onNavigate('#/learn');
+                    onNavigate(hp.hero.primaryCtaUrl || '#/learn');
                   }}
                   className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md shadow-indigo-500/20 transition-all hover:scale-[1.01] active:scale-[0.99] no-underline whitespace-nowrap"
                 >
-                  Start Learning Free
+                  {hp.hero.primaryCtaText}
                   <ArrowRight className="w-4 h-4 shrink-0" />
                 </a>
 
                 <a
-                  href={toCrawlableHref('#/code-lab')}
+                  href={toCrawlableHref(hp.hero.secondaryCtaUrl || '#/code-lab')}
                   onClick={(e) => {
                     e.preventDefault();
-                    onNavigate('#/code-lab');
+                    onNavigate(hp.hero.secondaryCtaUrl || '#/code-lab');
                   }}
                   className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold text-sm border border-slate-200 dark:border-slate-700 transition-all no-underline whitespace-nowrap"
                 >
                   <Code2 className="w-4 h-4 text-indigo-500 shrink-0" />
-                  Open Code Lab
+                  {hp.hero.secondaryCtaText}
                 </a>
 
                 <a
-                  href={toCrawlableHref('#/dsa')}
+                  href={toCrawlableHref(hp.hero.tertiaryCtaUrl || '#/dsa')}
                   onClick={(e) => {
                     e.preventDefault();
-                    onNavigate('#/dsa');
+                    onNavigate(hp.hero.tertiaryCtaUrl || '#/dsa');
                   }}
                   className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 font-semibold text-sm transition no-underline whitespace-nowrap"
                 >
                   <Network className="w-4 h-4 shrink-0" />
-                  DSA Visualizer
+                  {hp.hero.tertiaryCtaText}
                 </a>
               </div>
 
               {/* Clean Trust Indicators */}
               <div className="pt-2 flex flex-wrap items-center justify-center lg:justify-start gap-x-6 gap-y-2 text-xs text-slate-500 dark:text-slate-400 font-medium">
-                <span className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" /> No setup required
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" /> Instant browser preview
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" /> 9 structured tracks
-                </span>
+                {(hp.hero.trustBadges || []).map((badge) => (
+                  <span key={badge} className="flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" /> {badge}
+                  </span>
+                ))}
               </div>
             </div>
 
@@ -465,45 +544,46 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             <div className="space-y-4 max-w-2xl relative z-10">
               <p className="text-xs font-semibold text-indigo-300 flex items-center gap-1.5">
                 <Network className="w-3.5 h-3.5" />
-                <span>Visual Computer Science Track</span>
+                <span>{hp.dsaSpotlight.eyebrow}</span>
               </p>
               <h2 className="text-2xl sm:text-3xl lg:text-4xl font-black text-white tracking-tight leading-tight text-balance">
-                DSA with HTML — Learn, Visualize, and Practice
+                {hp.dsaSpotlight.heading}
               </h2>
               <p className="text-sm sm:text-base text-indigo-100/90 leading-relaxed font-normal">
-                See how arrays, linked lists, trees, and sorting algorithms actually move step by step using visual HTML diagrams and runnable JavaScript implementations.
+                {hp.dsaSpotlight.description}
               </p>
               <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-indigo-200">
-                <span>12 Data Structures</span>
-                <span aria-hidden="true">·</span>
-                <span>15 Algorithms</span>
-                <span aria-hidden="true">·</span>
-                <span>Step-by-Step Visualizer</span>
+                {(hp.dsaSpotlight.highlights || []).map((item, idx) => (
+                  <React.Fragment key={item}>
+                    {idx > 0 && <span aria-hidden="true">·</span>}
+                    <span>{item}</span>
+                  </React.Fragment>
+                ))}
               </div>
             </div>
 
             <div className="flex flex-col sm:flex-row lg:flex-col gap-3 w-full lg:w-auto relative z-10 shrink-0">
               <a
-                href={toCrawlableHref('#/dsa')}
+                href={toCrawlableHref(hp.dsaSpotlight.primaryCtaUrl || '#/dsa')}
                 onClick={(e) => {
                   e.preventDefault();
-                  onNavigate('#/dsa');
+                  onNavigate(hp.dsaSpotlight.primaryCtaUrl || '#/dsa');
                 }}
                 className="min-h-[44px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-white text-indigo-950 hover:bg-indigo-50 font-bold text-sm shadow-md transition no-underline whitespace-nowrap"
               >
-                <span>Launch DSA Lab</span>
+                <span>{hp.dsaSpotlight.primaryCtaText}</span>
                 <ArrowRight className="w-4 h-4 text-indigo-600" />
               </a>
               <a
-                href={toCrawlableHref('#/dsa-questions')}
+                href={toCrawlableHref(hp.dsaSpotlight.secondaryCtaUrl || '#/dsa-questions')}
                 onClick={(e) => {
                   e.preventDefault();
-                  onNavigate('#/dsa-questions');
+                  onNavigate(hp.dsaSpotlight.secondaryCtaUrl || '#/dsa-questions');
                 }}
                 className="min-h-[44px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-indigo-800/60 hover:bg-indigo-800 text-white font-semibold text-sm border border-indigo-600/50 transition no-underline whitespace-nowrap"
               >
                 <Sliders className="w-4 h-4" />
-                <span>Practice DSA Q&amp;A</span>
+                <span>{hp.dsaSpotlight.secondaryCtaText}</span>
               </a>
             </div>
           </div>
@@ -516,27 +596,27 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           <div className="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-4">
             <div>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight text-balance">
-                Choose Your Language Track
+                {hp.tracksSection.heading}
               </h2>
               <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 mt-2">
-                Pick a track designed around real examples, common beginner pitfalls, and instant practice.
+                {hp.tracksSection.subheading}
               </p>
             </div>
             <a
-              href={toCrawlableHref('#/learn')}
+              href={toCrawlableHref(hp.tracksSection.ctaUrl || '#/learn')}
               onClick={(e) => {
                 e.preventDefault();
-                onNavigate('#/learn');
+                onNavigate(hp.tracksSection.ctaUrl || '#/learn');
               }}
               className="text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 flex items-center gap-1.5 no-underline whitespace-nowrap shrink-0"
             >
-              Explore all 9 tracks
+              {hp.tracksSection.ctaText}
               <ArrowRight className="w-4 h-4" />
             </a>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {LANGUAGES_DATA.slice(0, 6).map((lang) => (
+            {publishedCourses.map((lang) => (
               <div
                 key={lang.id}
                 className="group relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 hover:shadow-md hover:border-indigo-400/60 dark:hover:border-indigo-600/60 transition-all duration-200 flex flex-col justify-between"
@@ -589,10 +669,10 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-2xl mx-auto mb-10">
             <h2 className="text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight text-balance">
-              Code. Run. Learn.
+              {hp.quickLabSection.heading}
             </h2>
             <p className="text-base text-slate-600 dark:text-slate-400 mt-2">
-              Test HTML, JavaScript, SQL, or Python right here — or transfer your code straight into the full IDE.
+              {hp.quickLabSection.subheading}
             </p>
           </div>
 
@@ -726,61 +806,34 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-2xl mx-auto mb-14">
             <h2 className="text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight text-balance">
-              Why Codevaible?
+              {hp.whySection.heading}
             </h2>
             <p className="text-base text-slate-600 dark:text-slate-400 mt-2">
-              Built to remove environment setup friction so you spend time writing and understanding code.
+              {hp.whySection.subheading}
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <div className="p-6 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-              <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-4">
-                <Laptop className="w-5 h-5" />
-              </div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white mb-2">
-                Instant Browser Coding
-              </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Run supported code without fighting local PATH errors, SDK installs, or mismatched toolchains.
-              </p>
-            </div>
-
-            <div className="p-6 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-              <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center mb-4">
-                <BookOpen className="w-5 h-5" />
-              </div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white mb-2">
-                Clear Concept Flow
-              </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Every lesson explains what a concept does, why it matters, common mistakes to avoid, and live examples.
-              </p>
-            </div>
-
-            <div className="p-6 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-4">
-                <Code2 className="w-5 h-5" />
-              </div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white mb-2">
-                Project-Based Practice
-              </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Turn individual concepts into real projects: portfolios, calculators, todo apps, and database tools.
-              </p>
-            </div>
-
-            <div className="p-6 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-4">
-                <Flame className="w-5 h-5" />
-              </div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white mb-2">
-                Progress Tracking
-              </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Track completed lessons, earn XP across quizzes and games, and save projects across sessions.
-              </p>
-            </div>
+            {hp.whySection.features.map((feat, idx) => {
+              const Icon = FEATURE_ICON_MAP[feat.icon] || Laptop;
+              const accentClass = FEATURE_ACCENTS[idx % FEATURE_ACCENTS.length];
+              return (
+                <div
+                  key={feat.id}
+                  className="p-6 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+                >
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-4 ${accentClass}`}>
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white mb-2">
+                    {feat.title}
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    {feat.description}
+                  </p>
+                </div>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -790,61 +843,30 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-2xl mx-auto mb-16">
             <h2 className="text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight text-balance">
-              How Codevaible Works
+              {hp.howItWorksSection.heading}
             </h2>
             <p className="text-base text-slate-600 dark:text-slate-400 mt-2">
-              From reading your first line of syntax to shipping an interactive web app.
+              {hp.howItWorksSection.subheading}
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8 relative">
-            <div className="flex flex-col items-start p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-              <span className="text-3xl font-black text-indigo-600/30 dark:text-indigo-400/25 font-mono mb-2 tabular-nums">
-                01
-              </span>
-              <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">
-                Pick a Concept
-              </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Choose HTML, CSS, JS, Python, or SQL. Read what the concept is and why it exists.
-              </p>
-            </div>
-
-            <div className="flex flex-col items-start p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-              <span className="text-3xl font-black text-indigo-600/30 dark:text-indigo-400/25 font-mono mb-2 tabular-nums">
-                02
-              </span>
-              <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">
-                Predict &amp; Test Live
-              </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Inspect syntax blueprints, modify the live example, and verify output right away.
-              </p>
-            </div>
-
-            <div className="flex flex-col items-start p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-              <span className="text-3xl font-black text-indigo-600/30 dark:text-indigo-400/25 font-mono mb-2 tabular-nums">
-                03
-              </span>
-              <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">
-                Debug &amp; Practice
-              </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Solve built-in lesson checks, timed quizzes, and Bug Hunter challenges to lock in recall.
-              </p>
-            </div>
-
-            <div className="flex flex-col items-start p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-              <span className="text-3xl font-black text-indigo-600/30 dark:text-indigo-400/25 font-mono mb-2 tabular-nums">
-                04
-              </span>
-              <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">
-                Build a Project
-              </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Open Code Lab, manage multiple files, test live responsiveness, and export your project.
-              </p>
-            </div>
+            {hp.howItWorksSection.steps.map((step) => (
+              <div
+                key={step.id}
+                className="flex flex-col items-start p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+              >
+                <span className="text-3xl font-black text-indigo-600/30 dark:text-indigo-400/25 font-mono mb-2 tabular-nums">
+                  {step.number}
+                </span>
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">
+                  {step.title}
+                </h3>
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  {step.description}
+                </p>
+              </div>
+            ))}
           </div>
         </div>
       </section>
@@ -853,31 +875,31 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
       <section className="py-20 bg-gradient-to-b from-white to-indigo-50/50 dark:from-[#090d16] dark:to-[#0d1222]">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6">
           <h2 className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight text-balance">
-            Start Building With Codevaible.
+            {hp.finalCtaSection.heading}
           </h2>
           <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 max-w-xl mx-auto">
-            Learn the fundamentals. Practice your skills. Build something real.
+            {hp.finalCtaSection.subheading}
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
             <a
-              href={toCrawlableHref('#/learn')}
+              href={toCrawlableHref(hp.finalCtaSection.primaryCtaUrl || '#/learn')}
               onClick={(e) => {
                 e.preventDefault();
-                onNavigate('#/learn');
+                onNavigate(hp.finalCtaSection.primaryCtaUrl || '#/learn');
               }}
               className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center px-8 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-lg shadow-indigo-500/20 transition no-underline"
             >
-              Start Learning Free
+              {hp.finalCtaSection.primaryCtaText}
             </a>
             <a
-              href={toCrawlableHref('#/code-lab')}
+              href={toCrawlableHref(hp.finalCtaSection.secondaryCtaUrl || '#/code-lab')}
               onClick={(e) => {
                 e.preventDefault();
-                onNavigate('#/code-lab');
+                onNavigate(hp.finalCtaSection.secondaryCtaUrl || '#/code-lab');
               }}
               className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center px-8 py-3 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-semibold text-sm border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition no-underline"
             >
-              Open Code Lab
+              {hp.finalCtaSection.secondaryCtaText}
             </a>
           </div>
         </div>

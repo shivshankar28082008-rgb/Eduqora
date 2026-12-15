@@ -1,39 +1,47 @@
-# Hostinger Deployment Guide for Codevaible
+# Hostinger Deployment Guide for Codevaible (Full-Stack Node.js + MySQL + Static SPA)
 
-Agar Hostinger par **Blank Page** aa raha tha, toh uske mukhya kaaran aur unka solution neeche diya gaya hai:
-
-### 1. Problem Ka Reason (Why Blank Page Occurred)
-1. **Asset Base URL Path mismatch**: Vite default me `/assets/...` generate karta hai. Jab aap Hostinger ke kisi sub-folder, `dist` folder, ya preview domain me upload karte hain, browser files ko root domain par dhoondhta hai aur 404 error aane se blank page ho jata hai. Ab ise **`./` (relative path)** kar diya gaya hai.
-2. **Missing `.htaccess`**: Hostinger Apache/LiteSpeed web server use karta hai. Bina `.htaccess` ke JavaScript ES modules ka MIME type error aata hai aur page refresh ya routing par 404 blank screen ho jata hai. Ab production `.htaccess` file generate ho chuki hai.
-3. **Dynamic Import Waterfall**: App component ko synchronous load kar diya gaya hai taaki hosting par kisi bhi chunk loading failure se page na atke.
+Codevaible now includes both the **React 19 Frontend** and the **Express.js Admin CMS + Hostinger MySQL API** (`server.ts` -> `dist/server.cjs`).
 
 ---
 
-### 2. Hostinger Par Upload Kaise Karein (Step-by-Step)
+## Option A (Recommended): Hostinger Node.js Web App / VPS (`https://codevaible.in` + `/#/admin`)
 
-#### Step 1: Project Build Run Karein
-```bash
-npm run build
-```
-Ye command `dist/` folder banayegi jisme ye zaroori files hongi:
-- `index.html`
-- `assets/` (CSS aur JS bundles)
-- `.htaccess` (Hostinger ke liye Apache/LiteSpeed routing aur MIME types)
-- `404.html` (Fallback routing)
+Use this setup so the Admin Dashboard (`https://codevaible.in/#/admin`), CMS APIs, and Hostinger MySQL database run together on the same domain:
 
-#### Step 2: Hostinger File Manager Kholein
-1. Apne **Hostinger hPanel** me login karein.
-2. **Websites** -> Apni website select karein -> **File Manager** par click karein.
-3. `public_html` folder open karein.
+1. **Create MySQL Database in Hostinger hPanel**:
+   - Go to **Databases -> Management -> Create a New MySQL Database and User**.
+   - Note down: `DB_HOST` (usually `127.0.0.1` or `localhost` on the same Hostinger server, or your Remote MySQL host), `DB_NAME`, `DB_USER`, and `DB_PASSWORD`.
+2. **Build Application**:
+   ```bash
+   npm install
+   npm run build
+   ```
+   This builds the Vite frontend into `dist/` and bundles `server.ts` into `dist/server.cjs`.
+3. **Configure Environment Variables**:
+   Copy `.env.example` to `.env` (or configure environment variables in Hostinger Node.js / Cloud panel):
+   - `PORT=3000` (or Hostinger-assigned `PORT`)
+   - `APP_URL=https://codevaible.in`
+   - `DB_HOST`, `DB_PORT=3306`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSL=false`
+   - `SESSION_SECRET=<strong-random-32+-char-string>`
+   - Optional: `ADMIN_EMAIL` & `ADMIN_PASSWORD` (or leave empty to complete one-time Admin Setup securely inside `https://codevaible.in/#/admin`).
+4. **Start Command**:
+   ```bash
+   npm start
+   ```
+   (`npm start` runs `node dist/server.cjs`, which automatically initializes all 21 MySQL tables idempotently on first boot and serves both `/api/*` and the built React app.)
 
-#### Step 3: Files Upload Karein
-- **Important**: Aapko `dist` folder ke **andar ki sabhi files aur folders** ko `public_html/` me upload karna hai (pura `dist` folder upload karke chhodne par URL `domain.com/dist/` ban jata hai).
-- Files to upload directly inside `public_html/`:
-  - `index.html`
-  - `assets/` (folder aur uske andar ke sabhi `.js` aur `.css` files)
-  - `.htaccess` (Agar File Manager me hidden files hide hain, toh settings me "Show Hidden Files" enable karke check karein ki `.htaccess` upload hui hai)
-  - `404.html`
+---
 
-#### Step 4: Browser Cache Clear Karein
-- Upload hone ke baad `Ctrl + Shift + R` (ya Mac par `Cmd + Shift + R`) se hard refresh karein.
-- Website bina kisi blank screen ke perfectly load hogi!
+## Option B: Static Shared Hosting (`public_html`) + Separate Node.js API Server
+
+If your domain `https://codevaible.in` is hosted on Hostinger Shared Apache/LiteSpeed static hosting (`public_html`):
+1. Static `public_html` cannot execute `node dist/server.cjs` or connect directly to MySQL from browser JS.
+2. Host the Node.js server (`npm run build && npm start`) on a Hostinger VPS / Node.js App / Cloud Run subdomain (for example `https://api.codevaible.in`), with `APP_URL=https://codevaible.in` set on the backend so CORS & CSRF origin checks allow `https://codevaible.in`.
+3. Build the static frontend with `VITE_BACKEND_URL=https://api.codevaible.in npm run build`, then upload the contents of `dist/` (`index.html`, `assets/`, `.htaccess`, `404.html`) directly into `public_html/`.
+
+---
+
+## Blank Page Troubleshooting (Static `public_html`)
+- Upload the **contents inside `dist/`** directly into `public_html/` (not the `dist/` folder itself).
+- Ensure `.htaccess` is visible and uploaded (enable **Show Hidden Files** in Hostinger File Manager).
+- Clear browser cache (`Ctrl + Shift + R` or `Cmd + Shift + R`) after deployment.

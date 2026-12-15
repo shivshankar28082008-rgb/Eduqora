@@ -88,9 +88,16 @@ const AiAgentPage = lazy(() =>
   import('./pages/AiAgentPage').then((m) => ({ default: m.AiAgentPage }))
 );
 const LegalPage = lazy(() => import('./pages/LegalPage').then((m) => ({ default: m.LegalPage })));
+const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
 
 import { LanguageId } from './types';
 import { updatePageSEO, getRouteMetadata } from './services/seoService';
+import {
+  fetchPublicCmsBootstrap,
+  getCachedCmsBootstrap,
+  subscribeCmsBootstrap,
+  type PublicCmsBootstrap,
+} from './services/cmsService';
 
 const KNOWN_ROUTES = new Set([
   'learn', 'languages', 'html-reference', 'html-tags', 'tags',
@@ -100,7 +107,7 @@ const KNOWN_ROUTES = new Set([
   'code-lab', 'code', 'codelab', 'live',
   'projects', 'dashboard', 'resources', 'login', 'signup', 'register', 'forgot-password',
   'reset-password', 'verify-email', 'profile', 'account', 'progress', 'certificates',
-  'auth', 'about', 'contact',
+  'auth', 'about', 'contact', 'admin',
   'privacy-policy', 'privacy', 'terms-and-conditions', 'terms', 'terms-of-service',
   'cookie-policy', 'cookies', 'disclaimer',
 ]);
@@ -238,6 +245,9 @@ const AppShell: React.FC<AppShellProps> = ({ theme, onToggleTheme }) => {
   const [handlingUrlCallback, setHandlingUrlCallback] = useState<boolean>(() =>
     hasAuthCallbackParams()
   );
+  const [cmsBootstrap, setCmsBootstrap] = useState<PublicCmsBootstrap | null>(() =>
+    getCachedCmsBootstrap()
+  );
 
   // Initial Page Loader state (shows official Codevaible logo + animation on open)
   const [bootPhase, setBootPhase] = useState<'loading' | 'fading' | 'ready'>('loading');
@@ -322,16 +332,47 @@ const AppShell: React.FC<AppShellProps> = ({ theme, onToggleTheme }) => {
     [routerNavigate]
   );
 
-  // Sync SEO metadata & scroll on route changes
+  // Load published CMS overrides (and optional admin preview version)
+  useEffect(() => {
+    const params = new URLSearchParams(location.search || '');
+    const previewParam = params.get('cmsPreviewVersion');
+    const previewVer = previewParam ? parseInt(previewParam, 10) : null;
+
+    const unsub = subscribeCmsBootstrap((data) => {
+      setCmsBootstrap(data);
+    });
+    void fetchPublicCmsBootstrap(Number.isFinite(previewVer) ? previewVer : null);
+    return unsub;
+  }, [location.search]);
+
+  // Sync SEO metadata & scroll on route changes (merging Admin SEO overrides when configured)
   useEffect(() => {
     const pathParts = location.pathname.split('/').filter(Boolean);
     const meta = getRouteMetadata(pathParts);
-    updatePageSEO(meta);
+    const routeKey = pathParts.length === 0 ? '/' : `/${pathParts[0].toLowerCase()}`;
+    const fullRouteKey = location.pathname || '/';
+    const override = cmsBootstrap?.seoOverrides?.find(
+      (s) => s.routeKey === fullRouteKey || s.routeKey === routeKey
+    );
+    if (override) {
+      updatePageSEO({
+        ...meta,
+        title: override.title || meta.title,
+        description: override.description || meta.description,
+        keywords: override.keywords || meta.keywords,
+        socialImage: override.socialImage || meta.socialImage,
+        canonicalUrl: override.canonicalUrl || meta.canonicalUrl,
+        noindex: typeof override.noindex === 'boolean' ? override.noindex : meta.noindex,
+      });
+    } else {
+      updatePageSEO(meta);
+    }
     window.scrollTo(0, 0);
-  }, [location.pathname, location.search]);
+  }, [location.pathname, location.search, cmsBootstrap]);
 
   const currentHashRoute = `#${location.pathname}${location.search}`;
   const firstSegment = location.pathname.split('/').filter(Boolean)[0] || '';
+  const isAdminRoute = firstSegment === 'admin';
   const isCodeLabRoute = ['code-lab', 'code', 'codelab', 'live', 'html-playground', 'playground', 'sandbox'].includes(firstSegment);
 
   return (
@@ -350,13 +391,15 @@ const AppShell: React.FC<AppShellProps> = ({ theme, onToggleTheme }) => {
       {/* 3. Page Navigation Loader (Top Indicator Between Routes) */}
       <NavigationProgressBar active={routeChunkLoading || isRouteTransitioning} />
 
-      <Navbar
-        onOpenSearch={() => setSearchModalOpen(true)}
-        currentRoute={currentHashRoute}
-        onNavigate={handleNavigate}
-        theme={theme}
-        onToggleTheme={onToggleTheme}
-      />
+      {!isAdminRoute && (
+        <Navbar
+          onOpenSearch={() => setSearchModalOpen(true)}
+          currentRoute={currentHashRoute}
+          onNavigate={handleNavigate}
+          theme={theme}
+          onToggleTheme={onToggleTheme}
+        />
+      )}
 
       {!isOnline && (
         <div
@@ -470,6 +513,10 @@ const AppShell: React.FC<AppShellProps> = ({ theme, onToggleTheme }) => {
               <Route path="/progress" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
               <Route path="/certificates" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
 
+              {/* Platform Admin CMS Console */}
+              <Route path="/admin" element={<AdminPage onNavigate={handleNavigate} />} />
+              <Route path="/admin/*" element={<AdminPage onNavigate={handleNavigate} />} />
+
               {/* Fallback */}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
@@ -479,15 +526,17 @@ const AppShell: React.FC<AppShellProps> = ({ theme, onToggleTheme }) => {
         )}
       </main>
 
-      {!isCodeLabRoute && <Footer onNavigate={handleNavigate} />}
+      {!isCodeLabRoute && !isAdminRoute && <Footer onNavigate={handleNavigate} />}
 
-      <SearchModal
-        isOpen={searchModalOpen}
-        onClose={() => setSearchModalOpen(false)}
-        onNavigate={handleNavigate}
-      />
+      {!isAdminRoute && (
+        <SearchModal
+          isOpen={searchModalOpen}
+          onClose={() => setSearchModalOpen(false)}
+          onNavigate={handleNavigate}
+        />
+      )}
 
-      <FloatingAiAssistant currentRoute={location.pathname} />
+      {!isAdminRoute && <FloatingAiAssistant currentRoute={location.pathname} />}
     </div>
   );
 };

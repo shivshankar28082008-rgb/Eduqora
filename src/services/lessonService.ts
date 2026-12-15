@@ -3,6 +3,7 @@ import { LANGUAGES_DATA } from '../data/languagesData';
 import { LESSONS_DATA } from '../data/lessonsData';
 import { storageService } from './storageService';
 import { authService } from './authService';
+import { syncLessonProgressToServer } from './cmsService';
 
 export const lessonService = {
   getLanguages(): LanguageInfo[] {
@@ -93,6 +94,16 @@ export const lessonService = {
       detail: `Mastered ${lesson.title} in ${lesson.languageId.toUpperCase()} curriculum.`,
       xpGained,
     });
+
+    const currentUser = authService.getCurrentUser();
+    if (currentUser?.id && currentUser.id !== 'usr_guest') {
+      syncLessonProgressToServer({
+        userId: currentUser.id,
+        lessonId: lesson.id,
+        courseId: lesson.languageId,
+        xpEarned: xpGained,
+      });
+    }
 
     return { completed: true, xpGained };
   },

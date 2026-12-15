@@ -5,9 +5,22 @@ import { authService } from './authService';
 import { firebaseService } from './firebaseService';
 import { auth as firebaseAuth } from './firebase';
 import { supabaseService } from './supabaseService';
+import { syncProjectToServer } from './cmsService';
 
 function syncProjectSaveToCloud(project: Project): void {
   const fbUid = firebaseAuth.currentUser?.uid;
+  const currentUser = authService.getCurrentUser();
+  syncProjectToServer({
+    id: project.id,
+    userId: fbUid || (currentUser?.id && currentUser.id !== 'usr_guest' ? currentUser.id : null),
+    authorName: firebaseAuth.currentUser?.displayName || currentUser?.name || undefined,
+    authorEmail: firebaseAuth.currentUser?.email || currentUser?.email || undefined,
+    title: project.title,
+    description: project.description,
+    language: project.language,
+    files: project.files,
+  });
+
   if (fbUid) {
     firebaseService.saveProject(project, fbUid).catch(() => {});
     return;

@@ -22,6 +22,11 @@ import {
 import { authService } from '../services/authService';
 import { useAuth } from '../contexts/AuthContext';
 import { toCrawlableHref } from '../services/seoService';
+import {
+  getCachedCmsBootstrap,
+  subscribeCmsBootstrap,
+  type PublicCmsBootstrap,
+} from '../services/cmsService';
 import { UserProfile } from '../types';
 
 interface NavbarProps {
@@ -73,18 +78,56 @@ export const Navbar: React.FC<NavbarProps> = ({
     firebaseUser,
   } = useAuth();
 
-  const navLinks = [
-    { label: 'Learn', route: '#/learn', icon: BookOpen },
-    { label: 'Code Lab', route: '#/code-lab', icon: Code2, highlight: true },
-    { label: 'HTML Docs', route: '#/html-reference', icon: FileCode },
-    { label: 'Practice', route: '#/html-practice', icon: Terminal },
-    { label: 'DSA', route: '#/dsa', icon: Network },
-    { label: 'Quizzes', route: '#/quiz', icon: CheckSquare },
-    { label: 'Game Zone', route: '#/game-zone', icon: Gamepad2 },
-    { label: 'Projects', route: '#/projects', icon: FolderGit2 },
+  const [cmsData, setCmsData] = useState<PublicCmsBootstrap | null>(() => getCachedCmsBootstrap());
+
+  useEffect(() => {
+    return subscribeCmsBootstrap((data) => setCmsData(data));
+  }, []);
+
+  const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
+    BookOpen,
+    Code2,
+    FileCode,
+    Terminal,
+    Network,
+    CheckSquare,
+    Gamepad2,
+    FolderGit2,
+  };
+
+  const defaultNavLinks = [
+    { label: 'Learn', route: '#/learn', icon: BookOpen, highlight: false, isExternal: false },
+    { label: 'Code Lab', route: '#/code-lab', icon: Code2, highlight: true, isExternal: false },
+    { label: 'HTML Docs', route: '#/html-reference', icon: FileCode, highlight: false, isExternal: false },
+    { label: 'Practice', route: '#/html-practice', icon: Terminal, highlight: false, isExternal: false },
+    { label: 'DSA', route: '#/dsa', icon: Network, highlight: false, isExternal: false },
+    { label: 'Quizzes', route: '#/quiz', icon: CheckSquare, highlight: false, isExternal: false },
+    { label: 'Game Zone', route: '#/game-zone', icon: Gamepad2, highlight: false, isExternal: false },
+    { label: 'Projects', route: '#/projects', icon: FolderGit2, highlight: false, isExternal: false },
   ];
 
-  const handleNav = (route: string) => {
+  const cmsNavbarItems = cmsData?.navigation
+    ?.filter((n) => n.location === 'navbar' && n.isEnabled)
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+
+  const navLinks =
+    cmsNavbarItems && cmsNavbarItems.length > 0
+      ? cmsNavbarItems.map((n) => ({
+          label: n.label,
+          route: n.href,
+          icon: ICON_MAP[n.icon] || BookOpen,
+          highlight: Boolean(n.highlight),
+          isExternal: Boolean(n.isExternal || n.href.startsWith('https://')),
+        }))
+      : defaultNavLinks;
+
+  const handleNav = (route: string, isExternal?: boolean) => {
+    if (isExternal || route.startsWith('https://')) {
+      window.open(route, '_blank', 'noopener,noreferrer');
+      setMobileMenuOpen(false);
+      setUserDropdownOpen(false);
+      return;
+    }
     onNavigate(route);
     setMobileMenuOpen(false);
     setUserDropdownOpen(false);
@@ -147,11 +190,11 @@ export const Navbar: React.FC<NavbarProps> = ({
               (link.route === '#/dsa' && currentRoute.startsWith('#/dsa-questions'));
             return (
               <a
-                key={link.label}
-                href={toCrawlableHref(link.route)}
+                key={`${link.label}-${link.route}`}
+                href={link.isExternal ? link.route : toCrawlableHref(link.route)}
                 onClick={(e) => {
                   e.preventDefault();
-                  handleNav(link.route);
+                  handleNav(link.route, link.isExternal);
                 }}
                 aria-current={isActive ? 'page' : undefined}
                 className={`relative py-1.5 text-[13px] font-semibold transition-colors no-underline whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded ${
@@ -328,8 +371,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               return (
                 <button
                   type="button"
-                  key={link.label}
-                  onClick={() => handleNav(link.route)}
+                  key={`${link.label}-${link.route}`}
+                  onClick={() => handleNav(link.route, link.isExternal)}
                   className={`flex items-center justify-between min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm font-medium text-left transition ${
                     isActive
                       ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 font-semibold'

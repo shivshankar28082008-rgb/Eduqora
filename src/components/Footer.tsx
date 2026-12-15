@@ -1,16 +1,95 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Logo } from './Logo';
 import { toCrawlableHref } from '../services/seoService';
+import {
+  getCachedCmsBootstrap,
+  subscribeCmsBootstrap,
+  type PublicCmsBootstrap,
+} from '../services/cmsService';
+import type { FooterContentRecord, NavigationLocation } from '../server/types/cms';
 
 interface FooterProps {
   onNavigate: (route: string) => void;
 }
 
+const FALLBACK_FOOTER: FooterContentRecord = {
+  brandTagline:
+    'Learn programming, write code, run projects, and debug real applications — all in one interactive browser lab.',
+  editionBadge: 'v2.4 Developer Edition',
+  mottoText: 'Learn • Practice • Run • Build',
+  copyrightText: '© 2026 Codevaible Coding Learning Lab. All rights reserved.',
+  supportEmail: 'unigrova6@gmail.com',
+  legalNote: 'Learn Code. Build Real Ideas.',
+  socialLinks: [],
+};
+
+const FALLBACK_LINKS: Record<
+  Exclude<NavigationLocation, 'navbar'>,
+  Array<{ label: string; href: string; isExternal?: boolean }>
+> = {
+  footer_learn: [
+    { label: 'Interactive Courses', href: '#/learn' },
+    { label: 'HTML5 Tag Reference', href: '#/html-reference' },
+    { label: 'DSA Visualizer', href: '#/dsa' },
+    { label: 'Cheat Sheets & Roadmaps', href: '#/resources' },
+  ],
+  footer_tools: [
+    { label: 'Online Code Lab IDE', href: '#/code-lab' },
+    { label: 'Codevaible AI Agent', href: '#/ai-agent' },
+    { label: 'Game Zone & Bug Hunter', href: '#/game-zone' },
+    { label: 'HTML & CSS Practice', href: '#/html-practice' },
+    { label: 'DSA Interview Q&A', href: '#/dsa-questions' },
+  ],
+  footer_company: [
+    { label: 'Coding & DSA Quizzes', href: '#/quiz' },
+    { label: 'Guided Web Projects', href: '#/projects' },
+    { label: 'About Codevaible', href: '#/about' },
+    { label: 'Contact & Support', href: '#/contact' },
+  ],
+  footer_legal: [
+    { label: 'Privacy Policy', href: '#/privacy-policy' },
+    { label: 'Terms & Conditions', href: '#/terms-and-conditions' },
+    { label: 'Cookie Policy', href: '#/cookie-policy' },
+    { label: 'Disclaimer', href: '#/disclaimer' },
+  ],
+};
+
 export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
-  const handleLinkClick = (e: React.MouseEvent<HTMLAnchorElement>, route: string) => {
+  const [cmsData, setCmsData] = useState<PublicCmsBootstrap | null>(() => getCachedCmsBootstrap());
+
+  useEffect(() => {
+    return subscribeCmsBootstrap((data) => setCmsData(data));
+  }, []);
+
+  const footer = cmsData?.footer || FALLBACK_FOOTER;
+
+  const getColumnLinks = (loc: Exclude<NavigationLocation, 'navbar'>) => {
+    const items = cmsData?.navigation
+      ?.filter((n) => n.location === loc && n.isEnabled)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+    if (items && items.length > 0) {
+      return items.map((i) => ({ label: i.label, href: i.href, isExternal: i.isExternal }));
+    }
+    return FALLBACK_LINKS[loc];
+  };
+
+  const handleLinkClick = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    route: string,
+    isExternal?: boolean
+  ) => {
     e.preventDefault();
+    if (isExternal || route.startsWith('https://')) {
+      window.open(route, '_blank', 'noopener,noreferrer');
+      return;
+    }
     onNavigate(route);
   };
+
+  const learnLinks = getColumnLinks('footer_learn');
+  const toolsLinks = getColumnLinks('footer_tools');
+  const companyLinks = getColumnLinks('footer_company');
+  const legalLinks = getColumnLinks('footer_legal');
 
   return (
     <footer className="border-t border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#070b12] text-slate-600 dark:text-slate-400">
@@ -27,13 +106,13 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               <Logo size={38} showTagline={true} />
             </a>
             <p className="text-sm leading-relaxed text-slate-500 dark:text-slate-400 max-w-sm">
-              Learn programming, write code, run projects, and debug real applications — all in one interactive browser lab.
+              {footer.brandTagline}
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-2 text-slate-400 dark:text-slate-500">
               <span className="text-xs font-semibold px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                v2.4 Developer Edition
+                {footer.editionBadge}
               </span>
-              <span className="text-xs">Learn • Practice • Run • Build</span>
+              <span className="text-xs">{footer.mottoText}</span>
             </div>
           </div>
 
@@ -43,42 +122,17 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               Learn &amp; Reference
             </h2>
             <ul className="space-y-2.5 text-sm">
-              <li>
-                <a
-                  href={toCrawlableHref('#/learn')}
-                  onClick={(e) => handleLinkClick(e, '#/learn')}
-                  className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
-                >
-                  Interactive Courses
-                </a>
-              </li>
-              <li>
-                <a
-                  href={toCrawlableHref('#/html-reference')}
-                  onClick={(e) => handleLinkClick(e, '#/html-reference')}
-                  className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
-                >
-                  HTML5 Tag Reference
-                </a>
-              </li>
-              <li>
-                <a
-                  href={toCrawlableHref('#/dsa')}
-                  onClick={(e) => handleLinkClick(e, '#/dsa')}
-                  className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
-                >
-                  DSA Visualizer
-                </a>
-              </li>
-              <li>
-                <a
-                  href={toCrawlableHref('#/resources')}
-                  onClick={(e) => handleLinkClick(e, '#/resources')}
-                  className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
-                >
-                  Cheat Sheets &amp; Roadmaps
-                </a>
-              </li>
+              {learnLinks.map((link) => (
+                <li key={`${link.label}-${link.href}`}>
+                  <a
+                    href={link.isExternal ? link.href : toCrawlableHref(link.href)}
+                    onClick={(e) => handleLinkClick(e, link.href, link.isExternal)}
+                    className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
+                  >
+                    {link.label}
+                  </a>
+                </li>
+              ))}
             </ul>
           </div>
 
@@ -88,51 +142,17 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               Labs &amp; Game Zone
             </h2>
             <ul className="space-y-2.5 text-sm">
-              <li>
-                <a
-                  href={toCrawlableHref('#/code-lab')}
-                  onClick={(e) => handleLinkClick(e, '#/code-lab')}
-                  className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
-                >
-                  Online Code Lab IDE
-                </a>
-              </li>
-              <li>
-                <a
-                  href={toCrawlableHref('#/ai-agent')}
-                  onClick={(e) => handleLinkClick(e, '#/ai-agent')}
-                  className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
-                >
-                  Codevaible AI Agent
-                </a>
-              </li>
-              <li>
-                <a
-                  href={toCrawlableHref('#/game-zone')}
-                  onClick={(e) => handleLinkClick(e, '#/game-zone')}
-                  className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
-                >
-                  Game Zone &amp; Bug Hunter
-                </a>
-              </li>
-              <li>
-                <a
-                  href={toCrawlableHref('#/html-practice')}
-                  onClick={(e) => handleLinkClick(e, '#/html-practice')}
-                  className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
-                >
-                  HTML &amp; CSS Practice
-                </a>
-              </li>
-              <li>
-                <a
-                  href={toCrawlableHref('#/dsa-questions')}
-                  onClick={(e) => handleLinkClick(e, '#/dsa-questions')}
-                  className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
-                >
-                  DSA Interview Q&amp;A
-                </a>
-              </li>
+              {toolsLinks.map((link) => (
+                <li key={`${link.label}-${link.href}`}>
+                  <a
+                    href={link.isExternal ? link.href : toCrawlableHref(link.href)}
+                    onClick={(e) => handleLinkClick(e, link.href, link.isExternal)}
+                    className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
+                  >
+                    {link.label}
+                  </a>
+                </li>
+              ))}
             </ul>
           </div>
 
@@ -142,80 +162,37 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               Platform
             </h2>
             <ul className="space-y-2.5 text-sm">
-              <li>
-                <a
-                  href={toCrawlableHref('#/quiz')}
-                  onClick={(e) => handleLinkClick(e, '#/quiz')}
-                  className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
-                >
-                  Coding &amp; DSA Quizzes
-                </a>
-              </li>
-              <li>
-                <a
-                  href={toCrawlableHref('#/projects')}
-                  onClick={(e) => handleLinkClick(e, '#/projects')}
-                  className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
-                >
-                  Guided Web Projects
-                </a>
-              </li>
-              <li>
-                <a
-                  href={toCrawlableHref('#/about')}
-                  onClick={(e) => handleLinkClick(e, '#/about')}
-                  className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
-                >
-                  About Codevaible
-                </a>
-              </li>
-              <li>
-                <a
-                  href={toCrawlableHref('#/contact')}
-                  onClick={(e) => handleLinkClick(e, '#/contact')}
-                  className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
-                >
-                  Contact &amp; Support
-                </a>
-              </li>
+              {companyLinks.map((link) => (
+                <li key={`${link.label}-${link.href}`}>
+                  <a
+                    href={link.isExternal ? link.href : toCrawlableHref(link.href)}
+                    onClick={(e) => handleLinkClick(e, link.href, link.isExternal)}
+                    className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
+                  >
+                    {link.label}
+                  </a>
+                </li>
+              ))}
             </ul>
           </div>
         </div>
 
         {/* Bottom Bar */}
         <div className="mt-12 pt-8 border-t border-slate-200/80 dark:border-slate-800/80 flex flex-col md:flex-row items-center justify-between gap-4 text-xs">
-          <p>© 2026 Codevaible Coding Learning Lab. All rights reserved.</p>
+          <p>{footer.copyrightText}</p>
           <nav aria-label="Legal & Compliance Links" className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
-            <a
-              href={toCrawlableHref('#/privacy-policy')}
-              onClick={(e) => handleLinkClick(e, '#/privacy-policy')}
-              className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
-            >
-              Privacy Policy
-            </a>
-            <a
-              href={toCrawlableHref('#/terms-and-conditions')}
-              onClick={(e) => handleLinkClick(e, '#/terms-and-conditions')}
-              className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
-            >
-              Terms &amp; Conditions
-            </a>
-            <a
-              href={toCrawlableHref('#/cookie-policy')}
-              onClick={(e) => handleLinkClick(e, '#/cookie-policy')}
-              className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
-            >
-              Cookie Policy
-            </a>
-            <a
-              href={toCrawlableHref('#/disclaimer')}
-              onClick={(e) => handleLinkClick(e, '#/disclaimer')}
-              className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
-            >
-              Disclaimer
-            </a>
+            {legalLinks.map((link) => (
+              <a
+                key={`${link.label}-${link.href}`}
+                href={link.isExternal ? link.href : toCrawlableHref(link.href)}
+                onClick={(e) => handleLinkClick(e, link.href, link.isExternal)}
+                className="hover:text-indigo-600 dark:hover:text-indigo-400 transition no-underline"
+              >
+                {link.label}
+              </a>
+            ))}
             <span className="font-semibold text-slate-800 dark:text-slate-300 hidden lg:inline">
-              Learn Code. Build Real Ideas.
+              {footer.legalNote}
             </span>
           </nav>
         </div>
