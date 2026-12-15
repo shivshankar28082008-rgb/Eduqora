@@ -1,0 +1,502 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  LayoutDashboard,
+  Home,
+  Navigation,
+  BookOpen,
+  FileCode,
+  CheckSquare,
+  Users,
+  FolderGit2,
+  Gamepad2,
+  Bell,
+  Globe,
+  Settings,
+  LogOut,
+  ExternalLink,
+  RefreshCw,
+  Menu,
+  X,
+  ShieldCheck,
+  Lock,
+} from 'lucide-react';
+import { Logo } from '../components/Logo';
+import {
+  adminFetch,
+  getAdminMemoryToken,
+  setAdminMemoryToken,
+} from '../services/cmsService';
+import { useToast } from '../components/Toast';
+import { AdminOverviewTab } from '../components/admin/AdminOverviewTab';
+import { HomepageCmsTab } from '../components/admin/HomepageCmsTab';
+import { NavigationFooterTab } from '../components/admin/NavigationFooterTab';
+import { CoursesLessonsTab } from '../components/admin/CoursesLessonsTab';
+import { QuizzesTab } from '../components/admin/QuizzesTab';
+import { StudentsProjectsTab } from '../components/admin/StudentsProjectsTab';
+import { GamesAnnouncementsSeoTab } from '../components/admin/GamesAnnouncementsSeoTab';
+import type { AdminUserRecord } from '../server/types/cms';
+
+interface AdminPageProps {
+  onNavigate: (route: string) => void;
+}
+
+type AdminTabId =
+  | 'overview'
+  | 'homepage'
+  | 'navigation'
+  | 'courses'
+  | 'lessons'
+  | 'quizzes'
+  | 'students'
+  | 'projects'
+  | 'games'
+  | 'announcements'
+  | 'seo'
+  | 'settings';
+
+const NAV_ITEMS: Array<{ id: AdminTabId; label: string; icon: React.ComponentType<any> }> = [
+  { id: 'overview', label: 'Overview & DB', icon: LayoutDashboard },
+  { id: 'homepage', label: 'Homepage CMS', icon: Home },
+  { id: 'navigation', label: 'Navbar & Footer', icon: Navigation },
+  { id: 'courses', label: 'Courses', icon: BookOpen },
+  { id: 'lessons', label: 'Lessons', icon: FileCode },
+  { id: 'quizzes', label: 'Quizzes & MCQs', icon: CheckSquare },
+  { id: 'students', label: 'Students', icon: Users },
+  { id: 'projects', label: 'Projects Moderation', icon: FolderGit2 },
+  { id: 'games', label: 'Game Zone', icon: Gamepad2 },
+  { id: 'announcements', label: 'Announcements', icon: Bell },
+  { id: 'seo', label: 'SEO Manager', icon: Globe },
+  { id: 'settings', label: 'Settings & Inbox', icon: Settings },
+];
+
+export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
+  const { toast } = useToast();
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [needsSetup, setNeedsSetup] = useState(false);
+  const [adminUser, setAdminUser] = useState<AdminUserRecord | null>(null);
+  const [activeTab, setActiveTab] = useState<AdminTabId>('overview');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  const [overviewData, setOverviewData] = useState<any | null>(null);
+  const [overviewLoading, setOverviewLoading] = useState(false);
+
+  // Auth forms
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+  const [authError, setAuthError] = useState('');
+
+  const loadOverview = useCallback(async () => {
+    setOverviewLoading(true);
+    try {
+      const res = await adminFetch<{ data: any }>('/api/admin/overview');
+      setOverviewData(res.data);
+    } catch (err: any) {
+      toast('Overview Error', err.message, 'error');
+    } finally {
+      setOverviewLoading(false);
+    }
+  }, [toast]);
+
+  const checkSession = useCallback(async () => {
+    setCheckingAuth(true);
+    try {
+      const res = await adminFetch<{
+        authenticated: boolean;
+        admin: AdminUserRecord | null;
+        needsInitialSetup: boolean;
+      }>('/api/admin/auth/status');
+      setNeedsSetup(Boolean(res.needsInitialSetup));
+      if (res.authenticated && res.admin) {
+        setAdminUser(res.admin);
+        await loadOverview();
+      } else {
+        setAdminUser(null);
+      }
+    } catch {
+      setAdminUser(null);
+    } finally {
+      setCheckingAuth(false);
+    }
+  }, [loadOverview]);
+
+  useEffect(() => {
+    void checkSession();
+  }, [checkSession]);
+
+  const handleSetupSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthSubmitting(true);
+    try {
+      const res = await adminFetch<{ admin: AdminUserRecord; token: string }>(
+        '/api/admin/auth/setup',
+        {
+          method: 'POST',
+          body: JSON.stringify({ name: name.trim(), email: email.trim(), password }),
+        }
+      );
+      if (res.token) setAdminMemoryToken(res.token);
+      setAdminUser(res.admin);
+      setNeedsSetup(false);
+      setPassword('');
+      toast('Admin Account Created', 'Signed in to Codevaible Admin Console.', 'success');
+      await loadOverview();
+    } catch (err: any) {
+      setAuthError(err.message || 'Setup failed.');
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthSubmitting(true);
+    try {
+      const res = await adminFetch<{ admin: AdminUserRecord; token: string }>(
+        '/api/admin/auth/login',
+        {
+          method: 'POST',
+          body: JSON.stringify({ email: email.trim(), password }),
+        }
+      );
+      if (!res?.admin) {
+        throw new Error('Unexpected login response from server. Please check backend & database connection.');
+      }
+      if (res.token) setAdminMemoryToken(res.token);
+      setAdminUser(res.admin);
+      setPassword('');
+      toast('Signed In', `Welcome back, ${res.admin.name || 'Admin'}.`, 'success');
+      await loadOverview();
+    } catch (err: any) {
+      setAuthError(err.message || 'Invalid credentials.');
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      if (getAdminMemoryToken()) {
+        await adminFetch('/api/admin/auth/logout', { method: 'POST' });
+      } else {
+        await adminFetch('/api/admin/auth/logout', { method: 'POST' });
+      }
+    } catch {
+      // Clear local memory token regardless
+    }
+    setAdminMemoryToken(null);
+    setAdminUser(null);
+    setOverviewData(null);
+    toast('Signed Out', 'Admin session closed.', 'info');
+  };
+
+  if (checkingAuth) {
+    return (
+      <div className="min-h-[100dvh] flex items-center justify-center bg-slate-50 dark:bg-[#090d16] p-6">
+        <div className="w-full max-w-md space-y-4 animate-pulse">
+          <div className="h-12 w-48 mx-auto rounded-xl bg-slate-200 dark:bg-slate-800" />
+          <div className="h-64 rounded-2xl bg-slate-200 dark:bg-slate-800" />
+        </div>
+      </div>
+    );
+  }
+
+  // Admin Sign In / One-Time Initial Setup Gate
+  if (!adminUser) {
+    return (
+      <div className="min-h-[100dvh] flex items-center justify-center bg-slate-50 dark:bg-[#090d16] px-4 py-12">
+        <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-7 space-y-6">
+          <div className="flex items-center justify-between">
+            <Logo size={32} />
+            <button
+              type="button"
+              onClick={() => onNavigate('#/')}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-indigo-600"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              Back to Site
+            </button>
+          </div>
+
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-[11px] font-bold">
+              {needsSetup ? <ShieldCheck className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+              {needsSetup ? 'Initial Super Admin Setup' : 'Codevaible Admin Console'}
+            </div>
+            <h1 className="text-xl font-extrabold text-slate-900 dark:text-white pt-1">
+              {needsSetup ? 'Create Primary Admin Account' : 'Admin Sign In'}
+            </h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {needsSetup
+                ? 'No admin account exists yet. Complete this one-time setup to lock and secure your CMS console.'
+                : 'Sign in with your administrator email and password to manage Codevaible content, students, and Hostinger MySQL records.'}
+            </p>
+          </div>
+
+          {authError && (
+            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-600 dark:text-rose-400 font-medium">
+              {authError}
+            </div>
+          )}
+
+          <form
+            onSubmit={needsSetup ? handleSetupSubmit : handleLoginSubmit}
+            className="space-y-4 text-xs"
+          >
+            {needsSetup && (
+              <div>
+                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  Administrator Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Platform Administrator"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:border-indigo-500"
+                />
+              </div>
+            )}
+
+            <div>
+              <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                Admin Email
+              </label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="admin@codevaible.in"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:border-indigo-500"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                Password
+              </label>
+              <input
+                type="password"
+                required
+                minLength={needsSetup ? 8 : 1}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={needsSetup ? 'Minimum 8 characters' : 'Enter admin password'}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:border-indigo-500"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={authSubmitting}
+              className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-bold transition"
+            >
+              {authSubmitting
+                ? 'Authenticating...'
+                : needsSetup
+                ? 'Create Admin & Open Console'
+                : 'Sign In to Admin Console'}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  const currentNavLabel = NAV_ITEMS.find((n) => n.id === activeTab)?.label || 'Admin Dashboard';
+
+  return (
+    <div className="min-h-[100dvh] flex bg-slate-50 dark:bg-[#090d16] text-slate-900 dark:text-slate-100">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:flex w-64 flex-col border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0 sticky top-0 h-[100dvh]">
+        <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <Logo size={30} />
+          <span className="px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-[10px] font-bold uppercase">
+            CMS
+          </span>
+        </div>
+
+        <nav className="flex-1 overflow-y-auto p-3 space-y-1">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition text-left ${
+                  active
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Icon className="w-4 h-4 shrink-0" />
+                <span className="truncate">{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="p-4 border-t border-slate-200 dark:border-slate-800 space-y-2 text-xs">
+          <div className="px-2">
+            <p className="font-bold text-slate-900 dark:text-white truncate">{adminUser.name}</p>
+            <p className="text-[11px] text-slate-500 truncate">
+              {adminUser.email} · {adminUser.role}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 font-semibold transition"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            Sign Out
+          </button>
+        </div>
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-slate-950/60"
+            onClick={() => setMobileNavOpen(false)}
+          />
+          <aside className="relative z-10 w-64 max-w-[80vw] bg-white dark:bg-slate-900 h-full flex flex-col border-r border-slate-200 dark:border-slate-800">
+            <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <Logo size={28} />
+              <button type="button" onClick={() => setMobileNavOpen(false)} className="p-1.5">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <nav className="flex-1 overflow-y-auto p-3 space-y-1">
+              {NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(item.id);
+                      setMobileNavOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-left ${
+                      active
+                        ? 'bg-indigo-600 text-white'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+            <div className="p-3 border-t border-slate-200 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/10 text-rose-600 text-xs font-semibold"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Sign Out
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        <header className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              className="lg:hidden p-2 rounded-xl bg-slate-100 dark:bg-slate-800"
+              aria-label="Open admin menu"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white truncate">
+                {currentNavLabel}
+              </h1>
+              <p className="text-[11px] text-slate-500 truncate hidden sm:block">
+                Manage Codevaible content, curriculum, students, and Hostinger MySQL sync
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => loadOverview()}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${overviewLoading ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">Refresh</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('#/')}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              View Live Site
+            </button>
+          </div>
+        </header>
+
+        <div className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
+          {activeTab === 'overview' && (
+            <AdminOverviewTab
+              overview={overviewData}
+              loading={overviewLoading}
+              onRefresh={loadOverview}
+              onJumpTab={(tab) => setActiveTab(tab as AdminTabId)}
+            />
+          )}
+
+          {activeTab === 'homepage' && <HomepageCmsTab />}
+
+          {activeTab === 'navigation' && <NavigationFooterTab />}
+
+          {(activeTab === 'courses' || activeTab === 'lessons') && (
+            <CoursesLessonsTab
+              mode={activeTab}
+              onModeChange={(nextMode) => setActiveTab(nextMode)}
+            />
+          )}
+
+          {activeTab === 'quizzes' && <QuizzesTab />}
+
+          {(activeTab === 'students' || activeTab === 'projects') && (
+            <StudentsProjectsTab
+              mode={activeTab}
+              onModeChange={(nextMode) => setActiveTab(nextMode)}
+            />
+          )}
+
+          {(activeTab === 'games' ||
+            activeTab === 'announcements' ||
+            activeTab === 'seo' ||
+            activeTab === 'settings') && (
+            <GamesAnnouncementsSeoTab
+              section={activeTab}
+              onSectionChange={(sec) => setActiveTab(sec)}
+            />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

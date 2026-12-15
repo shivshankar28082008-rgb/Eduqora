@@ -25,6 +25,7 @@ import { adminRouter } from './src/server/routes/adminRoutes';
 import { cmsRepository } from './src/server/services/cmsRepository';
 
 const app = express();
+app.set('trust proxy', 1);
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const FALLBACK_PORT = 3000;
 

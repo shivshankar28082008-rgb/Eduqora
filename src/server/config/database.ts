@@ -33,7 +33,7 @@ function sanitizeDbError(err: unknown): string {
   switch (code) {
     case 'ER_ACCESS_DENIED_ERROR':
     case 'ER_DBACCESS_DENIED_ERROR':
-      return 'MySQL authentication failed. Verify DB_USER and DB_PASSWORD in server environment variables.';
+      return 'MySQL authentication failed (ER_ACCESS_DENIED_ERROR). Verify DB_USER/DB_PASSWORD and allow this server IP in Hostinger Remote MySQL.';
     case 'ER_BAD_DB_ERROR':
       return 'Configured MySQL database does not exist. Verify DB_NAME on Hostinger.';
     case 'ENOTFOUND':
@@ -352,21 +352,21 @@ async function seedMysqlBaselineIfEmpty(p: Pool): Promise<void> {
     }
   }
 
-  // 9. Optional Env Admin Bootstrap (only if ADMIN_EMAIL & ADMIN_PASSWORD are both provided)
+  // 9. Optional Env Admin Bootstrap/Sync (when ADMIN_EMAIL & ADMIN_PASSWORD are both provided)
   const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
   const adminPassword = process.env.ADMIN_PASSWORD;
   if (adminEmail && adminPassword && adminPassword.length >= 8) {
-    const [existingAdmins] = await p.execute<RowDataPacket[]>(
-      'SELECT COUNT(*) AS cnt FROM admin_users'
+    const hash = await bcrypt.hash(adminPassword, 12);
+    const adminName = process.env.ADMIN_NAME?.trim() || 'Platform Admin';
+    await p.execute(
+      `INSERT INTO admin_users (email, name, password_hash, role, is_active)
+       VALUES (?, ?, ?, 'super_admin', 1)
+       ON DUPLICATE KEY UPDATE
+         password_hash = VALUES(password_hash),
+         role = 'super_admin',
+         is_active = 1`,
+      [adminEmail, adminName, hash]
     );
-    if (Number(existingAdmins[0]?.cnt || 0) === 0) {
-      const hash = await bcrypt.hash(adminPassword, 12);
-      await p.execute(
-        `INSERT INTO admin_users (email, name, password_hash, role, is_active)
-         VALUES (?, ?, ?, 'super_admin', 1)`,
-        [adminEmail, process.env.ADMIN_NAME?.trim() || 'Platform Admin', hash]
-      );
-    }
   }
 }
 
@@ -403,6 +403,7 @@ export async function initializeDatabase(): Promise<DatabaseStatus> {
     } catch (err: unknown) {
       mysqlConnected = false;
       mysqlInitError = sanitizeDbError(err);
+      initializedPromise = null;
       console.warn('[Codevaible DB] MySQL connection skipped/failed; preview fallback active:', mysqlInitError);
     }
   })();
@@ -432,6 +433,11 @@ export async function testMysqlConnectionLive(): Promise<{
     const [selectOneRows] = await p.query<RowDataPacket[]>('SELECT 1 AS ok');
     const selectOneOk = Number(selectOneRows[0]?.ok) === 1;
     const [verRows] = await p.query<RowDataPacket[]>('SELECT VERSION() AS version');
+
+    // Ensure schema migrations & baseline seed are applied if connecting for the first time
+    await runSqlSchemaStatements(p);
+    await seedMysqlBaselineIfEmpty(p);
+
     const [tblRows] = await p.query<RowDataPacket[]>(
       'SELECT COUNT(*) AS cnt FROM information_schema.tables WHERE table_schema = ?',
       [process.env.DB_NAME!.trim()]

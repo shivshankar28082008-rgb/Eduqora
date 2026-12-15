@@ -69,6 +69,12 @@ AddDefaultCharset UTF-8
 <IfModule mod_rewrite.c>
   RewriteEngine On
 
+  # Do not rewrite API endpoints to index.html
+  RewriteCond %{REQUEST_URI} ^/api/ [OR]
+  RewriteCond %{REQUEST_URI} ^/Codevaible/api/ [OR]
+  RewriteCond %{REQUEST_URI} ^/Eduqora/api/
+  RewriteRule ^ - [L]
+
   # Pass through existing files or directories
   RewriteCond %{REQUEST_FILENAME} -f [OR]
   RewriteCond %{REQUEST_FILENAME} -d

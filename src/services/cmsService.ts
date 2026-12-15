@@ -21,13 +21,37 @@ export interface PublicCmsBootstrap {
   settings: Record<string, string>;
 }
 
-// Held strictly in-memory for the active browser tab (never persisted in localStorage)
-let adminMemoryToken: string | null = null;
+const ADMIN_SESSION_STORAGE_KEY = 'codevaible_admin_tab_token';
+
+function readInitialAdminToken(): string | null {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      return window.sessionStorage.getItem(ADMIN_SESSION_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return null;
+}
+
+// Held in-memory and tab-scoped sessionStorage (cleared automatically when tab closes)
+let adminMemoryToken: string | null = readInitialAdminToken();
 let cachedBootstrap: PublicCmsBootstrap | null = null;
 const bootstrapListeners = new Set<(data: PublicCmsBootstrap) => void>();
 
 export function setAdminMemoryToken(token: string | null): void {
   adminMemoryToken = token;
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      if (token) {
+        window.sessionStorage.setItem(ADMIN_SESSION_STORAGE_KEY, token);
+      } else {
+        window.sessionStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
+      }
+    }
+  } catch {
+    // Ignore storage access errors
+  }
 }
 
 export function getAdminMemoryToken(): string | null {
@@ -48,6 +72,9 @@ export async function adminFetch<T = any>(
   if (!headers.has('Content-Type') && options.body && typeof options.body === 'string') {
     headers.set('Content-Type', 'application/json');
   }
+  if (!headers.has('Accept')) {
+    headers.set('Accept', 'application/json');
+  }
   if (adminMemoryToken) {
     headers.set('Authorization', `Bearer ${adminMemoryToken}`);
   }
@@ -58,9 +85,19 @@ export async function adminFetch<T = any>(
     credentials: 'include',
   });
 
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok || payload?.success === false) {
-    throw new Error(payload?.error || `Request failed (${res.status})`);
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.toLowerCase().includes('application/json')) {
+    throw new Error(
+      `Admin API unavailable (${res.status}). Ensure your Node.js Express server is running and /api/* requests are not returning HTML.`
+    );
+  }
+
+  const payload = await res.json().catch(() => null);
+  if (!payload || typeof payload !== 'object') {
+    throw new Error(`Invalid JSON response from Admin API (${res.status}).`);
+  }
+  if (!res.ok || payload.success === false) {
+    throw new Error(payload.error || `Request failed (${res.status})`);
   }
   return payload as T;
 }

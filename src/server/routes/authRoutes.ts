@@ -20,13 +20,13 @@ import {
 export const authRouter = express.Router();
 
 const loginSchema = z.object({
-  email: z.string().email().max(190),
+  email: z.string().trim().email().max(190),
   password: z.string().min(1).max(200),
 });
 
 const setupSchema = z.object({
-  name: z.string().min(2).max(120),
-  email: z.string().email().max(190),
+  name: z.string().trim().min(2).max(120),
+  email: z.string().trim().email().max(190),
   password: z.string().min(8).max(200),
 });
 

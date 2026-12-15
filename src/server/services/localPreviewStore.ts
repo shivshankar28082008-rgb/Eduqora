@@ -263,20 +263,27 @@ export function readLocalPreviewStore(): LocalPreviewStoreData {
       const raw = fs.readFileSync(STORE_FILE, 'utf-8');
       const parsed = JSON.parse(raw) as LocalPreviewStoreData;
       if (parsed && Array.isArray(parsed.courses) && Array.isArray(parsed.homepageVersions)) {
-        // Ensure env admin exists if configured and store has zero admins
+        // Sync env-configured admin if explicitly provided
         const envEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
         const envPass = process.env.ADMIN_PASSWORD;
-        if (parsed.admins.length === 0 && envEmail && envPass && envPass.length >= 8) {
-          parsed.admins.push({
-            id: 1,
-            email: envEmail,
-            name: process.env.ADMIN_NAME?.trim() || 'Platform Admin',
-            passwordHash: bcrypt.hashSync(envPass, 10),
-            role: 'super_admin',
-            isActive: true,
-            lastLoginAt: null,
-            createdAt: new Date().toISOString(),
-          });
+        if (envEmail && envPass && envPass.length >= 8) {
+          const existing = parsed.admins.find((a) => a.email.toLowerCase() === envEmail);
+          if (existing) {
+            existing.passwordHash = bcrypt.hashSync(envPass, 10);
+            existing.isActive = true;
+            existing.role = 'super_admin';
+          } else {
+            parsed.admins.push({
+              id: parsed.admins.reduce((m, a) => Math.max(m, a.id), 0) + 1,
+              email: envEmail,
+              name: process.env.ADMIN_NAME?.trim() || 'Platform Admin',
+              passwordHash: bcrypt.hashSync(envPass, 10),
+              role: 'super_admin',
+              isActive: true,
+              lastLoginAt: null,
+              createdAt: new Date().toISOString(),
+            });
+          }
         }
         memoryStore = parsed;
         return memoryStore;
