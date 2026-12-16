@@ -32,12 +32,44 @@ const FALLBACK_PORT = 3000;
 // ----------------------------------------------------
 // CORS & PREFLIGHT HANDLING
 // ----------------------------------------------------
+function isTrustedCorsOrigin(req: express.Request, originHeader: string): boolean {
+  try {
+    const parsed = new URL(originHeader);
+    const originHost = parsed.host.toLowerCase();
+    const originHostname = parsed.hostname.toLowerCase();
+    const reqHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').toLowerCase();
+    if (reqHost && originHost === reqHost) return true;
+    if (
+      originHostname === 'localhost' ||
+      originHostname === '127.0.0.1' ||
+      originHostname === 'codevaible.in' ||
+      originHostname.endsWith('.codevaible.in') ||
+      originHostname.endsWith('.run.app') ||
+      originHostname.endsWith('.aistudio.google.com')
+    ) {
+      return true;
+    }
+    const appUrl = process.env.APP_URL?.trim();
+    if (appUrl && new URL(appUrl).origin === parsed.origin) {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 app.use((req, res, next) => {
-  const origin = req.headers.origin || '*';
-  res.setHeader('Access-Control-Allow-Origin', origin);
+  const origin = req.headers.origin;
+  if (origin && isTrustedCorsOrigin(req, origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Vary', 'Origin');
+  } else {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS, PATCH, HEAD');
   res.setHeader('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization');
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Max-Age', '86400');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
 
@@ -46,6 +78,19 @@ app.use((req, res, next) => {
   }
   next();
 });
+
+function resolveSandboxFilePath(baseDir: string, rawName: string): { targetPath: string; relPath: string } | null {
+  if (!rawName || typeof rawName !== 'string' || rawName.includes('\0')) return null;
+  const normalized = rawName.replace(/\\/g, '/').replace(/^(\.\/|\/)+/, '');
+  if (!normalized) return null;
+  const resolvedBase = path.resolve(baseDir);
+  const resolvedTarget = path.resolve(resolvedBase, normalized);
+  if (!resolvedTarget.startsWith(resolvedBase + path.sep)) return null;
+  return {
+    targetPath: resolvedTarget,
+    relPath: path.relative(resolvedBase, resolvedTarget),
+  };
+}
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
@@ -1105,14 +1150,13 @@ const executeHandler = async (req: express.Request, res: express.Response) => {
     if (Array.isArray(files) && files.length > 0) {
       for (const f of files) {
         if (f.name && typeof f.content === 'string') {
-          // Normalize relative path safely inside sandbox
-          const safeRelPath = f.name.replace(/^(\.\/|\/)+/, '').replace(/\.\.\//g, '');
-          const targetPath = path.join(tmpDir, safeRelPath);
-          const parentDir = path.dirname(targetPath);
+          const safe = resolveSandboxFilePath(tmpDir, f.name);
+          if (!safe) continue;
+          const parentDir = path.dirname(safe.targetPath);
           if (!fs.existsSync(parentDir)) {
             fs.mkdirSync(parentDir, { recursive: true });
           }
-          fs.writeFileSync(targetPath, f.content, 'utf8');
+          fs.writeFileSync(safe.targetPath, f.content, 'utf8');
         }
       }
     }
@@ -1146,7 +1190,7 @@ const executeHandler = async (req: express.Request, res: express.Response) => {
 
       // Include any other user-provided .c files for multi-file compilation
       const extraSourceFiles = (files || [])
-        .map(f => (f.name || '').replace(/^(\.\/|\/)+/, '').replace(/\.\.\//g, ''))
+        .map(f => resolveSandboxFilePath(tmpDir, f.name || '')?.relPath || '')
         .filter(name => name.endsWith('.c') && name !== 'main.c');
 
       compileCmd = gccPath;
@@ -1174,7 +1218,7 @@ const executeHandler = async (req: express.Request, res: express.Response) => {
       fs.writeFileSync(path.join(tmpDir, mainFileName), code, 'utf8');
 
       const extraCppFiles = (files || [])
-        .map(f => (f.name || '').replace(/^(\.\/|\/)+/, '').replace(/\.\.\//g, ''))
+        .map(f => resolveSandboxFilePath(tmpDir, f.name || '')?.relPath || '')
         .filter(name => (name.endsWith('.cpp') || name.endsWith('.cc')) && name !== 'main.cpp');
 
       compileCmd = gppPath;
@@ -1679,13 +1723,13 @@ wss.on('connection', (ws: WebSocket) => {
         if (Array.isArray(files) && files.length > 0) {
           for (const f of files) {
             if (f.name && typeof f.content === 'string') {
-              const safeRelPath = f.name.replace(/^(\.\/|\/)+/, '').replace(/\.\.\//g, '');
-              const targetPath = path.join(tmpDir, safeRelPath);
-              const parentDir = path.dirname(targetPath);
+              const safe = resolveSandboxFilePath(tmpDir, f.name);
+              if (!safe) continue;
+              const parentDir = path.dirname(safe.targetPath);
               if (!fs.existsSync(parentDir)) {
                 fs.mkdirSync(parentDir, { recursive: true });
               }
-              fs.writeFileSync(targetPath, f.content, 'utf8');
+              fs.writeFileSync(safe.targetPath, f.content, 'utf8');
             }
           }
         }
@@ -1708,7 +1752,7 @@ wss.on('connection', (ws: WebSocket) => {
           mainFileName = 'main.c';
           fs.writeFileSync(path.join(tmpDir, mainFileName), code, 'utf8');
           const extraSources = (files || [])
-            .map((f: any) => (f.name || '').replace(/^(\.\/|\/)+/, '').replace(/\.\.\//g, ''))
+            .map((f: any) => resolveSandboxFilePath(tmpDir, f.name || '')?.relPath || '')
             .filter((name: string) => name.endsWith('.c') && name !== 'main.c');
 
           compileCmd = gccPath;
@@ -1730,7 +1774,7 @@ wss.on('connection', (ws: WebSocket) => {
           mainFileName = 'main.cpp';
           fs.writeFileSync(path.join(tmpDir, mainFileName), code, 'utf8');
           const extraCppFiles = (files || [])
-            .map((f: any) => (f.name || '').replace(/^(\.\/|\/)+/, '').replace(/\.\.\//g, ''))
+            .map((f: any) => resolveSandboxFilePath(tmpDir, f.name || '')?.relPath || '')
             .filter((name: string) => (name.endsWith('.cpp') || name.endsWith('.cc')) && name !== 'main.cpp');
 
           compileCmd = gppPath;
