@@ -197,6 +197,58 @@ authRouter.post(
   }
 );
 
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(200),
+  newPassword: z.string().min(8).max(200),
+});
+
+authRouter.post(
+  '/admin/auth/change-password',
+  requireAdmin,
+  async (req: AuthenticatedRequest, res: express.Response) => {
+    try {
+      const parsed = changePasswordSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: 'Current password and a new password (min 8 characters) are required.',
+        });
+      }
+      if (!req.adminUser) {
+        return res.status(401).json({ success: false, error: 'Authentication required.' });
+      }
+
+      await cmsRepository.updateAdminPassword({
+        adminId: req.adminUser.id,
+        currentPassword: parsed.data.currentPassword,
+        newPassword: parsed.data.newPassword,
+        preserveSessionHash: req.adminSessionTokenHash || null,
+      });
+
+      await cmsRepository.logAdminActivity({
+        adminId: req.adminUser.id,
+        adminEmail: req.adminUser.email,
+        action: 'admin_password_changed',
+        entityType: 'admin_users',
+        entityId: String(req.adminUser.id),
+        ipAddress: getClientIp(req),
+      });
+
+      return res.json({
+        success: true,
+        message: 'Admin password updated successfully.',
+      });
+    } catch (err: any) {
+      const msg = String(err?.message || 'Could not update admin password.');
+      const isBadCurrent = msg.toLowerCase().includes('incorrect');
+      return res.status(isBadCurrent ? 400 : 500).json({
+        success: false,
+        error: msg,
+      });
+    }
+  }
+);
+
 // -----------------------------------------------------------------------------
 // STUDENT DUAL-PERSISTENCE SYNC ROUTES (Non-blocking mirror into MySQL)
 // -----------------------------------------------------------------------------

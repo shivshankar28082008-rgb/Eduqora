@@ -297,8 +297,16 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
           ) : null}
 
           {authError && (
-            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-600 dark:text-rose-400 font-medium">
-              {authError}
+            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-600 dark:text-rose-400 space-y-1.5">
+              <p className="font-semibold">{authError}</p>
+              {authError.toLowerCase().includes('invalid admin email or password') && (
+                <p className="text-[11px] text-rose-600/90 dark:text-rose-300/90 leading-relaxed">
+                  Verify you are using your registered Admin Email and current password. To reset
+                  credentials on Hostinger or preview, set <code className="font-mono">ADMIN_EMAIL</code>{' '}
+                  and <code className="font-mono">ADMIN_PASSWORD</code> (8+ characters) in
+                  Environment Variables and redeploy/restart the server.
+                </p>
+              )}
             </div>
           )}
 

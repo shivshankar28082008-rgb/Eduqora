@@ -9,6 +9,7 @@ import {
   Plus,
   Trash2,
   Trophy,
+  KeyRound,
 } from 'lucide-react';
 import { adminFetch, invalidateCmsBootstrap } from '../../services/cmsService';
 import { useToast } from '../Toast';
@@ -91,6 +92,10 @@ export const GamesAnnouncementsSeoTab: React.FC<GamesAnnouncementsSeoTabProps> =
   const [newSettingVal, setNewSettingVal] = useState('');
   const [newSettingPublic, setNewSettingPublic] = useState(true);
   const [messages, setMessages] = useState<ContactMessageRow[]>([]);
+  const [currentPwd, setCurrentPwd] = useState('');
+  const [newPwd, setNewPwd] = useState('');
+  const [confirmPwd, setConfirmPwd] = useState('');
+  const [changingPwd, setChangingPwd] = useState(false);
 
   const loadSectionData = async () => {
     setLoading(true);
@@ -246,6 +251,33 @@ export const GamesAnnouncementsSeoTab: React.FC<GamesAnnouncementsSeoTabProps> =
       await loadSectionData();
     } catch (err: any) {
       toast('Update Failed', err.message, 'error');
+    }
+  };
+
+  const handleChangeAdminPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPwd.length < 8) {
+      toast('Invalid Password', 'New password must be at least 8 characters.', 'error');
+      return;
+    }
+    if (newPwd !== confirmPwd) {
+      toast('Mismatch', 'New password and confirmation do not match.', 'error');
+      return;
+    }
+    setChangingPwd(true);
+    try {
+      await adminFetch('/api/admin/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword: currentPwd, newPassword: newPwd }),
+      });
+      setCurrentPwd('');
+      setNewPwd('');
+      setConfirmPwd('');
+      toast('Password Updated', 'Your admin password has been changed.', 'success');
+    } catch (err: any) {
+      toast('Password Change Failed', err.message, 'error');
+    } finally {
+      setChangingPwd(false);
     }
   };
 
@@ -660,50 +692,99 @@ export const GamesAnnouncementsSeoTab: React.FC<GamesAnnouncementsSeoTabProps> =
       ) : (
         /* Site Settings & Contact Inbox */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-5 p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4 text-xs">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">Site Settings</h3>
-            <form onSubmit={handleSaveSetting} className="space-y-2.5">
+          <div className="lg:col-span-5 space-y-6 text-xs">
+            <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Site Settings</h3>
+              <form onSubmit={handleSaveSetting} className="space-y-2.5">
+                <input
+                  required
+                  value={newSettingKey}
+                  onChange={(e) => setNewSettingKey(e.target.value)}
+                  placeholder="Setting Key (e.g. support_hours)"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono"
+                />
+                <input
+                  required
+                  value={newSettingVal}
+                  onChange={(e) => setNewSettingVal(e.target.value)}
+                  placeholder="Setting Value"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                />
+                <label className="flex items-center gap-2 font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={newSettingPublic}
+                    onChange={(e) => setNewSettingPublic(e.target.checked)}
+                  />
+                  Expose in Public Bootstrap
+                </label>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white font-semibold"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  Save Setting
+                </button>
+              </form>
+              <div className="divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800 pt-2">
+                {Object.entries(settingsMap).map(([k, v]) => (
+                  <div key={k} className="py-2 flex items-center justify-between gap-2">
+                    <span className="font-mono text-slate-500">{k}</span>
+                    <span className="font-semibold text-slate-900 dark:text-white truncate max-w-[200px]">
+                      {v}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <form
+              onSubmit={handleChangeAdminPassword}
+              className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3"
+            >
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-indigo-500" />
+                Change Admin Password
+              </h3>
               <input
+                type="password"
                 required
-                value={newSettingKey}
-                onChange={(e) => setNewSettingKey(e.target.value)}
-                placeholder="Setting Key (e.g. support_hours)"
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono"
-              />
-              <input
-                required
-                value={newSettingVal}
-                onChange={(e) => setNewSettingVal(e.target.value)}
-                placeholder="Setting Value"
+                autoComplete="current-password"
+                value={currentPwd}
+                onChange={(e) => setCurrentPwd(e.target.value)}
+                placeholder="Current Password"
                 className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
               />
-              <label className="flex items-center gap-2 font-semibold">
-                <input
-                  type="checkbox"
-                  checked={newSettingPublic}
-                  onChange={(e) => setNewSettingPublic(e.target.checked)}
-                />
-                Expose in Public Bootstrap
-              </label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={newPwd}
+                onChange={(e) => setNewPwd(e.target.value)}
+                placeholder="New Password (min 8 characters)"
+                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+              />
+              <input
+                type="password"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={confirmPwd}
+                onChange={(e) => setConfirmPwd(e.target.value)}
+                placeholder="Confirm New Password"
+                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+              />
               <button
                 type="submit"
-                disabled={saving}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white font-semibold"
+                disabled={changingPwd}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 dark:bg-indigo-600 hover:opacity-90 disabled:opacity-60 text-white font-semibold"
               >
-                <Save className="w-3.5 h-3.5" />
-                Save Setting
+                <KeyRound className="w-3.5 h-3.5" />
+                {changingPwd ? 'Updating...' : 'Update Password'}
               </button>
             </form>
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800 pt-2">
-              {Object.entries(settingsMap).map(([k, v]) => (
-                <div key={k} className="py-2 flex items-center justify-between gap-2">
-                  <span className="font-mono text-slate-500">{k}</span>
-                  <span className="font-semibold text-slate-900 dark:text-white truncate max-w-[200px]">
-                    {v}
-                  </span>
-                </div>
-              ))}
-            </div>
           </div>
 
           <div className="lg:col-span-7 p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4 text-xs">

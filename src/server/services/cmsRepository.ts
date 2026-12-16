@@ -280,6 +280,57 @@ export const cmsRepository = {
     writeLocalPreviewStore(store);
   },
 
+  async updateAdminPassword(params: {
+    adminId: number;
+    currentPassword: string;
+    newPassword: string;
+    preserveSessionHash?: string | null;
+  }): Promise<void> {
+    if (useMysql()) {
+      const rows = await executeQuery<RowDataPacket[]>(
+        'SELECT id, password_hash, is_active FROM admin_users WHERE id = ? LIMIT 1',
+        [params.adminId]
+      );
+      const row = rows[0];
+      if (!row || !row.is_active) {
+        throw new Error('Admin account not found or inactive.');
+      }
+      const valid = await bcrypt.compare(params.currentPassword, String(row.password_hash || ''));
+      if (!valid) {
+        throw new Error('Current password is incorrect.');
+      }
+      const nextHash = await bcrypt.hash(params.newPassword, 12);
+      await executeMutation('UPDATE admin_users SET password_hash = ? WHERE id = ?', [
+        nextHash,
+        params.adminId,
+      ]);
+      if (params.preserveSessionHash) {
+        await executeMutation(
+          'DELETE FROM admin_sessions WHERE admin_id = ? AND token_hash <> ?',
+          [params.adminId, params.preserveSessionHash]
+        );
+      } else {
+        await executeMutation('DELETE FROM admin_sessions WHERE admin_id = ?', [params.adminId]);
+      }
+      return;
+    }
+
+    const store = readLocalPreviewStore();
+    const admin = store.admins.find((a) => a.id === params.adminId && a.isActive);
+    if (!admin) {
+      throw new Error('Admin account not found or inactive.');
+    }
+    const valid = await bcrypt.compare(params.currentPassword, admin.passwordHash);
+    if (!valid) {
+      throw new Error('Current password is incorrect.');
+    }
+    admin.passwordHash = await bcrypt.hash(params.newPassword, 12);
+    store.sessions = store.sessions.filter(
+      (s) => s.adminId !== params.adminId || (params.preserveSessionHash && s.tokenHash === params.preserveSessionHash)
+    );
+    writeLocalPreviewStore(store);
+  },
+
   async logAdminActivity(params: {
     adminId: number | null;
     adminEmail: string;

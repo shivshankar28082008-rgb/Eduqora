@@ -51,11 +51,24 @@ function sanitizeDbError(err: unknown): string {
   }
 }
 
+function cleanEnv(val?: string): string {
+  if (!val) return '';
+  const trimmed = val.trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
 export function isMysqlConfigured(): boolean {
   return Boolean(
-    process.env.DB_HOST?.trim() &&
-      process.env.DB_NAME?.trim() &&
-      process.env.DB_USER?.trim() &&
+    cleanEnv(process.env.DB_HOST) &&
+      cleanEnv(process.env.DB_NAME) &&
+      cleanEnv(process.env.DB_USER) &&
       process.env.DB_PASSWORD !== undefined
   );
 }
@@ -66,7 +79,7 @@ export function getDatabaseStatus(): DatabaseStatus {
     configured,
     connected: configured && mysqlConnected,
     mode: configured && mysqlConnected ? 'mysql' : 'local-preview-store',
-    hostConfigured: Boolean(process.env.DB_HOST?.trim()),
+    hostConfigured: Boolean(cleanEnv(process.env.DB_HOST)),
     databaseName: configured ? 'Hostinger MySQL' : null,
     lastError: mysqlInitError,
   };
@@ -75,23 +88,26 @@ export function getDatabaseStatus(): DatabaseStatus {
 export function getMysqlPool(): Pool | null {
   if (!isMysqlConfigured()) return null;
   if (!pool) {
-    const port = parseInt(process.env.DB_PORT || '3306', 10);
-    const useSsl = process.env.DB_SSL === 'true' || process.env.DB_SSL === '1';
+    const port = parseInt(cleanEnv(process.env.DB_PORT) || '3306', 10);
+    const sslFlag = cleanEnv(process.env.DB_SSL);
+    const useSsl = sslFlag === 'true' || sslFlag === '1';
     pool = mysql.createPool({
-      host: process.env.DB_HOST!.trim(),
+      host: cleanEnv(process.env.DB_HOST),
       port: Number.isFinite(port) ? port : 3306,
-      database: process.env.DB_NAME!.trim(),
-      user: process.env.DB_USER!.trim(),
-      password: process.env.DB_PASSWORD || '',
+      database: cleanEnv(process.env.DB_NAME),
+      user: cleanEnv(process.env.DB_USER),
+      password: cleanEnv(process.env.DB_PASSWORD),
       waitForConnections: true,
-      connectionLimit: parseInt(process.env.DB_POOL_LIMIT || '10', 10) || 10,
+      connectionLimit: parseInt(cleanEnv(process.env.DB_POOL_LIMIT) || '10', 10) || 10,
       queueLimit: 0,
       connectTimeout: 8000,
       enableKeepAlive: true,
       keepAliveInitialDelay: 10000,
       timezone: 'Z',
       charset: 'utf8mb4',
-      ...(useSsl ? { ssl: { rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false' } } : {}),
+      ...(useSsl
+        ? { ssl: { rejectUnauthorized: cleanEnv(process.env.DB_SSL_REJECT_UNAUTHORIZED) !== 'false' } }
+        : {}),
     });
   }
   return pool;
@@ -352,12 +368,12 @@ async function seedMysqlBaselineIfEmpty(p: Pool): Promise<void> {
     }
   }
 
-  // 9. Optional Env Admin Bootstrap/Sync (when ADMIN_EMAIL & ADMIN_PASSWORD are both provided)
-  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  const adminPassword = process.env.ADMIN_PASSWORD;
+  // 9. Optional Env Admin Bootstrap/Sync
+  const adminEmail = cleanEnv(process.env.ADMIN_EMAIL).toLowerCase();
+  const adminPassword = cleanEnv(process.env.ADMIN_PASSWORD);
+  const adminName = cleanEnv(process.env.ADMIN_NAME) || 'Platform Admin';
   if (adminEmail && adminPassword && adminPassword.length >= 8) {
     const hash = await bcrypt.hash(adminPassword, 12);
-    const adminName = process.env.ADMIN_NAME?.trim() || 'Platform Admin';
     await p.execute(
       `INSERT INTO admin_users (email, name, password_hash, role, is_active)
        VALUES (?, ?, ?, 'super_admin', 1)
@@ -367,6 +383,17 @@ async function seedMysqlBaselineIfEmpty(p: Pool): Promise<void> {
          is_active = 1`,
       [adminEmail, adminName, hash]
     );
+  } else if (adminPassword && adminPassword.length >= 8) {
+    const [activeAdmins] = await p.execute<RowDataPacket[]>(
+      'SELECT id FROM admin_users WHERE is_active = 1 ORDER BY id ASC'
+    );
+    if (activeAdmins.length === 1) {
+      const hash = await bcrypt.hash(adminPassword, 12);
+      await p.execute('UPDATE admin_users SET password_hash = ? WHERE id = ?', [
+        hash,
+        activeAdmins[0].id,
+      ]);
+    }
   }
 }
 
@@ -440,7 +467,7 @@ export async function testMysqlConnectionLive(): Promise<{
 
     const [tblRows] = await p.query<RowDataPacket[]>(
       'SELECT COUNT(*) AS cnt FROM information_schema.tables WHERE table_schema = ?',
-      [process.env.DB_NAME!.trim()]
+      [cleanEnv(process.env.DB_NAME)]
     );
 
     // Verify transactional read & write capability without leaving test artifacts

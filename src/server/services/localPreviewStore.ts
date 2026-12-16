@@ -114,6 +114,19 @@ export interface LocalPreviewStoreData {
 const STORE_DIR = path.join(process.cwd(), '.data');
 const STORE_FILE = path.join(STORE_DIR, 'cms-preview-store.json');
 
+function cleanEnv(val?: string): string {
+  if (!val) return '';
+  const trimmed = val.trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
 function buildInitialStore(): LocalPreviewStoreData {
   const now = new Date().toISOString();
 
@@ -199,13 +212,13 @@ function buildInitialStore(): LocalPreviewStoreData {
   }));
 
   const admins: LocalAdminAccount[] = [];
-  const envEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  const envPass = process.env.ADMIN_PASSWORD;
+  const envEmail = cleanEnv(process.env.ADMIN_EMAIL).toLowerCase();
+  const envPass = cleanEnv(process.env.ADMIN_PASSWORD);
   if (envEmail && envPass && envPass.length >= 8) {
     admins.push({
       id: 1,
       email: envEmail,
-      name: process.env.ADMIN_NAME?.trim() || 'Platform Admin',
+      name: cleanEnv(process.env.ADMIN_NAME) || 'Platform Admin',
       passwordHash: bcrypt.hashSync(envPass, 10),
       role: 'super_admin',
       isActive: true,
@@ -264,8 +277,9 @@ export function readLocalPreviewStore(): LocalPreviewStoreData {
       const parsed = JSON.parse(raw) as LocalPreviewStoreData;
       if (parsed && Array.isArray(parsed.courses) && Array.isArray(parsed.homepageVersions)) {
         // Sync env-configured admin if explicitly provided
-        const envEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-        const envPass = process.env.ADMIN_PASSWORD;
+        const envEmail = cleanEnv(process.env.ADMIN_EMAIL).toLowerCase();
+        const envPass = cleanEnv(process.env.ADMIN_PASSWORD);
+        let syncedEnv = false;
         if (envEmail && envPass && envPass.length >= 8) {
           const existing = parsed.admins.find((a) => a.email.toLowerCase() === envEmail);
           if (existing) {
@@ -276,7 +290,7 @@ export function readLocalPreviewStore(): LocalPreviewStoreData {
             parsed.admins.push({
               id: parsed.admins.reduce((m, a) => Math.max(m, a.id), 0) + 1,
               email: envEmail,
-              name: process.env.ADMIN_NAME?.trim() || 'Platform Admin',
+              name: cleanEnv(process.env.ADMIN_NAME) || 'Platform Admin',
               passwordHash: bcrypt.hashSync(envPass, 10),
               role: 'super_admin',
               isActive: true,
@@ -284,8 +298,18 @@ export function readLocalPreviewStore(): LocalPreviewStoreData {
               createdAt: new Date().toISOString(),
             });
           }
+          syncedEnv = true;
+        } else if (envPass && envPass.length >= 8) {
+          const activeAdmins = parsed.admins.filter((a) => a.isActive);
+          if (activeAdmins.length === 1) {
+            activeAdmins[0].passwordHash = bcrypt.hashSync(envPass, 10);
+            syncedEnv = true;
+          }
         }
         memoryStore = parsed;
+        if (syncedEnv) {
+          writeLocalPreviewStore(parsed);
+        }
         return memoryStore;
       }
     }
