@@ -27,7 +27,6 @@ import {
 import { Logo } from '../components/Logo';
 import {
   adminFetch,
-  getAdminMemoryToken,
   setAdminMemoryToken,
 } from '../services/cmsService';
 import { useToast } from '../components/Toast';
@@ -85,6 +84,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
   const [overviewLoading, setOverviewLoading] = useState(false);
 
   const [backendError, setBackendError] = useState<string | null>(null);
+  const [statusResolved, setStatusResolved] = useState(false);
   const [dbStatus, setDbStatus] = useState<{
     configured: boolean;
     connected: boolean;
@@ -127,6 +127,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
           lastError: string | null;
         };
       }>('/api/admin/auth/status');
+      setStatusResolved(true);
       setNeedsSetup(Boolean(res.needsInitialSetup));
       setDbStatus(res.database || null);
       if (res.authenticated && res.admin) {
@@ -137,6 +138,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
       }
     } catch (err: any) {
       setAdminUser(null);
+      setStatusResolved(false);
       setBackendError(err?.message || 'Unable to reach Admin API backend.');
     } finally {
       setCheckingAuth(false);
@@ -163,6 +165,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
         throw new Error('Unexpected setup response from server. Please verify backend & database status.');
       }
       if (res.token) setAdminMemoryToken(res.token);
+      setBackendError(null);
+      setStatusResolved(true);
       setAdminUser(res.admin);
       setNeedsSetup(false);
       setPassword('');
@@ -191,6 +195,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
         throw new Error('Unexpected login response from server. Please verify backend & database status.');
       }
       if (res.token) setAdminMemoryToken(res.token);
+      setBackendError(null);
+      setStatusResolved(true);
       setAdminUser(res.admin);
       setPassword('');
       toast('Signed In', `Welcome back, ${res.admin.name || 'Admin'}.`, 'success');
@@ -204,11 +210,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
 
   const handleLogout = async () => {
     try {
-      if (getAdminMemoryToken()) {
-        await adminFetch('/api/admin/auth/logout', { method: 'POST' });
-      } else {
-        await adminFetch('/api/admin/auth/logout', { method: 'POST' });
-      }
+      await adminFetch('/api/admin/auth/logout', { method: 'POST' });
     } catch {
       // Clear local token regardless
     }
@@ -364,8 +366,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
 
             <button
               type="submit"
-              disabled={authSubmitting || Boolean(backendError)}
-              className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-bold transition"
+              disabled={authSubmitting}
+              className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-bold transition cursor-pointer"
             >
               {authSubmitting
                 ? 'Authenticating...'
@@ -373,6 +375,23 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
                 ? 'Create Admin & Open Console'
                 : 'Sign In to Admin Console'}
             </button>
+
+            {!statusResolved && (
+              <div className="text-center pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthError('');
+                    setNeedsSetup((prev) => !prev);
+                  }}
+                  className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+                >
+                  {needsSetup
+                    ? 'Already have an admin account? Switch to Sign In'
+                    : 'First time setting up? Switch to Initial Admin Setup'}
+                </button>
+              </div>
+            )}
           </form>
         </div>
       </div>

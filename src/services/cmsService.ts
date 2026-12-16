@@ -64,6 +64,24 @@ function buildApiUrl(path: string): string {
   return `${base}${clean}`;
 }
 
+function getCandidateApiUrls(path: string): string[] {
+  const clean = path.startsWith('/') ? path : `/${path}`;
+  const base = getBackendBaseUrl();
+  const candidates: string[] = [`${base}${clean}`];
+
+  if (typeof window !== 'undefined' && window.location) {
+    const pathname = window.location.pathname || '';
+    if (pathname.startsWith('/Codevaible')) {
+      candidates.push(`${base}/Codevaible${clean}`);
+    } else if (pathname.startsWith('/Eduqora')) {
+      candidates.push(`${base}/Eduqora${clean}`);
+    }
+    candidates.push(clean);
+  }
+
+  return Array.from(new Set(candidates));
+}
+
 export async function adminFetch<T = any>(
   path: string,
   options: RequestInit = {}
@@ -79,28 +97,42 @@ export async function adminFetch<T = any>(
     headers.set('Authorization', `Bearer ${adminMemoryToken}`);
   }
 
-  const res = await fetch(buildApiUrl(path), {
-    ...options,
-    headers,
-    cache: 'no-store',
-    credentials: 'include',
-  });
+  const urls = getCandidateApiUrls(path);
+  let lastNonJsonStatus = 0;
 
-  const contentType = res.headers.get('content-type') || '';
-  if (!contentType.toLowerCase().includes('application/json')) {
-    throw new Error(
-      `Admin API unavailable (${res.status}). Ensure your Node.js Express server is running and /api/* requests are not returning HTML.`
-    );
+  for (let i = 0; i < urls.length; i++) {
+    const url = urls[i];
+    const res = await fetch(url, {
+      ...options,
+      headers,
+      cache: 'no-store',
+      credentials: 'include',
+    });
+
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.toLowerCase().includes('application/json')) {
+      lastNonJsonStatus = res.status;
+      if (i < urls.length - 1) {
+        continue;
+      }
+      throw new Error(
+        `Admin API unavailable (${res.status}). Ensure your Node.js Express server is running and /api/* requests are not returning HTML.`
+      );
+    }
+
+    const payload = await res.json().catch(() => null);
+    if (!payload || typeof payload !== 'object') {
+      throw new Error(`Invalid JSON response from Admin API (${res.status}).`);
+    }
+    if (!res.ok || payload.success === false) {
+      throw new Error(payload.error || `Request failed (${res.status})`);
+    }
+    return payload as T;
   }
 
-  const payload = await res.json().catch(() => null);
-  if (!payload || typeof payload !== 'object') {
-    throw new Error(`Invalid JSON response from Admin API (${res.status}).`);
-  }
-  if (!res.ok || payload.success === false) {
-    throw new Error(payload.error || `Request failed (${res.status})`);
-  }
-  return payload as T;
+  throw new Error(
+    `Admin API unavailable (${lastNonJsonStatus || 0}). Ensure your Node.js Express server is running and /api/* requests are not returning HTML.`
+  );
 }
 
 export async function fetchPublicCmsBootstrap(
@@ -119,9 +151,13 @@ export async function fetchPublicCmsBootstrap(
     const res = await fetch(buildApiUrl(`/api/cms/bootstrap${query}`), {
       method: 'GET',
       headers,
+      cache: 'no-store',
       credentials: 'include',
     });
-    if (!res.ok) return cachedBootstrap;
+    const contentType = res.headers.get('content-type') || '';
+    if (!res.ok || !contentType.toLowerCase().includes('application/json')) {
+      return cachedBootstrap;
+    }
     const json = await res.json();
     if (json?.success && json?.data) {
       if (!previewVersion) {
