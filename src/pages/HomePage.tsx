@@ -214,7 +214,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
       setQuickConsole(bundled.messages);
       setQuickStatus(bundled.success ? 'ready' : 'error');
     } else if (quickLang === 'sql') {
-      const res = executionService.executeSql(quickCode);
+      const res = await executionService.executeSql(quickCode);
       setQuickConsole(res.messages);
       setQuickStatus(res.success ? 'ready' : 'error');
 

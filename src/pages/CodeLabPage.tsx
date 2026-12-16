@@ -372,7 +372,7 @@ export const CodeLabPage: React.FC<CodeLabPageProps> = ({
     try {
       if (p.language === 'sql') {
         const activeFile = p.files.find(f => f.id === activeFileId) || p.files[0];
-        const res = executionService.executeSql(activeFile?.content || '');
+        const res = await executionService.executeSql(activeFile?.content || '');
         setConsoleMessages(res.messages);
         setSqlResult(res.sqlResult);
 

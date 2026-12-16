@@ -47,6 +47,7 @@ if (typeof window !== 'undefined') {
 const rootElement = document.getElementById('root');
 
 if (rootElement) {
+  (window as any).__cvAppMounted = true;
   createRoot(rootElement).render(
     <StrictMode>
       <ErrorBoundary>

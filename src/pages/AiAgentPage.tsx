@@ -281,8 +281,8 @@ p {
         }
 
         if (normalized === 'sql' || firstFile.name.toLowerCase().endsWith('.sql')) {
-          initSqlDatabase();
-          const res = executionService.executeSql(firstFile.content);
+          await initSqlDatabase();
+          const res = await executionService.executeSql(firstFile.content);
           setCompiledHtml('');
           setSqlResult(res.sqlResult);
           setConsoleMessages(res.messages);

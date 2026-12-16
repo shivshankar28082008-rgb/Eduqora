@@ -10,7 +10,7 @@ import {
   useSearchParams,
 } from 'react-router-dom';
 import { WifiOff } from 'lucide-react';
-import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { AuthProvider } from './contexts/AuthContext';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { GuestRoute } from './components/auth/GuestRoute';
 import { ToastProvider } from './components/Toast';
@@ -19,7 +19,6 @@ import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { SearchModal } from './components/SearchModal';
 import { FloatingAiAssistant } from './components/FloatingAiAssistant';
-import { BrandedLoader } from './components/loading/BrandedLoader';
 import { NavigationProgressBar } from './components/loading/NavigationProgressBar';
 import { PageSkeletonResolver } from './components/loading/Skeletons';
 import { useOnlineStatus } from './utils/asyncHelpers';
@@ -237,7 +236,6 @@ interface AppShellProps {
 const AppShell: React.FC<AppShellProps> = ({ theme, onToggleTheme }) => {
   const location = useLocation();
   const routerNavigate = useNavigate();
-  const { loading: authLoading } = useAuth();
   const isOnline = useOnlineStatus();
   const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [routeChunkLoading, setRouteChunkLoading] = useState(false);
@@ -248,61 +246,7 @@ const AppShell: React.FC<AppShellProps> = ({ theme, onToggleTheme }) => {
   const [cmsBootstrap, setCmsBootstrap] = useState<PublicCmsBootstrap | null>(() =>
     getCachedCmsBootstrap()
   );
-
-  // Initial Page Loader state (shows official Codevaible logo + animation on open)
-  const [bootPhase, setBootPhase] = useState<'loading' | 'fading' | 'ready'>('loading');
-  const [bootMessage, setBootMessage] = useState<string>(() => {
-    const path = typeof window !== 'undefined' ? `${window.location.pathname}${window.location.hash}` : '';
-    return /code-lab|playground|sandbox/i.test(path)
-      ? 'Getting Code Lab ready...'
-      : 'Preparing your learning experience...';
-  });
-  const bootMinElapsedRef = useRef(false);
   const lastRoutePathRef = useRef<string>(location.pathname);
-
-  useEffect(() => {
-    const reducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-    const minRevealMs = reducedMotion ? 80 : 850;
-    const stepMsgTimer = window.setTimeout(() => {
-      setBootMessage((prev) =>
-        prev === 'Getting Code Lab ready...' ? prev : 'Loading your workspace...'
-      );
-    }, 380);
-
-    const minTimer = window.setTimeout(() => {
-      bootMinElapsedRef.current = true;
-      if (!authLoading) {
-        setBootPhase((prev) => (prev === 'loading' ? 'fading' : prev));
-      }
-    }, minRevealMs);
-
-    const maxBootCapTimer = window.setTimeout(() => {
-      bootMinElapsedRef.current = true;
-      setBootPhase((prev) => (prev === 'loading' ? 'fading' : prev));
-    }, 3000);
-
-    return () => {
-      window.clearTimeout(stepMsgTimer);
-      window.clearTimeout(minTimer);
-      window.clearTimeout(maxBootCapTimer);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    if (!authLoading && bootMinElapsedRef.current && bootPhase === 'loading') {
-      setBootPhase('fading');
-    }
-  }, [authLoading, bootPhase]);
-
-  useEffect(() => {
-    if (bootPhase !== 'fading') return;
-    const fadeTimer = window.setTimeout(() => setBootPhase('ready'), 260);
-    return () => window.clearTimeout(fadeTimer);
-  }, [bootPhase]);
 
   // Page Navigation Loader + Skeleton Placeholder transition when moving between pages
   useEffect(() => {
@@ -406,18 +350,7 @@ const AppShell: React.FC<AppShellProps> = ({ theme, onToggleTheme }) => {
 
   return (
     <div className="min-h-[100dvh] w-full max-w-full overflow-x-hidden flex flex-col bg-[#fafbfc] dark:bg-[#090d16] text-slate-900 dark:text-slate-100 font-['Plus_Jakarta_Sans',sans-serif] selection:bg-indigo-500 selection:text-white transition-colors duration-200">
-      {/* 1. Initial Page Loader (Logo + Animated Ring on Website Open) */}
-      {bootPhase !== 'ready' && (
-        <div className="fixed inset-0 z-[100]">
-          <BrandedLoader
-            variant="fullscreen"
-            message={bootMessage}
-            isFadingOut={bootPhase === 'fading'}
-          />
-        </div>
-      )}
-
-      {/* 3. Page Navigation Loader (Top Indicator Between Routes) */}
+      {/* Page Navigation Loader (Top Indicator Between Routes) */}
       <NavigationProgressBar active={routeChunkLoading || isRouteTransitioning} />
 
       {!isAdminRoute && (

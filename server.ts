@@ -2226,7 +2226,7 @@ async function startServer() {
     app.use('/Eduqora', express.static(distPath, { index: false }));
     app.use(express.static(distPath, { index: false }));
 
-    // SPA fallback excluding /api/* paths
+    // SPA fallback excluding /api/* and missing static assets
     app.get(/^\/(?!api(?:\/|$)|Codevaible\/api(?:\/|$)|Eduqora\/api(?:\/|$)).*/, async (req, res) => {
       if (
         req.path === '/api' ||
@@ -2235,6 +2235,12 @@ async function startServer() {
         req.path.startsWith('/Eduqora/api/')
       ) {
         return res.status(404).json({ success: false, error: 'API route not found' });
+      }
+      if (
+        req.path.startsWith('/assets/') ||
+        /\.(?:js|mjs|cjs|css|map|json|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|eot|pdf|txt|xml)$/i.test(req.path)
+      ) {
+        return res.status(404).end();
       }
       const indexPath = path.join(distPath, 'index.html');
       try {

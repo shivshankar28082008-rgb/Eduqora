@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { BrandedLoader } from '../loading/BrandedLoader';
+import { useOnlineStatus } from '../../utils/asyncHelpers';
 
 interface GuestRouteProps {
   children: React.ReactNode;
@@ -13,14 +14,27 @@ interface GuestRouteProps {
  */
 export const GuestRoute: React.FC<GuestRouteProps> = ({ children }) => {
   const { loading, isAuthenticated, isEmailVerified } = useAuth();
+  const isOnline = useOnlineStatus();
   const location = useLocation();
+  const [waitExpired, setWaitExpired] = useState(false);
 
-  if (loading) {
+  useEffect(() => {
+    if (!loading) {
+      setWaitExpired(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setWaitExpired(true), 2500);
+    return () => window.clearTimeout(timer);
+  }, [loading]);
+
+  if (loading && !waitExpired) {
     return (
       <BrandedLoader
         variant="inline"
         message="Preparing your learning experience..."
         submessage="Checking sign-in status"
+        isOffline={!isOnline}
+        onRetry={() => window.location.reload()}
       />
     );
   }

@@ -15,11 +15,12 @@ interface LogoProps {
 // Determine base URL dynamically for root, subfolders, GitHub Pages, and Hostinger deployments
 const getLogoUrl = () => {
   try {
-    const rawBase = import.meta.env.BASE_URL || './';
-    const cleanBase = rawBase.endsWith('/') ? rawBase.slice(0, -1) : rawBase;
+    const rawBase = import.meta.env.BASE_URL || '/';
+    const normalized = rawBase === './' || rawBase === '.' ? '/' : rawBase;
+    const cleanBase = normalized.endsWith('/') ? normalized.slice(0, -1) : normalized;
     return `${cleanBase}/assets/aistudio/51df364f-7587-436e-8c6e-7cd13ccd11f6_f68bf07f.jpg`;
   } catch {
-    return './assets/aistudio/51df364f-7587-436e-8c6e-7cd13ccd11f6_f68bf07f.jpg';
+    return '/assets/aistudio/51df364f-7587-436e-8c6e-7cd13ccd11f6_f68bf07f.jpg';
   }
 };
 
@@ -53,7 +54,7 @@ export const Logo: React.FC<LogoProps> = ({
     if (customLogoUrl && imgSrc === customLogoUrl) {
       setImgSrc(LOGO_URL);
     } else if (imgSrc.includes('aistudio')) {
-      setImgSrc('./assets/codevaible-logo.jpg');
+      setImgSrc('/assets/codevaible-logo.jpg');
     } else if (imgSrc.includes('codevaible-logo.jpg')) {
       setImgSrc('/logo.jpg');
     } else {

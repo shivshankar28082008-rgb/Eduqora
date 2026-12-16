@@ -286,7 +286,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let mounted = true;
     let sbResolved = false;
     let fbAuthEventReceived = false;
-    let fbRedirectSettled = false;
+    let fbRedirectSettled = !firebaseService.isGoogleRedirectPending();
     let authSub: { unsubscribe: () => void } | null = null;
     let failsafeTimer: number | undefined;
 
@@ -307,7 +307,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       fbAuthEventReceived = true;
       fbRedirectSettled = true;
       setLoading(false);
-    }, 4000);
+    }, 2000);
 
     // Resolve any pending Google OAuth redirect result from standalone browser sessions
     const resolveRedirect = async () => {

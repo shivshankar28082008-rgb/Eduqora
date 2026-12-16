@@ -32,7 +32,7 @@ export default defineConfig(({ mode }) => {
   // Keep this deterministic so assets always resolve to the correct project path,
   // including manual workflow runs where custom environment variables may be absent.
   const githubPagesBase = '/Eduqora/';
-  const hostingBase = process.env.VITE_BASE_PATH || './';
+  const hostingBase = process.env.VITE_BASE_PATH || '/';
 
   return {
     base: mode === 'github-pages' ? githubPagesBase : hostingBase,

@@ -100,11 +100,25 @@ export async function hydrateSupabaseFromServer(): Promise<boolean> {
   if (runtimeHydrationPromise) return runtimeHydrationPromise;
 
   runtimeHydrationPromise = (async () => {
-    const candidatePaths = ['/api/auth/public-config', '/Codevaible/api/auth/public-config', '/Eduqora/api/auth/public-config'];
+    const pathname = window.location?.pathname || '';
+    const candidatePaths = pathname.startsWith('/Codevaible')
+      ? ['/Codevaible/api/auth/public-config', '/api/auth/public-config']
+      : pathname.startsWith('/Eduqora')
+      ? ['/Eduqora/api/auth/public-config', '/api/auth/public-config']
+      : ['/api/auth/public-config'];
+
     for (const endpoint of candidatePaths) {
       try {
-        const res = await fetch(endpoint, { headers: { Accept: 'application/json' } });
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 2500);
+        const res = await fetch(endpoint, {
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        });
+        window.clearTimeout(timer);
         if (!res.ok) continue;
+        const ct = res.headers.get('content-type') || '';
+        if (!ct.toLowerCase().includes('application/json')) continue;
         const data = (await res.json()) as {
           configured?: boolean;
           url?: string;
@@ -120,6 +134,8 @@ export async function hydrateSupabaseFromServer(): Promise<boolean> {
           }
           return true;
         }
+        // Valid JSON response confirming Supabase is not configured; stop trying other paths
+        return false;
       } catch {
         // Try next candidate or static fallback
       }

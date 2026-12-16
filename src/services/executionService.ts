@@ -1,13 +1,21 @@
-import alasql from 'alasql';
 import { ConsoleOutputMessage } from '../types';
 import { resolveWebProject, VirtualFile, MissingFileDiagnostic } from './virtualFsResolver';
 import { checkBackendHealth, getApiEndpoints, HealthCheckResult } from './apiConfig';
 
 let isSqlDbInitialized = false;
+let alasqlPromise: Promise<any> | null = null;
 
-export function initSqlDatabase(): void {
+async function getAlasql(): Promise<any> {
+  if (!alasqlPromise) {
+    alasqlPromise = import('alasql').then((mod) => mod.default || mod);
+  }
+  return alasqlPromise;
+}
+
+export async function initSqlDatabase(): Promise<void> {
   if (isSqlDbInitialized) return;
   try {
+    const alasql = await getAlasql();
     alasql(`
       CREATE TABLE IF NOT EXISTS students (
         id INT PRIMARY KEY,
@@ -377,8 +385,9 @@ export const executionService = {
    * In-Browser Relational SQL Engine with AlaSQL
    * Supports SELECT, INSERT, UPDATE, DELETE, JOIN, GROUP BY, ORDER BY, aggregate functions.
    */
-  executeSql(queryText: string): ExecutionResult {
-    initSqlDatabase();
+  async executeSql(queryText: string): Promise<ExecutionResult> {
+    await initSqlDatabase();
+    const alasql = await getAlasql();
     const startTime = performance.now();
     const messages: ConsoleOutputMessage[] = [];
 

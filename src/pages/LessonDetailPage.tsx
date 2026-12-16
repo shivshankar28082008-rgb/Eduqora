@@ -396,7 +396,7 @@ export const LessonDetailPage: React.FC<LessonDetailPageProps> = ({
     }
 
     if (lang === 'sql') {
-      const res = executionService.executeSql(code);
+      const res = await executionService.executeSql(code);
       setConsoleMessages(res.messages);
       setSqlResult(res.sqlResult);
 
