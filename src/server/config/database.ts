@@ -45,9 +45,13 @@ function sanitizeDbError(err: unknown): string {
     case 'PROTOCOL_CONNECTION_LOST':
       return 'MySQL connection timed out. Check Hostinger firewall/Remote MySQL allowlist.';
     default:
-      return code
-        ? `MySQL connection error (${code}). Check server configuration.`
-        : 'Unable to connect to MySQL database.';
+      if (code) {
+        return `MySQL connection error (${code}). Check server configuration.`;
+      }
+      if (err instanceof Error && err.name && err.name !== 'Error') {
+        return `Database initialization error (${err.name}). Check server configuration.`;
+      }
+      return 'Unable to connect to MySQL database.';
   }
 }
 
@@ -161,7 +165,9 @@ export async function withMysqlTransaction<T>(
 async function runSqlSchemaStatements(p: Pool): Promise<void> {
   const candidatePaths = [
     path.join(process.cwd(), 'src', 'server', 'migrations', '001_initial_schema.sql'),
-    path.join(__dirname, '..', 'migrations', '001_initial_schema.sql'),
+    ...(typeof __dirname !== 'undefined'
+      ? [path.join(__dirname, '..', 'migrations', '001_initial_schema.sql')]
+      : []),
   ];
   const schemaPath = candidatePaths.find((candidate) => fs.existsSync(candidate));
   if (!schemaPath) {
