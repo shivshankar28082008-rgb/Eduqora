@@ -345,19 +345,45 @@ const AppShell: React.FC<AppShellProps> = ({ theme, onToggleTheme }) => {
     return unsub;
   }, [location.search]);
 
+  // Refresh public CMS data whenever navigating back from Admin or refocusing tab
+  const prevFirstSegmentRef = useRef<string>(location.pathname.split('/').filter(Boolean)[0] || '');
+  useEffect(() => {
+    const nextSeg = location.pathname.split('/').filter(Boolean)[0] || '';
+    if (prevFirstSegmentRef.current === 'admin' && nextSeg !== 'admin') {
+      void fetchPublicCmsBootstrap(null, true);
+    }
+    prevFirstSegmentRef.current = nextSeg;
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const onFocus = () => {
+      if (!location.pathname.startsWith('/admin')) {
+        void fetchPublicCmsBootstrap(null, true);
+      }
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [location.pathname]);
+
   // Sync SEO metadata & scroll on route changes (merging Admin SEO overrides when configured)
   useEffect(() => {
     const pathParts = location.pathname.split('/').filter(Boolean);
     const meta = getRouteMetadata(pathParts);
     const routeKey = pathParts.length === 0 ? '/' : `/${pathParts[0].toLowerCase()}`;
     const fullRouteKey = location.pathname || '/';
+    const customSiteName = cmsBootstrap?.settings?.site_name?.trim();
     const override = cmsBootstrap?.seoOverrides?.find(
       (s) => s.routeKey === fullRouteKey || s.routeKey === routeKey
     );
+    const applyBrandName = (title: string) =>
+      customSiteName && customSiteName !== 'Codevaible'
+        ? title.replace(/Codevaible/g, customSiteName)
+        : title;
+
     if (override) {
       updatePageSEO({
         ...meta,
-        title: override.title || meta.title,
+        title: applyBrandName(override.title || meta.title),
         description: override.description || meta.description,
         keywords: override.keywords || meta.keywords,
         socialImage: override.socialImage || meta.socialImage,
@@ -365,7 +391,10 @@ const AppShell: React.FC<AppShellProps> = ({ theme, onToggleTheme }) => {
         noindex: typeof override.noindex === 'boolean' ? override.noindex : meta.noindex,
       });
     } else {
-      updatePageSEO(meta);
+      updatePageSEO({
+        ...meta,
+        title: applyBrandName(meta.title),
+      });
     }
     window.scrollTo(0, 0);
   }, [location.pathname, location.search, cmsBootstrap]);

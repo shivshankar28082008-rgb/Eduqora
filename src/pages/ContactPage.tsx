@@ -12,7 +12,11 @@ import {
 } from 'lucide-react';
 import { useToast } from '../components/Toast';
 import { storageService } from '../services/storageService';
-import { syncContactMessageToServer } from '../services/cmsService';
+import {
+  getCachedCmsBootstrap,
+  subscribeCmsBootstrap,
+  syncContactMessageToServer,
+} from '../services/cmsService';
 import { isOfflineError, useOnlineStatus } from '../utils/asyncHelpers';
 
 interface ContactPageProps {
@@ -23,6 +27,7 @@ const WEB3FORMS_ACCESS_KEY = 'f4dcee11-387c-461e-97d3-015f20901733';
 
 export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
   const { toast } = useToast();
+  const [cmsData, setCmsData] = useState(() => getCachedCmsBootstrap());
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [topic, setTopic] = useState('Feedback');
@@ -32,6 +37,16 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const isOnline = useOnlineStatus();
+
+  React.useEffect(() => {
+    return subscribeCmsBootstrap((data) => setCmsData(data));
+  }, []);
+
+  const siteName = cmsData?.settings?.site_name?.trim() || 'Codevaible';
+  const supportEmail =
+    cmsData?.settings?.support_email?.trim() ||
+    cmsData?.footer?.supportEmail?.trim() ||
+    'unigrova6@gmail.com';
 
   const submitMessage = async () => {
     if (isSubmitting) return;
@@ -126,7 +141,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
           <Mail className="w-3.5 h-3.5" /> Support &amp; Community
         </div>
         <h1 className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
-          Get in Touch with Codevaible
+          Get in Touch with {siteName}
         </h1>
         <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 mt-2">
           Have a question about a coding track, need help with Code Lab, or want to suggest new lessons? We&apos;d love to hear from you.
@@ -147,10 +162,10 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
               <div>
                 <p className="font-semibold text-slate-700 dark:text-slate-300">Email Support</p>
                 <a
-                  href="mailto:unigrova6@gmail.com"
+                  href={`mailto:${supportEmail}`}
                   className="text-indigo-600 dark:text-indigo-400 hover:underline break-all"
                 >
-                  unigrova6@gmail.com
+                  {supportEmail}
                 </a>
               </div>
             </div>

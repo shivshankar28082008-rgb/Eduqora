@@ -62,6 +62,9 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
   }, []);
 
   const footer = cmsData?.footer || FALLBACK_FOOTER;
+  const siteDescription = cmsData?.settings?.site_description?.trim();
+  const siteSupportEmail = cmsData?.settings?.support_email?.trim() || footer.supportEmail;
+  const siteName = cmsData?.settings?.site_name?.trim() || 'Codevaible';
 
   const getColumnLinks = (loc: Exclude<NavigationLocation, 'navbar'>) => {
     const items = cmsData?.navigation
@@ -101,18 +104,26 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               href={toCrawlableHref('#/')}
               onClick={(e) => handleLinkClick(e, '#/')}
               className="inline-block text-left no-underline"
-              aria-label="Codevaible Home"
+              aria-label={`${siteName} Home`}
             >
               <Logo size={38} showTagline={true} />
             </a>
             <p className="text-sm leading-relaxed text-slate-500 dark:text-slate-400 max-w-sm">
-              {footer.brandTagline}
+              {siteDescription || footer.brandTagline}
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-2 text-slate-400 dark:text-slate-500">
               <span className="text-xs font-semibold px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                 {footer.editionBadge}
               </span>
               <span className="text-xs">{footer.mottoText}</span>
+              {siteSupportEmail && (
+                <a
+                  href={`mailto:${siteSupportEmail}`}
+                  className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline no-underline"
+                >
+                  {siteSupportEmail}
+                </a>
+              )}
             </div>
           </div>
 

@@ -35,6 +35,7 @@ cmsPublicRouter.get('/cms/bootstrap', async (req: express.Request, res: express.
 cmsPublicRouter.get('/cms/courses', async (_req: express.Request, res: express.Response) => {
   try {
     const courses = await cmsRepository.listCourses(true);
+    res.setHeader('Cache-Control', 'no-store');
     return res.json({ success: true, items: courses });
   } catch {
     return res.status(500).json({ success: false, error: 'Failed to load courses.' });
@@ -45,6 +46,7 @@ cmsPublicRouter.get('/cms/lessons', async (req: express.Request, res: express.Re
   try {
     const courseId = typeof req.query.courseId === 'string' ? req.query.courseId.trim() : undefined;
     const lessons = await cmsRepository.listLessons({ courseId, onlyPublished: true });
+    res.setHeader('Cache-Control', 'no-store');
     return res.json({ success: true, items: lessons });
   } catch {
     return res.status(500).json({ success: false, error: 'Failed to load lessons.' });

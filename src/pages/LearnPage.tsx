@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Search, ArrowRight, Network, Tag, X, RotateCcw } from 'lucide-react';
-import { LANGUAGES_DATA } from '../data/languagesData';
 import { lessonService } from '../services/lessonService';
+import { subscribeCmsBootstrap } from '../services/cmsService';
 import { LanguageIcon } from '../components/LanguageIcon';
 
 interface LearnPageProps {
@@ -11,8 +11,16 @@ interface LearnPageProps {
 export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDifficulty, setSelectedDifficulty] = useState<string>('all');
+  const [languages, setLanguages] = useState(() => lessonService.getLanguages());
 
-  const filteredLanguages = LANGUAGES_DATA.filter((lang) => {
+  useEffect(() => {
+    setLanguages(lessonService.getLanguages());
+    return subscribeCmsBootstrap(() => {
+      setLanguages(lessonService.getLanguages());
+    });
+  }, []);
+
+  const filteredLanguages = languages.filter((lang) => {
     const matchesSearch =
       lang.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       lang.shortDesc.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -32,7 +40,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
       {/* Header */}
       <div className="max-w-3xl mb-10">
         <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 mb-2">
-          Codevaible Curriculums · 9 Language Tracks
+          Codevaible Curriculums · {languages.length} Language Tracks
         </p>
         <h1 className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight text-balance">
           Learning Library

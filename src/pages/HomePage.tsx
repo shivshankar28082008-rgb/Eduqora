@@ -13,7 +13,7 @@ import {
   AlertTriangle,
   ExternalLink,
 } from 'lucide-react';
-import { LANGUAGES_DATA } from '../data/languagesData';
+import { lessonService } from '../services/lessonService';
 import { executionService } from '../services/executionService';
 import { toCrawlableHref } from '../services/seoService';
 import {
@@ -302,11 +302,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
 
   const publishedCourses =
     cmsData?.courses && cmsData.courses.length > 0
-      ? cmsData.courses
-          .filter((c) => c.isPublished)
-          .sort((a, b) => a.sortOrder - b.sortOrder)
-          .slice(0, 6)
-      : LANGUAGES_DATA.slice(0, 6);
+      ? lessonService.getLanguages().slice(0, 6)
+      : lessonService.getLanguages().slice(0, 6);
 
   const bannerEnabled = Boolean(
     (hp.homepageAnnouncement?.enabled && hp.homepageAnnouncement.text) || activeAnnouncement

@@ -12,12 +12,17 @@ import {
   Activity, 
   Calendar,
   Layers,
-  ChevronRight
+  ChevronRight,
+  Bell,
 } from 'lucide-react';
 import { storageService } from '../services/storageService';
 import { lessonService } from '../services/lessonService';
 import { projectService } from '../services/projectService';
-import { LANGUAGES_DATA } from '../data/languagesData';
+import {
+  getCachedCmsBootstrap,
+  subscribeCmsBootstrap,
+  type PublicCmsBootstrap,
+} from '../services/cmsService';
 import { UserProfile, ActivityItem } from '../types';
 
 interface DashboardPageProps {
@@ -28,13 +33,24 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
   const [profile, setProfile] = useState<UserProfile>(storageService.getUser());
   const [progress, setProgress] = useState(storageService.getProgress());
   const [activities, setActivities] = useState<ActivityItem[]>(storageService.getActivities());
+  const [cmsData, setCmsData] = useState<PublicCmsBootstrap | null>(() => getCachedCmsBootstrap());
+  const [languages, setLanguages] = useState(() => lessonService.getLanguages());
   const lastVisited = progress.lastVisitedLesson || null;
 
   useEffect(() => {
     setProfile(storageService.getUser());
     setProgress(storageService.getProgress());
     setActivities(storageService.getActivities());
+    setLanguages(lessonService.getLanguages());
+    return subscribeCmsBootstrap((data) => {
+      setCmsData(data);
+      setLanguages(lessonService.getLanguages());
+    });
   }, []);
+
+  const dashboardAnnouncements = (cmsData?.announcements || []).filter(
+    (a) => a.placement === 'dashboard' || a.placement === 'both'
+  );
 
   const totalLessonsCompleted = progress.completedLessons.length;
   const userProjects = projectService.getProjects();
@@ -69,6 +85,48 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
           </button>
         </div>
       </div>
+
+      {dashboardAnnouncements.length > 0 && (
+        <div className="space-y-2.5 mb-8">
+          {dashboardAnnouncements.map((a) => (
+            <div
+              key={a.id}
+              className="p-4 rounded-2xl bg-indigo-50/90 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                  <Bell className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                      {a.badgeText || 'Announcement'}
+                    </span>
+                    <h2 className="text-sm font-bold text-slate-900 dark:text-white">{a.title}</h2>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">{a.message}</p>
+                </div>
+              </div>
+              {a.ctaLabel && a.ctaUrl && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (a.ctaUrl.startsWith('https://')) {
+                      window.open(a.ctaUrl, '_blank', 'noopener,noreferrer');
+                    } else {
+                      onNavigate(a.ctaUrl);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0 whitespace-nowrap"
+                >
+                  <span>{a.ctaLabel}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* 5 KEY METRIC CARDS */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-10">
@@ -218,7 +276,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                 </div>
               </div>
 
-              {LANGUAGES_DATA.map(lang => {
+              {languages.map(lang => {
                 const pct = lessonService.getLanguageProgress(lang.id);
                 return (
                   <div

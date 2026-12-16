@@ -1,6 +1,5 @@
 import { SearchResultItem } from '../types';
-import { LANGUAGES_DATA } from '../data/languagesData';
-import { LESSONS_DATA } from '../data/lessonsData';
+import { lessonService } from './lessonService';
 import { PROJECT_TEMPLATES } from '../data/projectTemplates';
 import { RESOURCES_DATA } from '../data/resourcesData';
 import { DSA_TOPICS } from '../data/dsaData';
@@ -37,8 +36,9 @@ export const searchService = {
       });
     }
 
-    // 1. Search Languages
-    LANGUAGES_DATA.forEach(lang => {
+    // 1. Search Languages (live CMS-backed)
+    const activeLanguages = lessonService.getLanguages();
+    activeLanguages.forEach(lang => {
       if (
         lang.name.toLowerCase().includes(q) ||
         lang.id.toLowerCase().includes(q) ||
@@ -55,27 +55,27 @@ export const searchService = {
           difficulty: lang.difficulty,
         });
       }
-    });
 
-    // 2. Search Lessons
-    LESSONS_DATA.forEach(lesson => {
-      if (
-        lesson.title.toLowerCase().includes(q) ||
-        lesson.description.toLowerCase().includes(q) ||
-        lesson.whatIsIt.toLowerCase().includes(q) ||
-        lesson.syntax.toLowerCase().includes(q)
-      ) {
-        results.push({
-          id: 'lesson-' + lesson.id,
-          type: 'lesson',
-          title: lesson.title,
-          subtitle: `${lesson.languageId.toUpperCase()} • ${lesson.difficulty} (${lesson.estimatedMinutes} mins)`,
-          description: lesson.description,
-          url: `#/learn/${lesson.languageId}/${lesson.id}`,
-          languageId: lesson.languageId,
-          difficulty: lesson.difficulty,
-        });
-      }
+      // 2. Search Lessons within each live course
+      lessonService.getLessonsByLanguage(lang.id).forEach(lesson => {
+        if (
+          lesson.title.toLowerCase().includes(q) ||
+          lesson.description.toLowerCase().includes(q) ||
+          lesson.whatIsIt.toLowerCase().includes(q) ||
+          lesson.syntax.toLowerCase().includes(q)
+        ) {
+          results.push({
+            id: 'lesson-' + lesson.id,
+            type: 'lesson',
+            title: lesson.title,
+            subtitle: `${lesson.languageId.toUpperCase()} • ${lesson.difficulty} (${lesson.estimatedMinutes} mins)`,
+            description: lesson.description,
+            url: `#/learn/${lesson.languageId}/${lesson.id}`,
+            languageId: lesson.languageId,
+            difficulty: lesson.difficulty,
+          });
+        }
+      });
     });
 
     // 3. Search Projects

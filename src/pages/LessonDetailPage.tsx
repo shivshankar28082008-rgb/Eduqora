@@ -24,6 +24,7 @@ import {
   Columns2,
 } from 'lucide-react';
 import { lessonService } from '../services/lessonService';
+import { subscribeCmsBootstrap } from '../services/cmsService';
 import { executionService } from '../services/executionService';
 import { CodeEditor } from '../components/CodeEditor';
 import { LivePreview } from '../components/LivePreview';
@@ -163,6 +164,7 @@ export const LessonDetailPage: React.FC<LessonDetailPageProps> = ({
   onNavigate,
 }) => {
   const { toast } = useToast();
+  const [cmsTick, setCmsTick] = useState(0);
   const [lesson, setLesson] = useState<Lesson | undefined>(lessonService.getLessonById(lessonId));
   const [editorCode, setEditorCode] = useState<string>('');
   const [compiledHtml, setCompiledHtml] = useState<string>('');
@@ -186,10 +188,22 @@ export const LessonDetailPage: React.FC<LessonDetailPageProps> = ({
   const [audioMuted, setAudioMuted] = useState<boolean>(() => gameAudio.isMuted());
   const currentExecIdRef = useRef<string>('');
 
+  useEffect(() => {
+    return subscribeCmsBootstrap(() => setCmsTick((t) => t + 1));
+  }, []);
+
   const allLessonsInLang = lessonService.getLessonsByLanguage(languageId);
   const language = lessonService.getLanguageById(languageId);
   const nextLesson = lessonService.getNextLesson(lessonId);
   const prevLesson = lessonService.getPrevLesson(lessonId);
+
+  useEffect(() => {
+    if (cmsTick === 0) return;
+    const updated = lessonService.getLessonById(lessonId) || lessonService.getLessonsByLanguage(languageId)[0];
+    if (updated) {
+      setLesson(updated);
+    }
+  }, [cmsTick, lessonId, languageId]);
 
   const handleChangeSandboxHeight = (px: number) => {
     const clamped = Math.max(240, Math.min(760, px));

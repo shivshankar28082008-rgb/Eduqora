@@ -433,9 +433,25 @@ export const cmsRepository = {
       const [announcementCounts] = await executeQuery<RowDataPacket[]>(
         `SELECT COUNT(*) AS activeAnnouncements FROM announcements WHERE status = 'published'`
       );
+      const [messageCounts] = await executeQuery<RowDataPacket[]>(
+        `SELECT COUNT(*) AS unreadMessages FROM contact_messages WHERE status = 'new'`
+      );
       const recentStudents = await executeQuery<RowDataPacket[]>(
         `SELECT id, name, email, status, xp, coins, level, streak, joined_at
-         FROM users ORDER BY joined_at DESC LIMIT 8`
+         FROM users ORDER BY joined_at DESC LIMIT 6`
+      );
+      const recentProjectRows = await executeQuery<RowDataPacket[]>(
+        `SELECT p.id, p.title, p.language, p.status, p.is_featured, p.updated_at,
+                COALESCE(u.name, 'Student') AS authorName,
+                COALESCE(ps.moderation_status, 'approved') AS moderationStatus
+         FROM projects p
+         LEFT JOIN users u ON u.id = p.user_id
+         LEFT JOIN project_submissions ps ON ps.project_id = p.id
+         ORDER BY p.updated_at DESC LIMIT 6`
+      );
+      const recentMessageRows = await executeQuery<RowDataPacket[]>(
+        `SELECT id, name, email, topic, message, status, created_at
+         FROM contact_messages ORDER BY created_at DESC LIMIT 6`
       );
       const recentLogs = await this.listAdminActivityLogs(12);
       const hpVersions = await this.listHomepageVersions();
@@ -455,6 +471,7 @@ export const cmsRepository = {
           publishedQuizzes: Number(quizCounts?.publishedQuizzes || 0),
           totalQuizAttempts: Number(quizCounts?.totalQuizAttempts || 0),
           activeAnnouncements: Number(announcementCounts?.activeAnnouncements || 0),
+          unreadMessages: Number(messageCounts?.unreadMessages || 0),
         },
         contentStatus: {
           homepagePublishedVersion: publishedHp?.version || null,
@@ -470,6 +487,25 @@ export const cmsRepository = {
           coins: Number(s.coins || 0),
           level: Number(s.level || 1),
           joinedAt: toIso(s.joined_at),
+        })),
+        recentProjects: recentProjectRows.map((p) => ({
+          id: String(p.id),
+          title: String(p.title),
+          language: String(p.language || 'html'),
+          authorName: String(p.authorName || 'Student'),
+          status: String(p.status || 'published'),
+          moderationStatus: String(p.moderationStatus || 'approved'),
+          isFeatured: Boolean(p.is_featured),
+          updatedAt: toIso(p.updated_at),
+        })),
+        recentMessages: recentMessageRows.map((m) => ({
+          id: Number(m.id),
+          name: String(m.name),
+          email: String(m.email),
+          topic: String(m.topic),
+          message: String(m.message),
+          status: String(m.status),
+          createdAt: toIso(m.created_at),
         })),
         recentActivities: recentLogs,
         database: getDatabaseStatus(),
@@ -493,6 +529,7 @@ export const cmsRepository = {
         publishedQuizzes: store.quizzes.filter((q) => q.isPublished).length,
         totalQuizAttempts: store.quizAttempts.length,
         activeAnnouncements: store.announcements.filter((a) => a.status === 'published').length,
+        unreadMessages: store.contactMessages.filter((m) => m.status === 'new').length,
       },
       contentStatus: {
         homepagePublishedVersion: publishedHp?.version || null,
@@ -501,7 +538,32 @@ export const cmsRepository = {
       },
       recentRegistrations: [...store.students]
         .sort((a, b) => new Date(b.joinedAt).getTime() - new Date(a.joinedAt).getTime())
-        .slice(0, 8),
+        .slice(0, 6),
+      recentProjects: [...store.projects]
+        .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
+        .slice(0, 6)
+        .map((p) => ({
+          id: p.id,
+          title: p.title,
+          language: p.language,
+          authorName: p.authorName || 'Student',
+          status: p.status,
+          moderationStatus: p.moderationStatus,
+          isFeatured: p.isFeatured,
+          updatedAt: p.updatedAt,
+        })),
+      recentMessages: [...store.contactMessages]
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .slice(0, 6)
+        .map((m) => ({
+          id: m.id,
+          name: m.name,
+          email: m.email,
+          topic: m.topic,
+          message: m.message,
+          status: m.status,
+          createdAt: m.createdAt,
+        })),
       recentActivities: store.activityLogs.slice(0, 12),
       database: getDatabaseStatus(),
     };
@@ -2270,6 +2332,16 @@ export const cmsRepository = {
       target.adminNotes = adminNotes;
       writeLocalPreviewStore(store);
     }
+  },
+
+  async deleteContactMessage(id: number): Promise<void> {
+    if (useMysql()) {
+      await executeMutation('DELETE FROM contact_messages WHERE id = ?', [id]);
+      return;
+    }
+    const store = readLocalPreviewStore();
+    store.contactMessages = store.contactMessages.filter((m) => m.id !== id);
+    writeLocalPreviewStore(store);
   },
 
   // ---------------------------------------------------------------------------

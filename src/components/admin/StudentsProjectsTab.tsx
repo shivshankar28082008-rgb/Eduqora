@@ -12,6 +12,8 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
+  AlertTriangle,
+  XCircle,
 } from 'lucide-react';
 import { adminFetch } from '../../services/cmsService';
 import { useToast } from '../Toast';
@@ -19,7 +21,7 @@ import type { CmsProjectSubmissionRecord, StudentRecord } from '../../server/typ
 
 interface StudentsProjectsTabProps {
   mode: 'students' | 'projects';
-  onModeChange: (mode: 'students' | 'projects') => void;
+  onDataChanged?: () => void;
 }
 
 interface StudentDetailData {
@@ -50,7 +52,7 @@ interface StudentDetailData {
 
 export const StudentsProjectsTab: React.FC<StudentsProjectsTabProps> = ({
   mode,
-  onModeChange,
+  onDataChanged,
 }) => {
   const { toast } = useToast();
   const [students, setStudents] = useState<StudentRecord[]>([]);
@@ -65,6 +67,7 @@ export const StudentsProjectsTab: React.FC<StudentsProjectsTabProps> = ({
   const [modFilter, setModFilter] = useState('');
   const [previewProject, setPreviewProject] = useState<CmsProjectSubmissionRecord | null>(null);
   const [reviewerNotes, setReviewerNotes] = useState('');
+  const [deleteTargetProject, setDeleteTargetProject] = useState<CmsProjectSubmissionRecord | null>(null);
 
   const [loading, setLoading] = useState(true);
 
@@ -168,17 +171,23 @@ export const StudentsProjectsTab: React.FC<StudentsProjectsTabProps> = ({
       toast('Project Updated', `${project.title} marked ${moderationStatus}.`, 'success');
       setPreviewProject(null);
       await loadProjects();
+      onDataChanged?.();
     } catch (err: any) {
       toast('Moderation Failed', err.message, 'error');
     }
   };
 
-  const handleDeleteProject = async (id: string) => {
+  const handleConfirmDeleteProject = async () => {
+    if (!deleteTargetProject) return;
     try {
-      await adminFetch(`/api/admin/projects/${encodeURIComponent(id)}`, { method: 'DELETE' });
-      toast('Project Removed', 'Deleted from workspace records.', 'info');
+      await adminFetch(`/api/admin/projects/${encodeURIComponent(deleteTargetProject.id)}`, {
+        method: 'DELETE',
+      });
+      toast('Project Removed', `Deleted "${deleteTargetProject.title}".`, 'info');
+      setDeleteTargetProject(null);
       setPreviewProject(null);
       await loadProjects();
+      onDataChanged?.();
     } catch (err: any) {
       toast('Delete Failed', err.message, 'error');
     }
@@ -188,33 +197,20 @@ export const StudentsProjectsTab: React.FC<StudentsProjectsTabProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Sub-navigation & Filters */}
+      {/* Header & Filters */}
       <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onModeChange('students')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition ${
-              mode === 'students'
-                ? 'bg-indigo-600 text-white'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            Students ({totalStudents})
-          </button>
-          <button
-            type="button"
-            onClick={() => onModeChange('projects')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition ${
-              mode === 'projects'
-                ? 'bg-indigo-600 text-white'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-            }`}
-          >
-            <FolderGit2 className="w-3.5 h-3.5" />
-            Projects Moderation ({projects.length})
-          </button>
+          {mode === 'students' ? (
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white">
+              <Users className="w-4 h-4 text-indigo-500" />
+              <span>Registered Students ({totalStudents})</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white">
+              <FolderGit2 className="w-4 h-4 text-amber-500" />
+              <span>Submitted Projects ({projects.length})</span>
+            </div>
+          )}
         </div>
 
         {mode === 'students' ? (
@@ -492,6 +488,14 @@ export const StudentsProjectsTab: React.FC<StudentsProjectsTabProps> = ({
                           </button>
                           <button
                             type="button"
+                            onClick={() => handleModerateProject(p, 'rejected', false)}
+                            title="Reject"
+                            className="p-1.5 rounded-lg hover:bg-amber-500/10 text-amber-600"
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => handleModerateProject(p, 'approved', !p.isFeatured)}
                             title={p.isFeatured ? 'Unfeature' : 'Feature'}
                             className="p-1.5 rounded-lg hover:bg-amber-500/10 text-amber-500"
@@ -500,8 +504,8 @@ export const StudentsProjectsTab: React.FC<StudentsProjectsTabProps> = ({
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleDeleteProject(p.id)}
-                            title="Remove"
+                            onClick={() => setDeleteTargetProject(p)}
+                            title="Delete"
                             className="p-1.5 rounded-lg hover:bg-rose-500/10 text-rose-600"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -527,6 +531,10 @@ export const StudentsProjectsTab: React.FC<StudentsProjectsTabProps> = ({
                   {studentDetail.student.name}
                 </h3>
                 <p className="text-slate-500">{studentDetail.student.email}</p>
+                <p className="text-[11px] text-slate-400 mt-1 tabular-nums">
+                  Registered: {new Date(studentDetail.student.joinedAt).toLocaleString()} · Status:{' '}
+                  <span className="capitalize font-semibold">{studentDetail.student.status}</span>
+                </p>
               </div>
               <button type="button" onClick={() => setStudentDetail(null)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
                 <X className="w-4 h-4" />
@@ -535,17 +543,17 @@ export const StudentsProjectsTab: React.FC<StudentsProjectsTabProps> = ({
             <div className="grid grid-cols-3 gap-3">
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60">
                 <span className="text-slate-500">Level &amp; XP</span>
-                <p className="text-sm font-bold mt-0.5">
+                <p className="text-sm font-bold mt-0.5 tabular-nums">
                   Lvl {studentDetail.student.level} · {studentDetail.student.xp} XP
                 </p>
               </div>
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60">
                 <span className="text-slate-500">Lessons Completed</span>
-                <p className="text-sm font-bold mt-0.5">{studentDetail.completedLessons.length}</p>
+                <p className="text-sm font-bold mt-0.5 tabular-nums">{studentDetail.completedLessons.length}</p>
               </div>
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60">
                 <span className="text-slate-500">Projects / Quizzes</span>
-                <p className="text-sm font-bold mt-0.5">
+                <p className="text-sm font-bold mt-0.5 tabular-nums">
                   {studentDetail.projects.length} / {studentDetail.quizAttempts.length}
                 </p>
               </div>
@@ -675,6 +683,40 @@ export const StudentsProjectsTab: React.FC<StudentsProjectsTabProps> = ({
                 className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 font-semibold"
               >
                 Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Project Delete Confirmation Modal */}
+      {deleteTargetProject && (
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center gap-3 text-rose-600">
+              <AlertTriangle className="w-5 h-5 shrink-0" />
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Confirm Project Deletion
+              </h3>
+            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              Delete project <strong>{deleteTargetProject.title}</strong> by{' '}
+              {deleteTargetProject.authorName || 'Student'}? This action cannot be undone.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTargetProject(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteProject}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
+              >
+                Confirm Delete
               </button>
             </div>
           </div>

@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, BookOpen, Clock, CheckCircle2, Play, ArrowRight, Code2, Tag, Search } from 'lucide-react';
 import { lessonService } from '../services/lessonService';
+import { subscribeCmsBootstrap } from '../services/cmsService';
 import { DifficultyLevel, LanguageId } from '../types';
 
 interface LanguageDetailPageProps {
@@ -9,8 +10,14 @@ interface LanguageDetailPageProps {
 }
 
 export const LanguageDetailPage: React.FC<LanguageDetailPageProps> = ({ languageId, onNavigate }) => {
-  const language = lessonService.getLanguageById(languageId);
-  const lessons = lessonService.getLessonsByLanguage(languageId);
+  const [cmsTick, setCmsTick] = useState(0);
+
+  useEffect(() => {
+    return subscribeCmsBootstrap(() => setCmsTick((t) => t + 1));
+  }, []);
+
+  const language = useMemo(() => lessonService.getLanguageById(languageId), [languageId, cmsTick]);
+  const lessons = useMemo(() => lessonService.getLessonsByLanguage(languageId), [languageId, cmsTick]);
   const progress = lessonService.getLanguageProgress(languageId);
   const [searchQuery, setSearchQuery] = useState('');
   const [difficultyFilter, setDifficultyFilter] = useState<'All' | DifficultyLevel>('All');

@@ -19,8 +19,8 @@ import { useToast } from '../Toast';
 import type { CmsCourseRecord, CmsLessonRecord } from '../../server/types/cms';
 
 interface CoursesLessonsTabProps {
-  mode: 'courses' | 'lessons';
-  onModeChange: (mode: 'courses' | 'lessons') => void;
+  initialMode?: 'courses' | 'lessons';
+  onDataChanged?: () => void;
 }
 
 const EMPTY_COURSE: CmsCourseRecord = {
@@ -68,10 +68,11 @@ const EMPTY_LESSON: CmsLessonRecord = {
 };
 
 export const CoursesLessonsTab: React.FC<CoursesLessonsTabProps> = ({
-  mode,
-  onModeChange,
+  initialMode = 'courses',
+  onDataChanged,
 }) => {
   const { toast } = useToast();
+  const [mode, setMode] = useState<'courses' | 'lessons'>(initialMode);
   const [courses, setCourses] = useState<CmsCourseRecord[]>([]);
   const [lessons, setLessons] = useState<CmsLessonRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -79,7 +80,11 @@ export const CoursesLessonsTab: React.FC<CoursesLessonsTabProps> = ({
   const [filterCourseId, setFilterCourseId] = useState<string>('all');
 
   const [editingCourse, setEditingCourse] = useState<CmsCourseRecord | null>(null);
+  const [isNewCourse, setIsNewCourse] = useState(false);
+  const [courseIdTouched, setCourseIdTouched] = useState(false);
   const [editingLesson, setEditingLesson] = useState<CmsLessonRecord | null>(null);
+  const [isNewLesson, setIsNewLesson] = useState(false);
+  const [lessonIdTouched, setLessonIdTouched] = useState(false);
   const [practiceJson, setPracticeJson] = useState<string>('');
   const [notesText, setNotesText] = useState<string>('');
   const [mistakesText, setMistakesText] = useState<string>('');
@@ -138,7 +143,9 @@ export const CoursesLessonsTab: React.FC<CoursesLessonsTabProps> = ({
     });
   }, [lessons, search, filterCourseId]);
 
-  const openLessonEditor = (lesson: CmsLessonRecord) => {
+  const openLessonEditor = (lesson: CmsLessonRecord, createNew = false) => {
+    setIsNewLesson(createNew);
+    setLessonIdTouched(!createNew);
     setEditingLesson({ ...lesson });
     setNotesText((lesson.importantNotes || []).join('\n'));
     setMistakesText((lesson.commonMistakes || []).join('\n'));
@@ -159,10 +166,11 @@ export const CoursesLessonsTab: React.FC<CoursesLessonsTabProps> = ({
         method: 'POST',
         body: JSON.stringify(payload),
       });
-      invalidateCmsBootstrap();
-      toast('Course Saved', `${payload.name} updated.`, 'success');
+      await invalidateCmsBootstrap();
+      toast('Course Saved', `${payload.name} updated and synced to site.`, 'success');
       setEditingCourse(null);
       await loadData();
+      onDataChanged?.();
     } catch (err: any) {
       toast('Save Failed', err.message, 'error');
     } finally {
@@ -176,13 +184,14 @@ export const CoursesLessonsTab: React.FC<CoursesLessonsTabProps> = ({
         method: 'POST',
         body: JSON.stringify({ ...course, isPublished: !course.isPublished }),
       });
-      invalidateCmsBootstrap();
+      await invalidateCmsBootstrap();
       toast(
         course.isPublished ? 'Course Unpublished' : 'Course Published',
-        `${course.name} visibility updated.`,
+        `${course.name} visibility updated on site.`,
         'info'
       );
       await loadData();
+      onDataChanged?.();
     } catch (err: any) {
       toast('Update Failed', err.message, 'error');
     }
@@ -199,7 +208,7 @@ export const CoursesLessonsTab: React.FC<CoursesLessonsTabProps> = ({
         method: 'PUT',
         body: JSON.stringify({ orderedIds: copy.map((c) => c.id) }),
       });
-      invalidateCmsBootstrap();
+      await invalidateCmsBootstrap();
       await loadData();
     } catch (err: any) {
       toast('Reorder Failed', err.message, 'error');
@@ -240,9 +249,11 @@ export const CoursesLessonsTab: React.FC<CoursesLessonsTabProps> = ({
         method: 'POST',
         body: JSON.stringify(payload),
       });
-      toast('Lesson Saved', `${payload.title} updated.`, 'success');
+      await invalidateCmsBootstrap();
+      toast('Lesson Saved', `${payload.title} updated and synced to site.`, 'success');
       setEditingLesson(null);
       await loadData();
+      onDataChanged?.();
     } catch (err: any) {
       toast('Save Failed', err.message, 'error');
     } finally {
@@ -256,12 +267,14 @@ export const CoursesLessonsTab: React.FC<CoursesLessonsTabProps> = ({
         method: 'POST',
         body: JSON.stringify({ ...lesson, isPublished: !lesson.isPublished }),
       });
+      await invalidateCmsBootstrap();
       toast(
         lesson.isPublished ? 'Lesson Unpublished' : 'Lesson Published',
-        `${lesson.title} visibility updated.`,
+        `${lesson.title} visibility updated on site.`,
         'info'
       );
       await loadData();
+      onDataChanged?.();
     } catch (err: any) {
       toast('Update Failed', err.message, 'error');
     }
@@ -278,6 +291,7 @@ export const CoursesLessonsTab: React.FC<CoursesLessonsTabProps> = ({
         method: 'PUT',
         body: JSON.stringify({ orderedIds: copy.map((l) => l.id) }),
       });
+      await invalidateCmsBootstrap();
       await loadData();
     } catch (err: any) {
       toast('Reorder Failed', err.message, 'error');
@@ -291,15 +305,16 @@ export const CoursesLessonsTab: React.FC<CoursesLessonsTabProps> = ({
         await adminFetch(`/api/admin/courses/${encodeURIComponent(deleteTarget.id)}`, {
           method: 'DELETE',
         });
-        invalidateCmsBootstrap();
       } else {
         await adminFetch(`/api/admin/lessons/${encodeURIComponent(deleteTarget.id)}`, {
           method: 'DELETE',
         });
       }
-      toast('Deleted', `${deleteTarget.label} removed.`, 'info');
+      await invalidateCmsBootstrap();
+      toast('Deleted', `${deleteTarget.label} removed from site.`, 'info');
       setDeleteTarget(null);
       await loadData();
+      onDataChanged?.();
     } catch (err: any) {
       toast('Delete Failed', err.message, 'error');
     }
@@ -316,8 +331,8 @@ export const CoursesLessonsTab: React.FC<CoursesLessonsTabProps> = ({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => onModeChange('courses')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition ${
+            onClick={() => setMode('courses')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition whitespace-nowrap shrink-0 ${
               mode === 'courses'
                 ? 'bg-indigo-600 text-white'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
@@ -328,8 +343,8 @@ export const CoursesLessonsTab: React.FC<CoursesLessonsTabProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => onModeChange('lessons')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition ${
+            onClick={() => setMode('lessons')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition whitespace-nowrap shrink-0 ${
               mode === 'lessons'
                 ? 'bg-indigo-600 text-white'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
@@ -369,17 +384,24 @@ export const CoursesLessonsTab: React.FC<CoursesLessonsTabProps> = ({
             type="button"
             onClick={() => {
               if (mode === 'courses') {
+                setIsNewCourse(true);
+                setCourseIdTouched(false);
                 setEditingCourse({ ...EMPTY_COURSE, sortOrder: courses.length + 1 });
               } else {
-                openLessonEditor({
-                  ...EMPTY_LESSON,
-                  courseId: filterCourseId === 'all' ? courses[0]?.id || 'html' : filterCourseId,
-                  languageId: filterCourseId === 'all' ? courses[0]?.id || 'html' : filterCourseId,
-                  orderIndex: filteredLessons.length + 1,
-                });
+                const defaultCourseId =
+                  filterCourseId === 'all' ? courses[0]?.id || 'html' : filterCourseId;
+                openLessonEditor(
+                  {
+                    ...EMPTY_LESSON,
+                    courseId: defaultCourseId,
+                    languageId: defaultCourseId,
+                    orderIndex: filteredLessons.length + 1,
+                  },
+                  true
+                );
               }
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition whitespace-nowrap shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             {mode === 'courses' ? 'New Course' : 'New Lesson'}
@@ -468,7 +490,12 @@ export const CoursesLessonsTab: React.FC<CoursesLessonsTabProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => setEditingCourse({ ...course })}
+                          onClick={() => {
+                            setIsNewCourse(false);
+                            setCourseIdTouched(true);
+                            setEditingCourse({ ...course });
+                          }}
+                          title="Edit course"
                           className="p-1.5 rounded-lg hover:bg-indigo-500/10 text-indigo-600"
                         >
                           <Pencil className="w-3.5 h-3.5" />
@@ -561,7 +588,8 @@ export const CoursesLessonsTab: React.FC<CoursesLessonsTabProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => openLessonEditor(lesson)}
+                          onClick={() => openLessonEditor(lesson, false)}
+                          title="Edit lesson"
                           className="p-1.5 rounded-lg hover:bg-indigo-500/10 text-indigo-600"
                         >
                           <Pencil className="w-3.5 h-3.5" />
@@ -594,7 +622,7 @@ export const CoursesLessonsTab: React.FC<CoursesLessonsTabProps> = ({
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                {editingCourse.id ? `Edit Course: ${editingCourse.name}` : 'Create New Course'}
+                {isNewCourse ? 'Create New Course' : `Edit Course: ${editingCourse.name}`}
               </h3>
               <button type="button" onClick={() => setEditingCourse(null)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
                 <X className="w-4 h-4" />
@@ -602,23 +630,45 @@ export const CoursesLessonsTab: React.FC<CoursesLessonsTabProps> = ({
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div>
-                <label className="block font-semibold text-slate-500 mb-1">Course ID (slug)</label>
-                <input
-                  required
-                  value={editingCourse.id}
-                  onChange={(e) => setEditingCourse({ ...editingCourse, id: e.target.value, slug: e.target.value })}
-                  placeholder="e.g. typescript"
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
-                />
-              </div>
-              <div>
                 <label className="block font-semibold text-slate-500 mb-1">Course Name</label>
                 <input
                   required
                   value={editingCourse.name}
-                  onChange={(e) => setEditingCourse({ ...editingCourse, name: e.target.value })}
+                  onChange={(e) => {
+                    const nextName = e.target.value;
+                    const autoId =
+                      isNewCourse && !courseIdTouched
+                        ? nextName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+                        : editingCourse.id;
+                    setEditingCourse({
+                      ...editingCourse,
+                      name: nextName,
+                      id: autoId,
+                      slug: autoId || editingCourse.slug,
+                    });
+                  }}
                   placeholder="e.g. TypeScript Mastery"
                   className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-500 mb-1">
+                  Course ID (slug){!isNewCourse && ' — locked'}
+                </label>
+                <input
+                  required
+                  readOnly={!isNewCourse}
+                  value={editingCourse.id}
+                  onChange={(e) => {
+                    setCourseIdTouched(true);
+                    setEditingCourse({ ...editingCourse, id: e.target.value, slug: e.target.value });
+                  }}
+                  placeholder="e.g. typescript"
+                  className={`w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 font-mono ${
+                    !isNewCourse
+                      ? 'bg-slate-100 dark:bg-slate-800/40 text-slate-500 cursor-not-allowed'
+                      : 'bg-slate-50 dark:bg-slate-800'
+                  }`}
                 />
               </div>
               <div>
@@ -749,7 +799,7 @@ export const CoursesLessonsTab: React.FC<CoursesLessonsTabProps> = ({
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                {editingLesson.id ? `Edit Lesson: ${editingLesson.title}` : 'Create New Lesson'}
+                {isNewLesson ? 'Create New Lesson' : `Edit Lesson: ${editingLesson.title}`}
               </h3>
               <button type="button" onClick={() => setEditingLesson(null)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
                 <X className="w-4 h-4" />
@@ -757,25 +807,44 @@ export const CoursesLessonsTab: React.FC<CoursesLessonsTabProps> = ({
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               <div>
-                <label className="block font-semibold text-slate-500 mb-1">Lesson ID</label>
+                <label className="block font-semibold text-slate-500 mb-1">
+                  Lesson ID{!isNewLesson && ' — locked'}
+                </label>
                 <input
                   required
+                  readOnly={!isNewLesson}
                   value={editingLesson.id}
-                  onChange={(e) => setEditingLesson({ ...editingLesson, id: e.target.value, slug: e.target.value })}
+                  onChange={(e) => {
+                    setLessonIdTouched(true);
+                    setEditingLesson({ ...editingLesson, id: e.target.value, slug: e.target.value });
+                  }}
                   placeholder="html-tables"
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                  className={`w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 font-mono ${
+                    !isNewLesson
+                      ? 'bg-slate-100 dark:bg-slate-800/40 text-slate-500 cursor-not-allowed'
+                      : 'bg-slate-50 dark:bg-slate-800'
+                  }`}
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-500 mb-1">Course / Language</label>
-                <input
+                <label className="block font-semibold text-slate-500 mb-1">Course / Track</label>
+                <select
                   required
                   value={editingLesson.courseId}
                   onChange={(e) =>
                     setEditingLesson({ ...editingLesson, courseId: e.target.value, languageId: e.target.value })
                   }
                   className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
-                />
+                >
+                  {courses.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.id})
+                    </option>
+                  ))}
+                  {!courses.some((c) => c.id === editingLesson.courseId) && (
+                    <option value={editingLesson.courseId}>{editingLesson.courseId}</option>
+                  )}
+                </select>
               </div>
               <div>
                 <label className="block font-semibold text-slate-500 mb-1">Order Index &amp; Minutes</label>
@@ -808,7 +877,23 @@ export const CoursesLessonsTab: React.FC<CoursesLessonsTabProps> = ({
                 <input
                   required
                   value={editingLesson.title}
-                  onChange={(e) => setEditingLesson({ ...editingLesson, title: e.target.value })}
+                  onChange={(e) => {
+                    const nextTitle = e.target.value;
+                    const autoId =
+                      isNewLesson && !lessonIdTouched
+                        ? `${editingLesson.languageId}-${nextTitle
+                            .trim()
+                            .toLowerCase()
+                            .replace(/[^a-z0-9]+/g, '-')
+                            .replace(/^-|-$/g, '')}`
+                        : editingLesson.id;
+                    setEditingLesson({
+                      ...editingLesson,
+                      title: nextTitle,
+                      id: autoId,
+                      slug: autoId || editingLesson.slug,
+                    });
+                  }}
                   className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
                 />
               </div>

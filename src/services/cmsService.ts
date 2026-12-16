@@ -2,6 +2,7 @@ import { getBackendBaseUrl } from './apiConfig';
 import type {
   AnnouncementRecord,
   CmsCourseRecord,
+  CmsLessonRecord,
   FooterContentRecord,
   GameConfigOverride,
   HomepageContentData,
@@ -22,6 +23,8 @@ export interface PublicCmsBootstrap {
 }
 
 const ADMIN_SESSION_STORAGE_KEY = 'codevaible_admin_tab_token';
+const CMS_SYNC_STORAGE_KEY = 'codevaible_cms_sync_ts';
+const CMS_SYNC_CHANNEL = 'codevaible_cms_sync';
 
 function readInitialAdminToken(): string | null {
   try {
@@ -37,6 +40,10 @@ function readInitialAdminToken(): string | null {
 // Held in-memory and tab-scoped sessionStorage (cleared automatically when tab closes)
 let adminMemoryToken: string | null = readInitialAdminToken();
 let cachedBootstrap: PublicCmsBootstrap | null = null;
+let cachedLessons: CmsLessonRecord[] | null = null;
+let bootstrapLoaded = false;
+let lessonsLoaded = false;
+let inflightBootstrapPromise: Promise<PublicCmsBootstrap | null> | null = null;
 const bootstrapListeners = new Set<(data: PublicCmsBootstrap) => void>();
 
 export function setAdminMemoryToken(token: string | null): void {
@@ -80,6 +87,28 @@ function getCandidateApiUrls(path: string): string[] {
   }
 
   return Array.from(new Set(candidates));
+}
+
+async function fetchPublicJson<T>(path: string, headers: Record<string, string> = {}): Promise<T | null> {
+  const urls = getCandidateApiUrls(path);
+  for (const url of urls) {
+    try {
+      const res = await fetch(url, {
+        method: 'GET',
+        headers: { Accept: 'application/json', ...headers },
+        cache: 'no-store',
+        credentials: 'include',
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok || !contentType.toLowerCase().includes('application/json')) {
+        continue;
+      }
+      return (await res.json()) as T;
+    } catch {
+      // Try next candidate URL
+    }
+  }
+  return null;
 }
 
 export async function adminFetch<T = any>(
@@ -139,41 +168,74 @@ export async function fetchPublicCmsBootstrap(
   previewVersion?: number | null,
   forceRefresh = false
 ): Promise<PublicCmsBootstrap | null> {
-  if (!forceRefresh && !previewVersion && cachedBootstrap) {
+  if (!forceRefresh && !previewVersion && cachedBootstrap && bootstrapLoaded && lessonsLoaded) {
     return cachedBootstrap;
   }
-  try {
-    const query = previewVersion ? `?previewVersion=${encodeURIComponent(String(previewVersion))}` : '';
-    const headers: Record<string, string> = { Accept: 'application/json' };
-    if (adminMemoryToken) {
-      headers.Authorization = `Bearer ${adminMemoryToken}`;
-    }
-    const res = await fetch(buildApiUrl(`/api/cms/bootstrap${query}`), {
-      method: 'GET',
-      headers,
-      cache: 'no-store',
-      credentials: 'include',
-    });
-    const contentType = res.headers.get('content-type') || '';
-    if (!res.ok || !contentType.toLowerCase().includes('application/json')) {
-      return cachedBootstrap;
-    }
-    const json = await res.json();
-    if (json?.success && json?.data) {
-      if (!previewVersion) {
-        cachedBootstrap = json.data as PublicCmsBootstrap;
-      }
-      bootstrapListeners.forEach((cb) => cb(json.data as PublicCmsBootstrap));
-      return json.data as PublicCmsBootstrap;
-    }
-  } catch {
-    // Graceful fallback to static code defaults when backend is unreachable
+  if (!forceRefresh && !previewVersion && inflightBootstrapPromise) {
+    return inflightBootstrapPromise;
   }
-  return cachedBootstrap;
+
+  const runner = (async () => {
+    try {
+      const query = previewVersion
+        ? `?previewVersion=${encodeURIComponent(String(previewVersion))}`
+        : '';
+      const headers: Record<string, string> = {};
+      if (adminMemoryToken) {
+        headers.Authorization = `Bearer ${adminMemoryToken}`;
+      }
+
+      const [bootstrapJson, lessonsJson] = await Promise.all([
+        fetchPublicJson<{ success?: boolean; data?: PublicCmsBootstrap }>(
+          `/api/cms/bootstrap${query}`,
+          headers
+        ),
+        fetchPublicJson<{ success?: boolean; items?: CmsLessonRecord[] }>('/api/cms/lessons'),
+      ]);
+
+      if (lessonsJson?.success && Array.isArray(lessonsJson.items)) {
+        cachedLessons = lessonsJson.items;
+        lessonsLoaded = true;
+      }
+
+      if (bootstrapJson?.success && bootstrapJson?.data) {
+        if (!previewVersion) {
+          cachedBootstrap = bootstrapJson.data;
+          bootstrapLoaded = true;
+        }
+        bootstrapListeners.forEach((cb) => cb(bootstrapJson.data as PublicCmsBootstrap));
+        return bootstrapJson.data;
+      }
+    } catch {
+      // Graceful fallback to static code defaults when backend is unreachable
+    } finally {
+      if (!previewVersion) {
+        inflightBootstrapPromise = null;
+      }
+    }
+    return cachedBootstrap;
+  })();
+
+  if (!previewVersion) {
+    inflightBootstrapPromise = runner;
+  }
+  return runner;
 }
 
 export function getCachedCmsBootstrap(): PublicCmsBootstrap | null {
   return cachedBootstrap;
+}
+
+export function getCachedCmsLessons(): CmsLessonRecord[] | null {
+  return cachedLessons;
+}
+
+export function hasCmsBootstrapLoaded(): boolean {
+  return bootstrapLoaded;
+}
+
+export function hasCmsLessonsLoaded(): boolean {
+  return lessonsLoaded;
 }
 
 export function subscribeCmsBootstrap(listener: (data: PublicCmsBootstrap) => void): () => void {
@@ -183,9 +245,51 @@ export function subscribeCmsBootstrap(listener: (data: PublicCmsBootstrap) => vo
   };
 }
 
-export function invalidateCmsBootstrap(): void {
+function broadcastCmsUpdate(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if ('BroadcastChannel' in window) {
+      const ch = new BroadcastChannel(CMS_SYNC_CHANNEL);
+      ch.postMessage({ type: 'cms-updated', at: Date.now() });
+      ch.close();
+    }
+  } catch {
+    // Ignore BroadcastChannel errors
+  }
+  try {
+    window.localStorage.setItem(CMS_SYNC_STORAGE_KEY, String(Date.now()));
+  } catch {
+    // Ignore storage quota/privacy errors
+  }
+}
+
+export async function invalidateCmsBootstrap(): Promise<PublicCmsBootstrap | null> {
   cachedBootstrap = null;
-  void fetchPublicCmsBootstrap(null, true);
+  cachedLessons = null;
+  bootstrapLoaded = false;
+  lessonsLoaded = false;
+  broadcastCmsUpdate();
+  return fetchPublicCmsBootstrap(null, true);
+}
+
+// Listen for CMS updates from other open browser tabs (e.g. Admin in tab 1, Website in tab 2)
+if (typeof window !== 'undefined') {
+  try {
+    if ('BroadcastChannel' in window) {
+      const channel = new BroadcastChannel(CMS_SYNC_CHANNEL);
+      channel.onmessage = () => {
+        void fetchPublicCmsBootstrap(null, true);
+      };
+    }
+  } catch {
+    // Ignore BroadcastChannel init errors
+  }
+
+  window.addEventListener('storage', (e) => {
+    if (e.key === CMS_SYNC_STORAGE_KEY) {
+      void fetchPublicCmsBootstrap(null, true);
+    }
+  });
 }
 
 // -----------------------------------------------------------------------------

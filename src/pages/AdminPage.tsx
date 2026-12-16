@@ -1,16 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   LayoutDashboard,
-  Home,
-  Navigation,
   BookOpen,
-  FileCode,
-  CheckSquare,
   Users,
   FolderGit2,
-  Gamepad2,
   Bell,
-  Globe,
+  Mail,
   Settings,
   LogOut,
   ExternalLink,
@@ -31,12 +26,11 @@ import {
 } from '../services/cmsService';
 import { useToast } from '../components/Toast';
 import { AdminOverviewTab } from '../components/admin/AdminOverviewTab';
-import { HomepageCmsTab } from '../components/admin/HomepageCmsTab';
-import { NavigationFooterTab } from '../components/admin/NavigationFooterTab';
 import { CoursesLessonsTab } from '../components/admin/CoursesLessonsTab';
-import { QuizzesTab } from '../components/admin/QuizzesTab';
 import { StudentsProjectsTab } from '../components/admin/StudentsProjectsTab';
-import { GamesAnnouncementsSeoTab } from '../components/admin/GamesAnnouncementsSeoTab';
+import { AnnouncementsTab } from '../components/admin/AnnouncementsTab';
+import { ContactMessagesTab } from '../components/admin/ContactMessagesTab';
+import { BasicSettingsTab } from '../components/admin/BasicSettingsTab';
 import type { AdminUserRecord } from '../server/types/cms';
 
 interface AdminPageProps {
@@ -44,32 +38,22 @@ interface AdminPageProps {
 }
 
 type AdminTabId =
-  | 'overview'
-  | 'homepage'
-  | 'navigation'
-  | 'courses'
-  | 'lessons'
-  | 'quizzes'
+  | 'dashboard'
+  | 'courses-lessons'
   | 'students'
   | 'projects'
-  | 'games'
   | 'announcements'
-  | 'seo'
+  | 'messages'
   | 'settings';
 
 const NAV_ITEMS: Array<{ id: AdminTabId; label: string; icon: React.ComponentType<any> }> = [
-  { id: 'overview', label: 'Overview & DB', icon: LayoutDashboard },
-  { id: 'homepage', label: 'Homepage CMS', icon: Home },
-  { id: 'navigation', label: 'Navbar & Footer', icon: Navigation },
-  { id: 'courses', label: 'Courses', icon: BookOpen },
-  { id: 'lessons', label: 'Lessons', icon: FileCode },
-  { id: 'quizzes', label: 'Quizzes & MCQs', icon: CheckSquare },
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'courses-lessons', label: 'Courses & Lessons', icon: BookOpen },
   { id: 'students', label: 'Students', icon: Users },
-  { id: 'projects', label: 'Projects Moderation', icon: FolderGit2 },
-  { id: 'games', label: 'Game Zone', icon: Gamepad2 },
+  { id: 'projects', label: 'Projects', icon: FolderGit2 },
   { id: 'announcements', label: 'Announcements', icon: Bell },
-  { id: 'seo', label: 'SEO Manager', icon: Globe },
-  { id: 'settings', label: 'Settings & Inbox', icon: Settings },
+  { id: 'messages', label: 'Contact Messages', icon: Mail },
+  { id: 'settings', label: 'Basic Settings', icon: Settings },
 ];
 
 export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
@@ -77,7 +61,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [needsSetup, setNeedsSetup] = useState(false);
   const [adminUser, setAdminUser] = useState<AdminUserRecord | null>(null);
-  const [activeTab, setActiveTab] = useState<AdminTabId>('overview');
+  const [activeTab, setActiveTab] = useState<AdminTabId>('dashboard');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const [overviewData, setOverviewData] = useState<any | null>(null);
@@ -106,7 +90,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
       const res = await adminFetch<{ data: any }>('/api/admin/overview');
       setOverviewData(res.data);
     } catch (err: any) {
-      toast('Overview Error', err.message, 'error');
+      toast('Dashboard Error', err.message, 'error');
     } finally {
       setOverviewLoading(false);
     }
@@ -170,7 +154,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
       setAdminUser(res.admin);
       setNeedsSetup(false);
       setPassword('');
-      toast('Admin Account Created', 'Signed in to Codevaible Admin Console.', 'success');
+      toast('Admin Account Created', 'Signed in to Codevaible Admin Panel.', 'success');
       await loadOverview();
     } catch (err: any) {
       setAuthError(err.message || 'Setup failed.');
@@ -251,15 +235,15 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-[11px] font-bold">
               {needsSetup ? <ShieldCheck className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-              {needsSetup ? 'Initial Super Admin Setup' : 'Codevaible Admin Console'}
+              {needsSetup ? 'Initial Super Admin Setup' : 'Codevaible Admin Panel'}
             </div>
             <h1 className="text-xl font-extrabold text-slate-900 dark:text-white pt-1">
               {needsSetup ? 'Create Primary Admin Account' : 'Admin Sign In'}
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {needsSetup
-                ? 'No admin account exists yet. Complete this one-time setup to lock and secure your CMS console.'
-                : 'Sign in with your administrator email and password to manage Codevaible content, students, and Hostinger MySQL records.'}
+                ? 'No admin account exists yet. Complete this one-time setup to secure your admin panel.'
+                : 'Sign in with your administrator email and password to manage Codevaible.'}
             </p>
           </div>
 
@@ -288,7 +272,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
             >
               <span className="inline-flex items-center gap-1.5 font-semibold">
                 <Database className="w-3.5 h-3.5 shrink-0" />
-                {dbStatus.connected ? 'Hostinger MySQL Connected' : 'Preview Fallback Mode Active'}
+                {dbStatus.connected ? 'Database Connected' : 'Local Preview Active'}
               </span>
               <span className="opacity-80">
                 {needsSetup ? 'Ready for setup' : 'Admin registered'}
@@ -381,7 +365,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
                 ? 'Authenticating...'
                 : needsSetup
                 ? 'Create Admin & Open Console'
-                : 'Sign In to Admin Console'}
+                : 'Sign In to Admin Panel'}
             </button>
 
             {!statusResolved && (
@@ -406,7 +390,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
     );
   }
 
-  const currentNavLabel = NAV_ITEMS.find((n) => n.id === activeTab)?.label || 'Admin Dashboard';
+  const currentNavLabel = NAV_ITEMS.find((n) => n.id === activeTab)?.label || 'Dashboard';
+  const unreadMessagesCount = Number(overviewData?.metrics?.unreadMessages || 0);
 
   return (
     <div className="min-h-[100dvh] flex bg-slate-50 dark:bg-[#090d16] text-slate-900 dark:text-slate-100">
@@ -415,7 +400,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
         <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <Logo size={30} />
           <span className="px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-[10px] font-bold uppercase">
-            CMS
+            Admin
           </span>
         </div>
 
@@ -423,19 +408,33 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
+            const showUnread = item.id === 'messages' && unreadMessagesCount > 0;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition text-left ${
+                className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold transition text-left ${
                   active
                     ? 'bg-indigo-600 text-white shadow-xs'
                     : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </span>
+                {showUnread && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold tabular-nums shrink-0 ${
+                      active
+                        ? 'bg-white/20 text-white'
+                        : 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
+                    }`}
+                  >
+                    {unreadMessagesCount}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -444,14 +443,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
         <div className="p-4 border-t border-slate-200 dark:border-slate-800 space-y-2 text-xs">
           <div className="px-2">
             <p className="font-bold text-slate-900 dark:text-white truncate">{adminUser.name}</p>
-            <p className="text-[11px] text-slate-500 truncate">
-              {adminUser.email} · {adminUser.role}
-            </p>
+            <p className="text-[11px] text-slate-500 truncate">{adminUser.email}</p>
           </div>
           <button
             type="button"
             onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 font-semibold transition"
+            className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 font-semibold transition whitespace-nowrap"
           >
             <LogOut className="w-3.5 h-3.5" />
             Sign Out
@@ -477,6 +474,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const active = activeTab === item.id;
+                const showUnread = item.id === 'messages' && unreadMessagesCount > 0;
                 return (
                   <button
                     key={item.id}
@@ -485,14 +483,21 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
                       setActiveTab(item.id);
                       setMobileNavOpen(false);
                     }}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-left ${
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold text-left ${
                       active
                         ? 'bg-indigo-600 text-white'
                         : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                   >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span>{item.label}</span>
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {showUnread && (
+                      <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-[10px] font-bold tabular-nums shrink-0">
+                        {unreadMessagesCount}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -501,7 +506,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
               <button
                 type="button"
                 onClick={handleLogout}
-                className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/10 text-rose-600 text-xs font-semibold"
+                className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/10 text-rose-600 text-xs font-semibold whitespace-nowrap"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 Sign Out
@@ -528,7 +533,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
                 {currentNavLabel}
               </h1>
               <p className="text-[11px] text-slate-500 truncate hidden sm:block">
-                Manage Codevaible content, curriculum, students, and Hostinger MySQL sync
+                Manage courses, students, projects, announcements, and site settings
               </p>
             </div>
           </div>
@@ -537,7 +542,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
             <button
               type="button"
               onClick={() => loadOverview()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold whitespace-nowrap shrink-0"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${overviewLoading ? 'animate-spin' : ''}`} />
               <span className="hidden sm:inline">Refresh</span>
@@ -545,7 +550,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
             <button
               type="button"
               onClick={() => onNavigate('#/')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold whitespace-nowrap shrink-0"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               View Live Site
@@ -554,43 +559,36 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
         </header>
 
         <div className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
-          {activeTab === 'overview' && (
+          {activeTab === 'dashboard' && (
             <AdminOverviewTab
               overview={overviewData}
               loading={overviewLoading}
-              onRefresh={loadOverview}
               onJumpTab={(tab) => setActiveTab(tab as AdminTabId)}
             />
           )}
 
-          {activeTab === 'homepage' && <HomepageCmsTab />}
-
-          {activeTab === 'navigation' && <NavigationFooterTab />}
-
-          {(activeTab === 'courses' || activeTab === 'lessons') && (
-            <CoursesLessonsTab
-              mode={activeTab}
-              onModeChange={(nextMode) => setActiveTab(nextMode)}
-            />
+          {activeTab === 'courses-lessons' && (
+            <CoursesLessonsTab onDataChanged={loadOverview} />
           )}
 
-          {activeTab === 'quizzes' && <QuizzesTab />}
-
-          {(activeTab === 'students' || activeTab === 'projects') && (
-            <StudentsProjectsTab
-              mode={activeTab}
-              onModeChange={(nextMode) => setActiveTab(nextMode)}
-            />
+          {activeTab === 'students' && (
+            <StudentsProjectsTab mode="students" onDataChanged={loadOverview} />
           )}
 
-          {(activeTab === 'games' ||
-            activeTab === 'announcements' ||
-            activeTab === 'seo' ||
-            activeTab === 'settings') && (
-            <GamesAnnouncementsSeoTab
-              section={activeTab}
-              onSectionChange={(sec) => setActiveTab(sec)}
-            />
+          {activeTab === 'projects' && (
+            <StudentsProjectsTab mode="projects" onDataChanged={loadOverview} />
+          )}
+
+          {activeTab === 'announcements' && (
+            <AnnouncementsTab onDataChanged={loadOverview} />
+          )}
+
+          {activeTab === 'messages' && (
+            <ContactMessagesTab onDataChanged={loadOverview} />
+          )}
+
+          {activeTab === 'settings' && (
+            <BasicSettingsTab adminUser={adminUser} onDataChanged={loadOverview} />
           )}
         </div>
       </div>

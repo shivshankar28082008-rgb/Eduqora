@@ -909,7 +909,19 @@ adminRouter.delete(
   requireRole(['super_admin', 'editor']),
   async (req: AuthenticatedRequest, res: express.Response) => {
     try {
-      await cmsRepository.deleteAnnouncement(parseInt(req.params.id, 10));
+      const id = parseInt(req.params.id, 10);
+      if (!Number.isFinite(id) || id <= 0) {
+        return res.status(400).json({ success: false, error: 'Invalid announcement ID.' });
+      }
+      await cmsRepository.deleteAnnouncement(id);
+      await cmsRepository.logAdminActivity({
+        adminId: req.adminUser!.id,
+        adminEmail: req.adminUser!.email,
+        action: 'announcement_delete',
+        entityType: 'announcements',
+        entityId: String(id),
+        ipAddress: getClientIp(req),
+      });
       return res.json({ success: true });
     } catch {
       return res.status(500).json({ success: false, error: 'Failed to delete announcement.' });
@@ -1013,6 +1025,14 @@ adminRouter.post(
         parsed.data.isPublic,
         req.adminUser!.email
       );
+      await cmsRepository.logAdminActivity({
+        adminId: req.adminUser!.id,
+        adminEmail: req.adminUser!.email,
+        action: 'site_setting_update',
+        entityType: 'site_settings',
+        entityId: parsed.data.key,
+        ipAddress: getClientIp(req),
+      });
       return res.json({ success: true });
     } catch {
       return res.status(500).json({ success: false, error: 'Failed to save site setting.' });
@@ -1034,6 +1054,10 @@ adminRouter.patch(
   requireRole(['super_admin', 'moderator', 'editor']),
   async (req: AuthenticatedRequest, res: express.Response) => {
     try {
+      const id = parseInt(req.params.id, 10);
+      if (!Number.isFinite(id) || id <= 0) {
+        return res.status(400).json({ success: false, error: 'Invalid message ID.' });
+      }
       const schema = z.object({
         status: z.enum(['new', 'read', 'replied', 'archived']),
         adminNotes: z.string().max(2000).default(''),
@@ -1043,13 +1067,38 @@ adminRouter.patch(
         return res.status(400).json({ success: false, error: 'Invalid message update.' });
       }
       await cmsRepository.updateContactMessageStatus(
-        parseInt(req.params.id, 10),
+        id,
         parsed.data.status,
         parsed.data.adminNotes
       );
       return res.json({ success: true });
     } catch {
       return res.status(500).json({ success: false, error: 'Failed to update message.' });
+    }
+  }
+);
+
+adminRouter.delete(
+  '/admin/messages/:id',
+  requireRole(['super_admin', 'moderator', 'editor']),
+  async (req: AuthenticatedRequest, res: express.Response) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (!Number.isFinite(id) || id <= 0) {
+        return res.status(400).json({ success: false, error: 'Invalid message ID.' });
+      }
+      await cmsRepository.deleteContactMessage(id);
+      await cmsRepository.logAdminActivity({
+        adminId: req.adminUser!.id,
+        adminEmail: req.adminUser!.email,
+        action: 'contact_message_delete',
+        entityType: 'contact_messages',
+        entityId: String(id),
+        ipAddress: getClientIp(req),
+      });
+      return res.json({ success: true });
+    } catch {
+      return res.status(500).json({ success: false, error: 'Failed to delete message.' });
     }
   }
 );
