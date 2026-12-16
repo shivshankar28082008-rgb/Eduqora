@@ -82,6 +82,7 @@ export async function adminFetch<T = any>(
   const res = await fetch(buildApiUrl(path), {
     ...options,
     headers,
+    cache: 'no-store',
     credentials: 'include',
   });
 

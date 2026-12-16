@@ -2039,6 +2039,22 @@ process.on('unhandledRejection', (reason) => {
 // VITE MIDDLEWARE & SPA SERVING
 // ----------------------------------------------------
 async function startServer() {
+  const invokedAsTsDev =
+    process.env.npm_lifecycle_event === 'dev' ||
+    (process.argv[1] || '').endsWith('.ts');
+  const isProduction =
+    process.env.NODE_ENV === 'production' ||
+    (process.argv[1] || '').endsWith('.cjs') ||
+    (!invokedAsTsDev && fs.existsSync(path.join(process.cwd(), 'dist', 'index.html')));
+
+  // Guarantee any unmatched /api/* route returns JSON 404 and NEVER falls through to static/SPA index.html
+  app.use(['/api', '/Codevaible/api', '/Eduqora/api'], (req, res) => {
+    return res.status(404).json({
+      success: false,
+      error: `API route not found: ${req.method} ${req.originalUrl}`,
+    });
+  });
+
   // Support legacy or subpath prefixes like /Codevaible/ and /Eduqora/ by routing into root SPA
   app.use((req, _res, next) => {
     if (req.url.startsWith('/Codevaible/')) {
@@ -2056,7 +2072,7 @@ async function startServer() {
   const resolvePublicFile = (fileName: string) => {
     const distFile = path.join(process.cwd(), 'dist', fileName);
     const pubFile = path.join(process.cwd(), 'public', fileName);
-    return process.env.NODE_ENV === 'production' && fs.existsSync(distFile) ? distFile : pubFile;
+    return isProduction && fs.existsSync(distFile) ? distFile : pubFile;
   };
 
   app.get('/sitemap.xml', (_req, res, next) => {
@@ -2141,7 +2157,7 @@ async function startServer() {
 
   await initializeDatabase();
 
-  if (process.env.NODE_ENV !== 'production') {
+  if (!isProduction) {
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false },
       appType: 'spa',
@@ -2149,10 +2165,33 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
-    app.use('/Codevaible', express.static(distPath));
-    app.use('/Eduqora', express.static(distPath));
-    app.use(express.static(distPath));
-    app.get('*', async (req, res) => {
+
+    // Never expose bundled server files or Apache config from dist/
+    app.use((req, res, next) => {
+      if (
+        req.path === '/server.cjs' ||
+        req.path === '/server.cjs.map' ||
+        req.path === '/.htaccess'
+      ) {
+        return res.status(404).end();
+      }
+      return next();
+    });
+
+    app.use('/Codevaible', express.static(distPath, { index: false }));
+    app.use('/Eduqora', express.static(distPath, { index: false }));
+    app.use(express.static(distPath, { index: false }));
+
+    // SPA fallback excluding /api/* paths
+    app.get(/^\/(?!api(?:\/|$)|Codevaible\/api(?:\/|$)|Eduqora\/api(?:\/|$)).*/, async (req, res) => {
+      if (
+        req.path === '/api' ||
+        req.path.startsWith('/api/') ||
+        req.path.startsWith('/Codevaible/api/') ||
+        req.path.startsWith('/Eduqora/api/')
+      ) {
+        return res.status(404).json({ success: false, error: 'API route not found' });
+      }
       const indexPath = path.join(distPath, 'index.html');
       try {
         const rawHtml = fs.readFileSync(indexPath, 'utf-8');
