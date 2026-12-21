@@ -141,7 +141,7 @@ export const DEFAULT_NAVIGATION_ITEMS: Omit<NavigationItemRecord, 'id'>[] = [
   { location: 'navbar', label: 'DSA', href: '#/dsa', icon: 'Network', highlight: false, sortOrder: 5, isEnabled: true, isExternal: false },
   { location: 'navbar', label: 'Quizzes', href: '#/quiz', icon: 'CheckSquare', highlight: false, sortOrder: 6, isEnabled: true, isExternal: false },
   { location: 'navbar', label: 'Game Zone', href: '#/game-zone', icon: 'Gamepad2', highlight: false, sortOrder: 7, isEnabled: true, isExternal: false },
-  { location: 'navbar', label: 'Projects', href: '#/projects', icon: 'FolderGit2', highlight: false, sortOrder: 8, isEnabled: true, isExternal: false },
+  { location: 'navbar', label: 'Courses', href: '#/courses', icon: 'GraduationCap', highlight: false, sortOrder: 8, isEnabled: true, isExternal: false },
 
   // Footer Column 1: Learn & Reference
   { location: 'footer_learn', label: 'Interactive Courses', href: '#/learn', icon: 'BookOpen', highlight: false, sortOrder: 1, isEnabled: true, isExternal: false },
@@ -158,7 +158,7 @@ export const DEFAULT_NAVIGATION_ITEMS: Omit<NavigationItemRecord, 'id'>[] = [
 
   // Footer Column 3: Platform
   { location: 'footer_company', label: 'Coding & DSA Quizzes', href: '#/quiz', icon: 'CheckSquare', highlight: false, sortOrder: 1, isEnabled: true, isExternal: false },
-  { location: 'footer_company', label: 'Guided Web Projects', href: '#/projects', icon: 'FolderGit2', highlight: false, sortOrder: 2, isEnabled: true, isExternal: false },
+  { location: 'footer_company', label: 'Courses', href: '#/courses', icon: 'GraduationCap', highlight: false, sortOrder: 2, isEnabled: true, isExternal: false },
   { location: 'footer_company', label: 'About Codevaible', href: '#/about', icon: 'Info', highlight: false, sortOrder: 3, isEnabled: true, isExternal: false },
   { location: 'footer_company', label: 'Contact & Support', href: '#/contact', icon: 'Mail', highlight: false, sortOrder: 4, isEnabled: true, isExternal: false },
 

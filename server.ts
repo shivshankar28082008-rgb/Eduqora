@@ -22,6 +22,7 @@ import { getDatabaseStatus, initializeDatabase } from './src/server/config/datab
 import { authRouter } from './src/server/routes/authRoutes';
 import { cmsPublicRouter } from './src/server/routes/cmsPublicRoutes';
 import { adminRouter } from './src/server/routes/adminRoutes';
+import { webdevRouter } from './src/server/routes/webdevRoutes';
 import { cmsRepository } from './src/server/services/cmsRepository';
 
 const app = express();
@@ -95,12 +96,13 @@ function resolveSandboxFilePath(baseDir: string, rawName: string): { targetPath:
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-// Mount CMS, Admin & Student Sync API routes
+// Mount CMS, Admin, WebDev Course & Student Sync API routes
 app.use('/api', authRouter);
 app.use('/api', cmsPublicRouter);
 app.use('/api', adminRouter);
-app.use('/Codevaible/api', authRouter, cmsPublicRouter, adminRouter);
-app.use('/Eduqora/api', authRouter, cmsPublicRouter, adminRouter);
+app.use('/api', webdevRouter);
+app.use('/Codevaible/api', authRouter, cmsPublicRouter, adminRouter, webdevRouter);
+app.use('/Eduqora/api', authRouter, cmsPublicRouter, adminRouter, webdevRouter);
 
 interface ExecutionRequest {
   language: 'c' | 'cpp' | 'java' | 'python' | 'php' | 'go' | 'rust' | 'csharp' | 'cs';

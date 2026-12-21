@@ -7,6 +7,58 @@ import { auth as firebaseAuth } from './firebase';
 import { supabaseService } from './supabaseService';
 import { syncProjectToServer } from './cmsService';
 
+const STARTER_TEMPLATE_BY_ID = new Map(
+  PROJECT_TEMPLATES.map((t) => [`proj-${t.id}`, t])
+);
+
+const ownedCloudIdsByUser = new Map<string, Set<string>>();
+
+function getUidSuffix(ownerId: string): string {
+  return ownerId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 16) || 'user';
+}
+
+function isStarterProjectId(projectId: string): boolean {
+  return STARTER_TEMPLATE_BY_ID.has(projectId);
+}
+
+function getScopedStarterId(projectId: string, ownerId: string): string {
+  return `${projectId}-${getUidSuffix(ownerId)}`.slice(0, 128);
+}
+
+/**
+ * Returns true if the project still matches its bundled starter template verbatim
+ * (never edited by the student), so we avoid wasting Firestore writes or colliding
+ * with global starter document IDs on sign-in.
+ */
+function isUntouchedStarterProject(project: Project): boolean {
+  const tmpl = STARTER_TEMPLATE_BY_ID.get(project.id);
+  if (!tmpl) return false;
+  if (project.title !== tmpl.title || project.language !== tmpl.language) return false;
+  if ((project.description || '') !== (tmpl.description || '')) return false;
+  if (!Array.isArray(project.files) || project.files.length !== tmpl.files.length) return false;
+  return tmpl.files.every((tf, idx) => {
+    const pf = project.files[idx];
+    return pf && pf.name === tf.name && pf.language === tf.language && (pf.content || '') === (tf.content || '');
+  });
+}
+
+function resolveCloudProjectForUser(project: Project, ownerId: string): Project | null {
+  if (!isStarterProjectId(project.id)) {
+    return project;
+  }
+  const ownedIds = ownedCloudIdsByUser.get(ownerId);
+  if (ownedIds?.has(project.id)) {
+    return project;
+  }
+  if (isUntouchedStarterProject(project)) {
+    return null;
+  }
+  return {
+    ...project,
+    id: getScopedStarterId(project.id, ownerId),
+  };
+}
+
 function syncProjectSaveToCloud(project: Project): void {
   const fbUid = firebaseAuth.currentUser?.uid;
   const currentUser = authService.getCurrentUser();
@@ -22,7 +74,9 @@ function syncProjectSaveToCloud(project: Project): void {
   });
 
   if (fbUid) {
-    firebaseService.saveProject(project, fbUid).catch(() => {});
+    const cloudProject = resolveCloudProjectForUser(project, fbUid);
+    if (!cloudProject) return;
+    firebaseService.saveProject(cloudProject, fbUid).catch(() => {});
     return;
   }
   if (supabaseService.isConfigured() && authService.isLoggedIn()) {
@@ -33,6 +87,17 @@ function syncProjectSaveToCloud(project: Project): void {
 function syncProjectDeleteToCloud(projectId: string): void {
   const fbUid = firebaseAuth.currentUser?.uid;
   if (fbUid) {
+    if (isStarterProjectId(projectId)) {
+      const ownedIds = ownedCloudIdsByUser.get(fbUid);
+      if (ownedIds?.has(projectId)) {
+        firebaseService.deleteProject(projectId).catch(() => {});
+      }
+      const scopedId = getScopedStarterId(projectId, fbUid);
+      if (ownedIds?.has(scopedId)) {
+        firebaseService.deleteProject(scopedId).catch(() => {});
+      }
+      return;
+    }
     firebaseService.deleteProject(projectId).catch(() => {});
     return;
   }
@@ -262,14 +327,30 @@ export const projectService = {
     const useFirebase = Boolean(firebaseAuth.currentUser && firebaseAuth.currentUser.uid === userId);
     const useSupabase = !useFirebase && supabaseService.isConfigured();
 
+    if (useFirebase && !ownedCloudIdsByUser.has(userId)) {
+      try {
+        const existing = await firebaseService.getUserProjects(userId);
+        ownedCloudIdsByUser.set(userId, new Set(existing.map((p) => p.id)));
+      } catch {
+        // Proceed safely with scoped starter IDs
+      }
+    }
+
     for (const project of localProjects) {
       try {
         if (useFirebase) {
-          await firebaseService.saveProject(project, userId);
+          const cloudProject = resolveCloudProjectForUser(project, userId);
+          if (!cloudProject) continue;
+          await firebaseService.saveProject(cloudProject, userId);
+          const owned = ownedCloudIdsByUser.get(userId) || new Set<string>();
+          owned.add(cloudProject.id);
+          ownedCloudIdsByUser.set(userId, owned);
         } else if (useSupabase) {
           await supabaseService.saveProject(project, userId);
         } else {
-          await firebaseService.saveProject(project, userId);
+          const cloudProject = resolveCloudProjectForUser(project, userId);
+          if (!cloudProject) continue;
+          await firebaseService.saveProject(cloudProject, userId);
         }
         syncedCount++;
       } catch (err: any) {
@@ -292,15 +373,44 @@ export const projectService = {
         ? await supabaseService.getUserProjects(userId)
         : await firebaseService.getUserProjects(userId);
 
+      const ownedSet = new Set<string>((cloudProjects || []).map((p) => p.id));
+      if (useFirebase) {
+        ownedCloudIdsByUser.set(userId, ownedSet);
+      }
+
       const localProjects = storageService.getProjects();
       const map = new Map<string, Project>();
 
       if (cloudProjects && cloudProjects.length > 0) {
-        cloudProjects.forEach(p => map.set(p.id, p));
+        cloudProjects.forEach((p) => map.set(p.id, p));
       }
 
       const toUpload: Project[] = [];
-      localProjects.forEach(p => {
+      localProjects.forEach((p) => {
+        if (useFirebase && isStarterProjectId(p.id)) {
+          const scopedId = getScopedStarterId(p.id, userId);
+          const existingOwned = map.get(p.id) || map.get(scopedId);
+
+          if (!existingOwned) {
+            // Keep untouched starter templates local-only to prevent collisions & wasted writes
+            if (isUntouchedStarterProject(p)) {
+              map.set(p.id, p);
+              return;
+            }
+            const scopedProj = { ...p, id: scopedId };
+            map.set(scopedProj.id, scopedProj);
+            toUpload.push(scopedProj);
+            return;
+          }
+
+          if (!isUntouchedStarterProject(p) && p.updatedAt && p.updatedAt > (existingOwned.updatedAt || 0)) {
+            const targetProj = existingOwned.id === p.id ? p : { ...p, id: existingOwned.id };
+            map.set(targetProj.id, targetProj);
+            toUpload.push(targetProj);
+          }
+          return;
+        }
+
         const existing = map.get(p.id);
         if (!existing || (p.updatedAt && p.updatedAt > (existing.updatedAt || 0))) {
           map.set(p.id, p);
@@ -315,7 +425,11 @@ export const projectService = {
 
       for (const proj of toUpload) {
         if (useFirebase) {
-          firebaseService.saveProject(proj, userId).catch(() => {});
+          firebaseService.saveProject(proj, userId)
+            .then(() => {
+              ownedSet.add(proj.id);
+            })
+            .catch(() => {});
         } else if (supabaseService.isConfigured()) {
           supabaseService.saveProject(proj, userId).catch(() => {});
         }

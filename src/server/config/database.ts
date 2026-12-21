@@ -13,6 +13,12 @@ import {
   DEFAULT_NAVIGATION_ITEMS,
   DEFAULT_SEO_OVERRIDES,
 } from '../data/defaultCms';
+import {
+  WEBDEV_COURSE,
+  WEBDEV_MODULES,
+  WEBDEV_NOTES,
+  WEBDEV_QUESTIONS,
+} from '../data/webdevCourseData';
 
 let pool: Pool | null = null;
 let mysqlConnected = false;
@@ -162,16 +168,19 @@ export async function withMysqlTransaction<T>(
   }
 }
 
-async function runSqlSchemaStatements(p: Pool): Promise<void> {
+async function executeSqlFile(p: Pool, fileName: string, required: boolean): Promise<void> {
   const candidatePaths = [
-    path.join(process.cwd(), 'src', 'server', 'migrations', '001_initial_schema.sql'),
+    path.join(process.cwd(), 'src', 'server', 'migrations', fileName),
     ...(typeof __dirname !== 'undefined'
-      ? [path.join(__dirname, '..', 'migrations', '001_initial_schema.sql')]
+      ? [path.join(__dirname, '..', 'migrations', fileName)]
       : []),
   ];
   const schemaPath = candidatePaths.find((candidate) => fs.existsSync(candidate));
   if (!schemaPath) {
-    throw new Error('Migration SQL file 001_initial_schema.sql not found.');
+    if (required) {
+      throw new Error(`Migration SQL file ${fileName} not found.`);
+    }
+    return;
   }
   const rawSql = fs.readFileSync(schemaPath, 'utf-8');
   const statements = rawSql
@@ -188,6 +197,11 @@ async function runSqlSchemaStatements(p: Pool): Promise<void> {
   for (const stmt of statements) {
     await p.query(stmt);
   }
+}
+
+async function runSqlSchemaStatements(p: Pool): Promise<void> {
+  await executeSqlFile(p, '001_initial_schema.sql', true);
+  await executeSqlFile(p, '002_webdev_course.sql', true);
 }
 
 async function seedMysqlBaselineIfEmpty(p: Pool): Promise<void> {
@@ -399,6 +413,126 @@ async function seedMysqlBaselineIfEmpty(p: Pool): Promise<void> {
         hash,
         activeAdmins[0].id,
       ]);
+    }
+  }
+
+  // 10. Idempotent navigation update: point navbar & footer course links to Courses (#/courses)
+  await p.execute(
+    `UPDATE navigation_items
+     SET label = 'Courses',
+         href = '#/courses',
+         icon = 'GraduationCap',
+         updated_at = CURRENT_TIMESTAMP
+     WHERE location IN ('navbar', 'footer_company')
+       AND href IN ('#/projects', '#/web-development-course')`
+  );
+
+  // 11. Seed Web Development Course, Modules, Notes, and 100 MCQs (idempotent)
+  await seedWebDevCourseIfEmpty(p);
+
+  // 12. Normalize any legacy certificate verification URLs (preview domains or missing HashRouter #/)
+  await p.execute(
+    `UPDATE webdev_certificates
+     SET verification_url = CONCAT('https://codevaible.in/#/verify/', certificate_id)
+     WHERE verification_url NOT LIKE 'https://codevaible.in/#/verify/%'
+        OR verification_url LIKE '%ais-dev%'
+        OR verification_url LIKE '%ais-pre%'
+        OR verification_url LIKE '%.run.app%'
+        OR verification_url LIKE '%localhost%'`
+  );
+}
+
+async function seedWebDevCourseIfEmpty(p: Pool): Promise<void> {
+  await p.execute(
+    `INSERT INTO webdev_courses (id, slug, title, description, objectives_json, requirements_json, passing_score, total_questions, is_published)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+     ON DUPLICATE KEY UPDATE
+       title = VALUES(title),
+       description = VALUES(description),
+       objectives_json = VALUES(objectives_json),
+       requirements_json = VALUES(requirements_json),
+       passing_score = VALUES(passing_score),
+       total_questions = VALUES(total_questions)`,
+    [
+      WEBDEV_COURSE.id,
+      WEBDEV_COURSE.slug,
+      WEBDEV_COURSE.title,
+      WEBDEV_COURSE.description,
+      JSON.stringify(WEBDEV_COURSE.objectives),
+      JSON.stringify(WEBDEV_COURSE.requirements),
+      WEBDEV_COURSE.passingScore,
+      WEBDEV_COURSE.totalQuestions,
+    ]
+  );
+
+  for (const mod of WEBDEV_MODULES) {
+    await p.execute(
+      `INSERT INTO webdev_modules (id, course_id, slug, title, description, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         title = VALUES(title),
+         description = VALUES(description),
+         sort_order = VALUES(sort_order)`,
+      [mod.id, WEBDEV_COURSE.id, mod.slug, mod.title, mod.description, mod.sortOrder]
+    );
+  }
+
+  for (const note of WEBDEV_NOTES) {
+    await p.execute(
+      `INSERT INTO webdev_notes (id, course_id, module_id, slug, title, explanation, syntax, code_example, expected_output, important_points_json, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         title = VALUES(title),
+         explanation = VALUES(explanation),
+         syntax = VALUES(syntax),
+         code_example = VALUES(code_example),
+         expected_output = VALUES(expected_output),
+         important_points_json = VALUES(important_points_json),
+         sort_order = VALUES(sort_order)`,
+      [
+        note.id,
+        WEBDEV_COURSE.id,
+        note.moduleId,
+        note.slug,
+        note.title,
+        note.explanation,
+        note.syntax,
+        note.codeExample,
+        note.expectedOutput,
+        JSON.stringify(note.importantPoints),
+        note.sortOrder,
+      ]
+    );
+  }
+
+  const [qCntRows] = await p.execute<RowDataPacket[]>(
+    'SELECT COUNT(*) AS cnt FROM webdev_questions WHERE course_id = ?',
+    [WEBDEV_COURSE.id]
+  );
+  if (Number(qCntRows[0]?.cnt || 0) < WEBDEV_QUESTIONS.length) {
+    for (const q of WEBDEV_QUESTIONS) {
+      await p.execute(
+        `INSERT INTO webdev_questions (id, course_id, module_id, question_number, question_text, options_json, correct_index, explanation, difficulty, is_active)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+         ON DUPLICATE KEY UPDATE
+           question_text = VALUES(question_text),
+           options_json = VALUES(options_json),
+           correct_index = VALUES(correct_index),
+           explanation = VALUES(explanation),
+           difficulty = VALUES(difficulty),
+           is_active = 1`,
+        [
+          q.id,
+          WEBDEV_COURSE.id,
+          q.moduleId,
+          q.questionNumber,
+          q.questionText,
+          JSON.stringify(q.options),
+          q.correctIndex,
+          q.explanation,
+          q.difficulty,
+        ]
+      );
     }
   }
 }

@@ -442,7 +442,7 @@ export const firebaseService = {
    * Save a project to Firestore for logged in user
    */
   async saveProject(project: Project, ownerId: string): Promise<void> {
-    if (!auth.currentUser || auth.currentUser.uid !== ownerId) return;
+    if (!auth.currentUser || auth.currentUser.uid !== ownerId || !auth.currentUser.emailVerified) return;
     const path = `projects/${project.id}`;
     try {
       const safeFiles = Array.isArray(project.files)

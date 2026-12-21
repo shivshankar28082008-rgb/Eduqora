@@ -42,7 +42,7 @@ const FALLBACK_LINKS: Record<
   ],
   footer_company: [
     { label: 'Coding & DSA Quizzes', href: '#/quiz' },
-    { label: 'Guided Web Projects', href: '#/projects' },
+    { label: 'Courses', href: '#/courses' },
     { label: 'About Codevaible', href: '#/about' },
     { label: 'Contact & Support', href: '#/contact' },
   ],
@@ -71,7 +71,11 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
       ?.filter((n) => n.location === loc && n.isEnabled)
       .sort((a, b) => a.sortOrder - b.sortOrder);
     if (items && items.length > 0) {
-      return items.map((i) => ({ label: i.label, href: i.href, isExternal: i.isExternal }));
+      return items.map((i) =>
+        i.href === '#/projects' || i.href === '#/web-development-course'
+          ? { label: 'Courses', href: '#/courses', isExternal: false }
+          : { label: i.label, href: i.href, isExternal: i.isExternal }
+      );
     }
     return FALLBACK_LINKS[loc];
   };

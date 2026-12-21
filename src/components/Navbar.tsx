@@ -18,6 +18,7 @@ import {
   CheckSquare,
   Gamepad2,
   BookOpen,
+  GraduationCap,
 } from 'lucide-react';
 import { authService } from '../services/authService';
 import { useAuth } from '../contexts/AuthContext';
@@ -93,6 +94,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     CheckSquare,
     Gamepad2,
     FolderGit2,
+    GraduationCap,
   };
 
   const defaultNavLinks = [
@@ -103,7 +105,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     { label: 'DSA', route: '#/dsa', icon: Network, highlight: false, isExternal: false },
     { label: 'Quizzes', route: '#/quiz', icon: CheckSquare, highlight: false, isExternal: false },
     { label: 'Game Zone', route: '#/game-zone', icon: Gamepad2, highlight: false, isExternal: false },
-    { label: 'Projects', route: '#/projects', icon: FolderGit2, highlight: false, isExternal: false },
+    { label: 'Courses', route: '#/courses', icon: GraduationCap, highlight: false, isExternal: false },
   ];
 
   const cmsNavbarItems = cmsData?.navigation
@@ -112,13 +114,16 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const navLinks =
     cmsNavbarItems && cmsNavbarItems.length > 0
-      ? cmsNavbarItems.map((n) => ({
-          label: n.label,
-          route: n.href,
-          icon: ICON_MAP[n.icon] || BookOpen,
-          highlight: Boolean(n.highlight),
-          isExternal: Boolean(n.isExternal || n.href.startsWith('https://')),
-        }))
+      ? cmsNavbarItems.map((n) => {
+          const isCourseItem = n.href === '#/projects' || n.href === '#/web-development-course';
+          return {
+            label: isCourseItem ? 'Courses' : n.label,
+            route: isCourseItem ? '#/courses' : n.href,
+            icon: isCourseItem ? GraduationCap : ICON_MAP[n.icon] || BookOpen,
+            highlight: Boolean(n.highlight),
+            isExternal: Boolean(n.isExternal || n.href.startsWith('https://')),
+          };
+        })
       : defaultNavLinks;
 
   const handleNav = (route: string, isExternal?: boolean) => {
@@ -187,7 +192,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             const isActive =
               currentRoute === link.route ||
               (link.route !== '#/' && currentRoute.startsWith(link.route)) ||
-              (link.route === '#/dsa' && currentRoute.startsWith('#/dsa-questions'));
+              (link.route === '#/dsa' && currentRoute.startsWith('#/dsa-questions')) ||
+              (link.route === '#/courses' && currentRoute.startsWith('#/web-development-course'));
             return (
               <a
                 key={`${link.label}-${link.route}`}
@@ -299,11 +305,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleNav('#/projects')}
+                    onClick={() => handleNav('#/courses')}
                     className="w-full text-left px-4 py-2.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2"
                   >
-                    <FolderGit2 className="w-4 h-4 text-amber-500" />
-                    My Projects
+                    <GraduationCap className="w-4 h-4 text-emerald-500" />
+                    Courses
                   </button>
                   <button
                     type="button"
@@ -367,7 +373,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               const Icon = link.icon;
               const isActive =
                 currentRoute === link.route ||
-                (link.route !== '#/' && currentRoute.startsWith(link.route));
+                (link.route !== '#/' && currentRoute.startsWith(link.route)) ||
+                (link.route === '#/courses' && currentRoute.startsWith('#/web-development-course'));
               return (
                 <button
                   type="button"

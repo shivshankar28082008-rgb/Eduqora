@@ -1,0 +1,301 @@
+import { auth as firebaseAuth } from './firebase';
+
+export interface WebDevModuleOutline {
+  id: string;
+  slug: 'html' | 'css' | 'javascript';
+  title: string;
+  description: string;
+  sortOrder: number;
+  topicCount: number;
+  questionCount: number;
+  topics: Array<{ id: string; slug: string; title: string }>;
+}
+
+export interface WebDevEnrollment {
+  id: number;
+  courseId: string;
+  userId: string;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  country: string;
+  state: string;
+  city: string;
+  collegeName: string | null;
+  completedNoteIds: string[];
+  status: 'enrolled' | 'in_progress' | 'completed';
+  enrolledAt: string;
+  completedAt: string | null;
+}
+
+export interface WebDevCertificate {
+  certificateId: string;
+  courseId: string;
+  userId: string;
+  studentName: string;
+  courseTitle: string;
+  scorePercent: number;
+  completionDate: string;
+  issuedAt: string;
+  verificationUrl: string;
+  status: 'valid' | 'revoked';
+  revokedAt: string | null;
+  revokedReason: string | null;
+}
+
+export interface WebDevProgress {
+  enrolled: boolean;
+  enrollment: WebDevEnrollment | null;
+  overallProgressPercent: number;
+  totalTopics: number;
+  completedTopics: number;
+  moduleProgress: Array<{
+    id: string;
+    slug: 'html' | 'css' | 'javascript';
+    title: string;
+    totalTopics: number;
+    completedTopics: number;
+    percent: number;
+  }>;
+  courseStatus: 'not_enrolled' | 'enrolled' | 'in_progress' | 'completed';
+  examStatus: 'not_started' | 'in_progress' | 'failed' | 'passed';
+  attemptsCount: number;
+  bestScorePercent: number | null;
+  latestAttempt: {
+    id: string;
+    scorePercent: number;
+    correctCount: number;
+    totalQuestions: number;
+    passed: boolean;
+    htmlCorrect: number;
+    htmlTotal: number;
+    cssCorrect: number;
+    cssTotal: number;
+    jsCorrect: number;
+    jsTotal: number;
+    submittedAt: string;
+  } | null;
+  certificate: WebDevCertificate | null;
+  canEditEnrollment: boolean;
+}
+
+export interface WebDevCourseOverview {
+  course: {
+    id: string;
+    slug: string;
+    title: string;
+    description: string;
+    objectives: string[];
+    requirements: string[];
+    passingScore: number;
+    totalQuestions: number;
+  };
+  modules: WebDevModuleOutline[];
+  totalTopics: number;
+  studentProgress: WebDevProgress | null;
+}
+
+export interface WebDevNote {
+  id: string;
+  moduleId: string;
+  slug: string;
+  title: string;
+  explanation: string;
+  syntax: string;
+  codeExample: string;
+  expectedOutput: string;
+  importantPoints: string[];
+  sortOrder: number;
+  completed: boolean;
+}
+
+export interface WebDevModuleNotes {
+  id: string;
+  slug: 'html' | 'css' | 'javascript';
+  title: string;
+  description: string;
+  sortOrder: number;
+  totalNotes: number;
+  completedNotes: number;
+  progressPercent: number;
+  notes: WebDevNote[];
+}
+
+export interface WebDevExamQuestion {
+  id: string;
+  moduleId: string;
+  moduleSlug: 'html' | 'css' | 'javascript';
+  moduleTitle: string;
+  questionNumber: number;
+  questionText: string;
+  options: [string, string, string, string];
+  difficulty: 'easy' | 'medium' | 'hard';
+}
+
+export interface WebDevExamStartResponse {
+  attemptId: string;
+  courseTitle: string;
+  totalQuestions: number;
+  passingScore: number;
+  startedAt: string;
+  questions: WebDevExamQuestion[];
+}
+
+export interface WebDevExamResult {
+  attemptId: string;
+  totalQuestions: number;
+  correctCount: number;
+  scorePercent: number;
+  passingScore: number;
+  passed: boolean;
+  submittedAt?: string;
+  sectionScores: {
+    html: { correct: number; total: number };
+    css: { correct: number; total: number };
+    javascript: { correct: number; total: number };
+  };
+  certificate: WebDevCertificate | null;
+}
+
+export interface EnrollmentFormPayload {
+  fullName: string;
+  email: string;
+  phone?: string;
+  country: string;
+  state: string;
+  city: string;
+  collegeName?: string;
+}
+
+export interface PublicVerificationData {
+  valid: boolean;
+  status: 'valid' | 'revoked' | 'not_found';
+  certificateId: string;
+  studentName?: string;
+  courseTitle?: string;
+  completionDate?: string;
+  issuedAt?: string;
+  verificationUrl?: string;
+  revokedAt?: string | null;
+  authenticityNote?: string;
+}
+
+async function getFirebaseBearerHeader(forceRefresh = false): Promise<Record<string, string>> {
+  const user = firebaseAuth?.currentUser;
+  if (!user) return {};
+  try {
+    const token = await user.getIdToken(forceRefresh);
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  } catch {
+    return {};
+  }
+}
+
+async function requestJson<T>(
+  url: string,
+  options: RequestInit = {},
+  requireAuth = true
+): Promise<T> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((options.headers as Record<string, string>) || {}),
+  };
+  if (requireAuth) {
+    Object.assign(headers, await getFirebaseBearerHeader());
+  } else if (firebaseAuth?.currentUser) {
+    Object.assign(headers, await getFirebaseBearerHeader());
+  }
+
+  let res = await fetch(url, { ...options, headers });
+  if (res.status === 401 && requireAuth && firebaseAuth?.currentUser) {
+    Object.assign(headers, await getFirebaseBearerHeader(true));
+    res = await fetch(url, { ...options, headers });
+  }
+
+  const contentType = res.headers.get('content-type') || '';
+  const payload = contentType.includes('application/json') ? await res.json() : null;
+  if (!res.ok) {
+    const err = new Error(payload?.error || `Request failed (${res.status}).`) as Error & {
+      status?: number;
+      missingQuestions?: number[];
+    };
+    err.status = res.status;
+    if (payload?.missingQuestions) err.missingQuestions = payload.missingQuestions;
+    throw err;
+  }
+  return payload?.data as T;
+}
+
+export const webdevService = {
+  getCourse: () => requestJson<WebDevCourseOverview>('/api/webdev/course', {}, false),
+  getProgress: () => requestJson<WebDevProgress>('/api/webdev/progress', {}, true),
+  enroll: (payload: EnrollmentFormPayload) =>
+    requestJson<WebDevEnrollment>(
+      '/api/webdev/enroll',
+      { method: 'POST', body: JSON.stringify(payload) },
+      true
+    ),
+  updateEnrollment: (payload: EnrollmentFormPayload) =>
+    requestJson<WebDevEnrollment>(
+      '/api/webdev/enrollment',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      true
+    ),
+  getNotes: () =>
+    requestJson<{ enrollment: WebDevEnrollment; modules: WebDevModuleNotes[] }>(
+      '/api/webdev/notes',
+      {},
+      true
+    ),
+  setNoteCompleted: (noteId: string, completed: boolean) =>
+    requestJson<WebDevProgress>(
+      '/api/webdev/progress/note',
+      { method: 'POST', body: JSON.stringify({ noteId, completed }) },
+      true
+    ),
+  startExam: () =>
+    requestJson<WebDevExamStartResponse>('/api/webdev/exam/start', { method: 'POST' }, true),
+  submitExam: (attemptId: string, answers: Record<string, number>) =>
+    requestJson<WebDevExamResult>(
+      '/api/webdev/exam/submit',
+      { method: 'POST', body: JSON.stringify({ attemptId, answers }) },
+      true
+    ),
+  getResult: (attemptId: string) =>
+    requestJson<WebDevExamResult>(`/api/webdev/result/${encodeURIComponent(attemptId)}`, {}, true),
+  getCertificate: () => requestJson<WebDevCertificate | null>('/api/webdev/certificate', {}, true),
+  async downloadCertificate(suggestedId?: string): Promise<void> {
+    const authHeaders = await getFirebaseBearerHeader();
+    const res = await fetch('/api/webdev/certificate/download', {
+      method: 'GET',
+      headers: authHeaders,
+    });
+    if (!res.ok) {
+      let message = `Unable to download certificate (${res.status}).`;
+      try {
+        const json = await res.json();
+        if (json?.error) message = json.error;
+      } catch {
+        // Ignore parse error
+      }
+      throw new Error(message);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = suggestedId
+      ? `Codevaible-WebDev-Certificate-${suggestedId}.pdf`
+      : 'Codevaible-WebDev-Certificate.pdf';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+  verifyPublic: (certificateId: string) =>
+    requestJson<PublicVerificationData>(
+      `/api/certificates/verify/${encodeURIComponent(certificateId)}`,
+      {},
+      false
+    ),
+};

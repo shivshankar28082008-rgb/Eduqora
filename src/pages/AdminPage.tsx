@@ -31,6 +31,7 @@ import { StudentsProjectsTab } from '../components/admin/StudentsProjectsTab';
 import { AnnouncementsTab } from '../components/admin/AnnouncementsTab';
 import { ContactMessagesTab } from '../components/admin/ContactMessagesTab';
 import { BasicSettingsTab } from '../components/admin/BasicSettingsTab';
+import { WebDevCertificatesTab } from '../components/admin/WebDevCertificatesTab';
 import type { AdminUserRecord } from '../server/types/cms';
 
 interface AdminPageProps {
@@ -62,6 +63,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
   const [needsSetup, setNeedsSetup] = useState(false);
   const [adminUser, setAdminUser] = useState<AdminUserRecord | null>(null);
   const [activeTab, setActiveTab] = useState<AdminTabId>('dashboard');
+  const [coursesSubTab, setCoursesSubTab] = useState<'tracks' | 'webdev-certs'>('tracks');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const [overviewData, setOverviewData] = useState<any | null>(null);
@@ -568,7 +570,37 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
           )}
 
           {activeTab === 'courses-lessons' && (
-            <CoursesLessonsTab onDataChanged={loadOverview} />
+            <div className="space-y-5">
+              <div className="inline-flex p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 gap-1">
+                <button
+                  type="button"
+                  onClick={() => setCoursesSubTab('tracks')}
+                  className={`px-3.5 py-2 rounded-lg text-xs font-bold transition ${
+                    coursesSubTab === 'tracks'
+                      ? 'bg-indigo-600 text-white'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  Courses &amp; Lessons
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCoursesSubTab('webdev-certs')}
+                  className={`px-3.5 py-2 rounded-lg text-xs font-bold transition ${
+                    coursesSubTab === 'webdev-certs'
+                      ? 'bg-indigo-600 text-white'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  Web Dev Course &amp; Certificates
+                </button>
+              </div>
+              {coursesSubTab === 'tracks' ? (
+                <CoursesLessonsTab onDataChanged={loadOverview} />
+              ) : (
+                <WebDevCertificatesTab onDataChanged={loadOverview} />
+              )}
+            </div>
           )}
 
           {activeTab === 'students' && (

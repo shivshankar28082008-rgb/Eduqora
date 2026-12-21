@@ -14,10 +14,15 @@ import {
   Layers,
   ChevronRight,
   Bell,
+  GraduationCap,
+  Download,
+  ExternalLink,
 } from 'lucide-react';
 import { storageService } from '../services/storageService';
 import { lessonService } from '../services/lessonService';
 import { projectService } from '../services/projectService';
+import { useAuth } from '../contexts/AuthContext';
+import { webdevService, type WebDevProgress } from '../services/webdevService';
 import {
   getCachedCmsBootstrap,
   subscribeCmsBootstrap,
@@ -30,11 +35,14 @@ interface DashboardPageProps {
 }
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
+  const { firebaseUser } = useAuth();
   const [profile, setProfile] = useState<UserProfile>(storageService.getUser());
   const [progress, setProgress] = useState(storageService.getProgress());
   const [activities, setActivities] = useState<ActivityItem[]>(storageService.getActivities());
   const [cmsData, setCmsData] = useState<PublicCmsBootstrap | null>(() => getCachedCmsBootstrap());
   const [languages, setLanguages] = useState(() => lessonService.getLanguages());
+  const [webdevProgress, setWebdevProgress] = useState<WebDevProgress | null>(null);
+  const [downloadingCert, setDownloadingCert] = useState(false);
   const lastVisited = progress.lastVisitedLesson || null;
 
   useEffect(() => {
@@ -47,6 +55,35 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
       setLanguages(lessonService.getLanguages());
     });
   }, []);
+
+  useEffect(() => {
+    if (!firebaseUser) {
+      setWebdevProgress(null);
+      return;
+    }
+    let active = true;
+    webdevService
+      .getProgress()
+      .then((res) => {
+        if (active) setWebdevProgress(res);
+      })
+      .catch(() => {
+        // Leave empty if unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, [firebaseUser]);
+
+  const handleDownloadCert = async () => {
+    if (!webdevProgress?.certificate) return;
+    setDownloadingCert(true);
+    try {
+      await webdevService.downloadCertificate(webdevProgress.certificate.certificateId);
+    } finally {
+      setDownloadingCert(false);
+    }
+  };
 
   const dashboardAnnouncements = (cmsData?.announcements || []).filter(
     (a) => a.placement === 'dashboard' || a.placement === 'both'
@@ -194,6 +231,132 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
           </span>
         </div>
       </div>
+
+      {/* Web Development Course & Certificate Card */}
+      <section className="mb-10 p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="w-11 h-11 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+              <GraduationCap className="w-6 h-6" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
+                  Web Development Course
+                </h2>
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300">
+                  {!webdevProgress?.enrolled
+                    ? 'Not Enrolled'
+                    : webdevProgress.courseStatus === 'completed'
+                    ? 'Completed'
+                    : webdevProgress.courseStatus === 'in_progress'
+                    ? 'In Progress'
+                    : 'Enrolled'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                HTML, CSS &amp; JavaScript · 100-question final exam · Automatic A4 PDF certificate
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('#/web-development-course')}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition shrink-0"
+          >
+            {webdevProgress?.enrolled ? 'Open Course' : 'Start Learning'}
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+          {/* Progress Breakdown */}
+          <div className="md:col-span-7 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 space-y-3">
+            <div className="flex items-center justify-between text-xs font-bold">
+              <span className="text-slate-700 dark:text-slate-200">Overall Course Progress</span>
+              <span className="font-mono text-indigo-600 dark:text-indigo-400">
+                {webdevProgress?.overallProgressPercent ?? 0}%
+              </span>
+            </div>
+            <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-indigo-600 transition-all"
+                style={{ width: `${webdevProgress?.overallProgressPercent ?? 0}%` }}
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-3 pt-1 text-[11px]">
+              {(['html', 'css', 'javascript'] as const).map((slug) => {
+                const mod = webdevProgress?.moduleProgress?.find((m) => m.slug === slug);
+                return (
+                  <div key={slug} className="space-y-1">
+                    <div className="flex justify-between font-semibold">
+                      <span className="uppercase text-slate-600 dark:text-slate-300">
+                        {slug === 'javascript' ? 'JS' : slug}
+                      </span>
+                      <span className="font-mono text-slate-500">{mod?.percent ?? 0}%</span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-emerald-500"
+                        style={{ width: `${mod?.percent ?? 0}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Exam & Certificate Status */}
+          <div className="md:col-span-5 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 flex flex-col justify-between gap-3">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-slate-600 dark:text-slate-400">Exam Status</span>
+              <span className="font-bold text-slate-900 dark:text-white capitalize">
+                {webdevProgress?.examStatus
+                  ? `${webdevProgress.examStatus.replace('_', ' ')}${
+                      webdevProgress.bestScorePercent !== null &&
+                      webdevProgress.bestScorePercent !== undefined
+                        ? ` (${webdevProgress.bestScorePercent}%)`
+                        : ''
+                    }`
+                  : 'Not Started'}
+              </span>
+            </div>
+
+            {webdevProgress?.certificate ? (
+              <div className="space-y-2.5">
+                <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                  Congratulations! You have successfully completed the Web Development Course.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleDownloadCert()}
+                    disabled={downloadingCert}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    {downloadingCert ? 'Downloading...' : 'Download Certificate'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate(`#/verify/${webdevProgress.certificate!.certificateId}`)}
+                    className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                  >
+                    <ExternalLink className="w-3 h-3" /> Verify
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Certificate not yet available.
+              </p>
+            )}
+          </div>
+        </div>
+      </section>
 
       {/* 2-COLUMN SECTION: Continue Learning & Language Progress */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 mb-12">

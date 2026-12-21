@@ -88,6 +88,15 @@ const AiAgentPage = lazy(() =>
 );
 const LegalPage = lazy(() => import('./pages/LegalPage').then((m) => ({ default: m.LegalPage })));
 const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
+const CoursesPage = lazy(() =>
+  import('./pages/CoursesPage').then((m) => ({ default: m.CoursesPage }))
+);
+const WebDevCoursePage = lazy(() =>
+  import('./pages/WebDevCoursePage').then((m) => ({ default: m.WebDevCoursePage }))
+);
+const VerifyCertificatePage = lazy(() =>
+  import('./pages/VerifyCertificatePage').then((m) => ({ default: m.VerifyCertificatePage }))
+);
 
 import { LanguageId } from './types';
 import { updatePageSEO, getRouteMetadata } from './services/seoService';
@@ -104,7 +113,7 @@ const KNOWN_ROUTES = new Set([
   'dsa', 'dsa-questions', 'dsa-qa', 'questions', 'interview-prep', 'coding-challenges',
   'quiz', 'quizzes', 'game-zone', 'games', 'gamezone', 'ai-agent', 'agent', 'ai',
   'code-lab', 'code', 'codelab', 'live',
-  'projects', 'dashboard', 'resources', 'login', 'signup', 'register', 'forgot-password',
+  'projects', 'courses', 'web-development-course', 'webdev', 'verify', 'dashboard', 'resources', 'login', 'signup', 'register', 'forgot-password',
   'reset-password', 'verify-email', 'profile', 'account', 'progress', 'certificates',
   'auth', 'about', 'contact', 'admin',
   'privacy-policy', 'privacy', 'terms-and-conditions', 'terms', 'terms-of-service',
@@ -206,6 +215,11 @@ const DsaWrapper: React.FC<{ onNavigate: (r: string) => void }> = ({ onNavigate 
 const DsaQuestionsWrapper: React.FC<{ onNavigate: (r: string) => void }> = ({ onNavigate }) => {
   const { questionId } = useParams<{ questionId?: string }>();
   return <DsaQuestionsPage initialQuestionId={questionId} onNavigate={onNavigate} />;
+};
+
+const VerifyCertificateWrapper: React.FC<{ onNavigate: (r: string) => void }> = ({ onNavigate }) => {
+  const { certificateId } = useParams<{ certificateId?: string }>();
+  return <VerifyCertificatePage certificateId={certificateId} onNavigate={onNavigate} />;
 };
 
 const CodeLabWrapper: React.FC<{
@@ -467,6 +481,11 @@ const AppShell: React.FC<AppShellProps> = ({ theme, onToggleTheme }) => {
               <Route path="/playground" element={<CodeLabWrapper onNavigate={handleNavigate} defaultLang="html" />} />
               <Route path="/sandbox" element={<CodeLabWrapper onNavigate={handleNavigate} defaultLang="html" />} />
               <Route path="/projects" element={<ProjectsPage onNavigate={handleNavigate} />} />
+              <Route path="/courses" element={<CoursesPage onNavigate={handleNavigate} />} />
+              <Route path="/web-development-course" element={<WebDevCoursePage onNavigate={handleNavigate} />} />
+              <Route path="/webdev" element={<Navigate to="/web-development-course" replace />} />
+              <Route path="/verify" element={<VerifyCertificateWrapper onNavigate={handleNavigate} />} />
+              <Route path="/verify/:certificateId" element={<VerifyCertificateWrapper onNavigate={handleNavigate} />} />
 
               {/* Protected Student Workspace Routes */}
               <Route path="/dashboard" element={<ProtectedRoute><DashboardPage onNavigate={handleNavigate} /></ProtectedRoute>} />

@@ -466,6 +466,54 @@ export function getRouteMetadata(pathParts: string[]): PageMetadata {
         },
       };
 
+    case 'courses':
+      return {
+        title: 'Courses & Official Certificate Programs | Codevaible',
+        description: 'Explore structured Codevaible courses with study notes, progress tracking, final examinations, and verifiable completion certificates.',
+        canonicalPath: '/courses',
+        keywords: 'codevaible courses, web development course, html css javascript course, coding certificate',
+        breadcrumbs: [
+          { name: 'Home', path: '/' },
+          { name: 'Courses', path: '/courses' },
+        ],
+        schema: {
+          '@type': 'CollectionPage',
+          'name': 'Codevaible Courses',
+          'description': 'Structured courses with study notes, final examinations, and verifiable certificates.',
+        },
+      };
+
+    case 'web-development-course':
+    case 'webdev':
+      return {
+        title: 'Web Development Course (HTML, CSS & JavaScript) | Codevaible',
+        description: 'Learn HTML, CSS and JavaScript from beginner to practical development with study notes, a 100-question final exam, and an official verifiable certificate.',
+        canonicalPath: '/web-development-course',
+        keywords: 'web development course, html css javascript course, web dev certificate, codevaible',
+        breadcrumbs: [
+          { name: 'Home', path: '/' },
+          { name: 'Web Development Course', path: '/web-development-course' },
+        ],
+        schema: {
+          '@type': 'Course',
+          'name': 'Web Development Course',
+          'description': 'Learn HTML, CSS and JavaScript from beginner to practical development with automatic completion certificate.',
+          'provider': {
+            '@type': 'EducationalOrganization',
+            'name': 'Codevaible',
+            'url': `${PRIMARY_ORIGIN}/`,
+          },
+        },
+      };
+
+    case 'verify':
+      return {
+        title: 'Verify Certificate | Codevaible',
+        description: 'Verify the authenticity of any official Codevaible Web Development Course completion certificate.',
+        canonicalPath: '/verify',
+        noindex: true,
+      };
+
     case 'quiz':
     case 'quizzes':
       return {
