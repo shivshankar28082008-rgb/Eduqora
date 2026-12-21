@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
+import type { PoolConnection, RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 import {
   executeMutation,
   executeQuery,
@@ -9,6 +9,7 @@ import {
 import {
   WEBDEV_COURSE,
   WEBDEV_COURSE_ID,
+  WEBDEV_EXAM_CONFIG,
   WEBDEV_MODULES,
   WEBDEV_NOTES,
   WEBDEV_QUESTIONS,
@@ -76,6 +77,27 @@ export interface ExamQuestionPublic {
   difficulty: 'easy' | 'medium' | 'hard';
 }
 
+export interface ExamResultPayload {
+  attemptId: string;
+  totalQuestions: number;
+  correctCount: number;
+  incorrectCount: number;
+  unansweredCount: number;
+  scorePercent: number;
+  passingScore: number;
+  passed: boolean;
+  autoSubmitted: boolean;
+  status: 'submitted' | 'expired';
+  startedAt: string;
+  submittedAt: string;
+  sectionScores: {
+    html: { correct: number; total: number };
+    css: { correct: number; total: number };
+    javascript: { correct: number; total: number };
+  };
+  certificate: CertificateRecord | null;
+}
+
 export interface PublicVerificationResult {
   valid: boolean;
   status: 'valid' | 'revoked' | 'not_found';
@@ -89,6 +111,8 @@ export interface PublicVerificationResult {
   authenticityNote?: string;
 }
 
+type OptionMap = Record<string, [number, number, number, number]>;
+
 function parseJsonArray<T = string>(raw: unknown): T[] {
   if (Array.isArray(raw)) return raw as T[];
   if (typeof raw === 'string' && raw.trim()) {
@@ -100,6 +124,21 @@ function parseJsonArray<T = string>(raw: unknown): T[] {
     }
   }
   return [];
+}
+
+function parseJsonObject<T = Record<string, unknown>>(raw: unknown): T {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw as T;
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as T;
+      }
+    } catch {
+      return {} as T;
+    }
+  }
+  return {} as T;
 }
 
 function toIsoDate(val: unknown): string {
@@ -116,7 +155,64 @@ function toIsoDate(val: unknown): string {
 function toIsoString(val: unknown): string {
   if (!val) return new Date().toISOString();
   if (val instanceof Date) return val.toISOString();
-  return String(val);
+  const s = String(val);
+  // MySQL DATETIME/TIMESTAMP string without timezone (pool uses UTC 'Z')
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(s)) {
+    return `${s.replace(' ', 'T')}Z`;
+  }
+  return s;
+}
+
+function parseDeadlineDate(attempt: RowDataPacket): Date {
+  const durationMinutes = Number(attempt.duration_minutes || WEBDEV_EXAM_CONFIG.durationMinutes);
+  if (attempt.deadline_at) {
+    const d = new Date(toIsoString(attempt.deadline_at));
+    if (!Number.isNaN(d.getTime())) return d;
+  }
+  const started = new Date(toIsoString(attempt.started_at));
+  const baseMs = Number.isNaN(started.getTime()) ? Date.now() : started.getTime();
+  return new Date(baseMs + durationMinutes * 60_000);
+}
+
+function remainingSecondsUntil(deadline: Date, nowMs = Date.now()): number {
+  return Math.max(0, Math.floor((deadline.getTime() - nowMs) / 1000));
+}
+
+function sanitizeAnswersMap(
+  raw: Record<string, unknown> | undefined | null,
+  allowedIds: Set<string>
+): Record<string, number> {
+  const clean: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object') return clean;
+  for (const [k, v] of Object.entries(raw)) {
+    if (!allowedIds.has(k)) continue;
+    if (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 3) {
+      clean[k] = v;
+    }
+  }
+  return clean;
+}
+
+function sanitizeMarkedList(
+  raw: unknown,
+  allowedIds: Set<string>
+): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const clean: string[] = [];
+  for (const id of raw) {
+    if (typeof id === 'string' && allowedIds.has(id) && !seen.has(id)) {
+      seen.add(id);
+      clean.push(id);
+    }
+  }
+  return clean;
+}
+
+function isValidOptionPermutation(perm: unknown): perm is [number, number, number, number] {
+  if (!Array.isArray(perm) || perm.length !== 4) return false;
+  const sorted = [...perm].sort((a, b) => Number(a) - Number(b));
+  return sorted[0] === 0 && sorted[1] === 1 && sorted[2] === 2 && sorted[3] === 3;
 }
 
 function assertMysqlAvailable(): void {
@@ -176,7 +272,333 @@ function shuffleArray<T>(items: T[]): T[] {
   return arr;
 }
 
+function buildPublicQuestions(
+  qRows: RowDataPacket[],
+  orderedIds: string[],
+  optionMap: OptionMap
+): ExamQuestionPublic[] {
+  const byId = new Map<string, RowDataPacket>();
+  for (const r of qRows) byId.set(String(r.id), r);
+
+  const questions: ExamQuestionPublic[] = [];
+  for (let idx = 0; idx < orderedIds.length; idx++) {
+    const qId = orderedIds[idx];
+    const r = byId.get(qId);
+    if (!r) continue;
+    const origOpts = parseJsonArray<string>(r.options_json);
+    const perm = optionMap[qId];
+    const displayOpts: [string, string, string, string] = isValidOptionPermutation(perm)
+      ? [
+          origOpts[perm[0]] || '',
+          origOpts[perm[1]] || '',
+          origOpts[perm[2]] || '',
+          origOpts[perm[3]] || '',
+        ]
+      : [origOpts[0] || '', origOpts[1] || '', origOpts[2] || '', origOpts[3] || ''];
+
+    questions.push({
+      id: String(r.id),
+      moduleId: String(r.module_id),
+      moduleSlug: String(r.module_slug) as 'html' | 'css' | 'javascript',
+      moduleTitle: String(r.module_title),
+      questionNumber: idx + 1,
+      questionText: String(r.question_text),
+      options: displayOpts,
+      difficulty: (r.difficulty as ExamQuestionPublic['difficulty']) || 'medium',
+    });
+  }
+  return questions;
+}
+
+function mapAttemptHistoryItem(row: RowDataPacket, attemptNumber: number) {
+  const totalQ = Number(row.total_questions || WEBDEV_EXAM_CONFIG.totalQuestions);
+  const correctCount = Number(row.correct_count || 0);
+  const answeredCount = Number(row.answered_count || 0);
+  const incorrectCount =
+    row.incorrect_count !== undefined && row.incorrect_count !== null
+      ? Number(row.incorrect_count)
+      : Math.max(0, answeredCount - correctCount);
+  const unansweredCount =
+    row.unanswered_count !== undefined && row.unanswered_count !== null
+      ? Number(row.unanswered_count)
+      : Math.max(0, totalQ - answeredCount);
+
+  return {
+    id: String(row.id),
+    attemptNumber,
+    scorePercent: Number(row.score_percent),
+    correctCount,
+    incorrectCount,
+    unansweredCount,
+    totalQuestions: totalQ,
+    passed: Number(row.passed) === 1,
+    autoSubmitted: Number(row.auto_submitted || 0) === 1,
+    status: (String(row.status) === 'expired' ? 'expired' : 'submitted') as 'submitted' | 'expired',
+    htmlCorrect: Number(row.html_correct),
+    htmlTotal: Number(row.html_total),
+    cssCorrect: Number(row.css_correct),
+    cssTotal: Number(row.css_total),
+    jsCorrect: Number(row.js_correct),
+    jsTotal: Number(row.js_total),
+    startedAt: toIsoString(row.started_at),
+    submittedAt: toIsoString(row.submitted_at),
+  };
+}
+
 class WebDevRepository {
+  /**
+   * Transactional helper: grades a locked `in_progress` attempt against the
+   * authoritative database answer key using the immutable `option_map_json`.
+   */
+  private async finalizeAttemptLocked(
+    conn: PoolConnection,
+    attempt: RowDataPacket,
+    answersDisplay: Record<string, number>,
+    options: { autoSubmitted: boolean }
+  ): Promise<{ result: ExamResultPayload; newlyIssued: boolean }> {
+    const attemptId = String(attempt.id);
+    const userId = String(attempt.user_id);
+    const expectedIds = parseJsonArray<string>(attempt.question_order_json);
+    if (expectedIds.length === 0) {
+      const err = new Error('Exam attempt question list is corrupted.') as Error & {
+        statusCode?: number;
+      };
+      err.statusCode = 500;
+      throw err;
+    }
+
+    const allowedSet = new Set(expectedIds);
+    const sanitizedAnswers = sanitizeAnswersMap(answersDisplay, allowedSet);
+    const rawOptionMap = parseJsonObject<Record<string, unknown>>(attempt.option_map_json);
+
+    // Fetch authoritative answer key strictly from MySQL
+    const [keyRows] = await conn.execute<RowDataPacket[]>(
+      `SELECT q.id, q.correct_index, m.slug AS module_slug
+       FROM webdev_questions q
+       JOIN webdev_modules m ON m.id = q.module_id
+       WHERE q.course_id = ?`,
+      [WEBDEV_COURSE_ID]
+    );
+    const keyMap = new Map<string, { correctIndex: number; moduleSlug: string }>();
+    for (const r of keyRows) {
+      keyMap.set(String(r.id), {
+        correctIndex: Number(r.correct_index),
+        moduleSlug: String(r.module_slug),
+      });
+    }
+
+    let correctCount = 0;
+    let incorrectCount = 0;
+    let unansweredCount = 0;
+    let answeredCount = 0;
+    let htmlCorrect = 0;
+    let htmlTotal = 0;
+    let cssCorrect = 0;
+    let cssTotal = 0;
+    let jsCorrect = 0;
+    let jsTotal = 0;
+
+    for (const qId of expectedIds) {
+      const key = keyMap.get(qId);
+      if (!key) continue;
+
+      if (key.moduleSlug === 'html') htmlTotal++;
+      else if (key.moduleSlug === 'css') cssTotal++;
+      else jsTotal++;
+
+      const displaySelected = sanitizedAnswers[qId];
+      if (typeof displaySelected !== 'number') {
+        unansweredCount++;
+        continue;
+      }
+
+      answeredCount++;
+      const perm = rawOptionMap[qId];
+      const originalSelected = isValidOptionPermutation(perm)
+        ? perm[displaySelected]
+        : displaySelected;
+      const isCorrect = originalSelected === key.correctIndex ? 1 : 0;
+
+      if (isCorrect) {
+        correctCount++;
+        if (key.moduleSlug === 'html') htmlCorrect++;
+        else if (key.moduleSlug === 'css') cssCorrect++;
+        else jsCorrect++;
+      } else {
+        incorrectCount++;
+      }
+
+      await conn.execute(
+        `INSERT INTO webdev_exam_answers (attempt_id, question_id, selected_index, is_correct)
+         VALUES (?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE selected_index = VALUES(selected_index), is_correct = VALUES(is_correct)`,
+        [attemptId, qId, originalSelected, isCorrect]
+      );
+    }
+
+    const totalQuestions = expectedIds.length;
+    const passingScore = Number(attempt.passing_score ?? WEBDEV_EXAM_CONFIG.passingScore);
+    const scorePercent = Number(((correctCount / totalQuestions) * 100).toFixed(2));
+    const passed = scorePercent >= passingScore;
+    const finalStatus: 'submitted' | 'expired' = options.autoSubmitted ? 'expired' : 'submitted';
+    const submittedAtDate = new Date();
+
+    await conn.execute(
+      `UPDATE webdev_exam_attempts
+       SET status = ?,
+           answered_count = ?,
+           correct_count = ?,
+           incorrect_count = ?,
+           unanswered_count = ?,
+           html_correct = ?,
+           html_total = ?,
+           css_correct = ?,
+           css_total = ?,
+           js_correct = ?,
+           js_total = ?,
+           score_percent = ?,
+           passed = ?,
+           auto_submitted = ?,
+           draft_answers_json = ?,
+           submitted_at = ?
+       WHERE id = ?`,
+      [
+        finalStatus,
+        answeredCount,
+        correctCount,
+        incorrectCount,
+        unansweredCount,
+        htmlCorrect,
+        htmlTotal,
+        cssCorrect,
+        cssTotal,
+        jsCorrect,
+        jsTotal,
+        scorePercent,
+        passed ? 1 : 0,
+        options.autoSubmitted ? 1 : 0,
+        JSON.stringify(sanitizedAnswers),
+        submittedAtDate,
+        attemptId,
+      ]
+    );
+
+    let issuedCert: CertificateRecord | null = null;
+    let newlyIssued = false;
+
+    if (passed) {
+      const [enrollRows] = await conn.execute<RowDataPacket[]>(
+        'SELECT * FROM webdev_enrollments WHERE user_id = ? AND course_id = ? LIMIT 1',
+        [userId, WEBDEV_COURSE_ID]
+      );
+      const enrollmentRow = enrollRows[0];
+
+      if (enrollmentRow) {
+        await conn.execute(
+          `UPDATE webdev_enrollments
+           SET status = 'completed',
+               completed_at = COALESCE(completed_at, CURRENT_TIMESTAMP)
+           WHERE id = ?`,
+          [enrollmentRow.id]
+        );
+      }
+
+      // Prevent duplicate certificates per student+course
+      const [existingCerts] = await conn.execute<RowDataPacket[]>(
+        'SELECT * FROM webdev_certificates WHERE user_id = ? AND course_id = ? FOR UPDATE',
+        [userId, WEBDEV_COURSE_ID]
+      );
+
+      if (existingCerts[0]) {
+        issuedCert = mapCertificateRow(existingCerts[0]);
+      } else {
+        let certId = generateUniqueCertificateId();
+        for (let tries = 0; tries < 5; tries++) {
+          const [dup] = await conn.execute<RowDataPacket[]>(
+            'SELECT id FROM webdev_certificates WHERE certificate_id = ? LIMIT 1',
+            [certId]
+          );
+          if (!dup[0]) break;
+          certId = generateUniqueCertificateId();
+        }
+
+        const studentName = enrollmentRow
+          ? String(enrollmentRow.full_name)
+          : 'Codevaible Student';
+        const completionDateStr = getAuthoritativeCompletionDateYmd(submittedAtDate);
+        const verificationUrl = buildVerificationUrl(certId);
+
+        const [insRes] = await conn.execute<ResultSetHeader>(
+          `INSERT INTO webdev_certificates
+             (certificate_id, course_id, user_id, enrollment_id, attempt_id,
+              student_name, course_title, score_percent, completion_date, verification_url, status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'valid')`,
+          [
+            certId,
+            WEBDEV_COURSE_ID,
+            userId,
+            enrollmentRow ? Number(enrollmentRow.id) : null,
+            attemptId,
+            studentName,
+            WEBDEV_COURSE.title,
+            scorePercent,
+            completionDateStr,
+            verificationUrl,
+          ]
+        );
+
+        const [newCertRows] = await conn.execute<RowDataPacket[]>(
+          'SELECT * FROM webdev_certificates WHERE id = ? LIMIT 1',
+          [insRes.insertId]
+        );
+        issuedCert = mapCertificateRow(newCertRows[0]);
+        newlyIssued = true;
+      }
+    }
+
+    return {
+      newlyIssued,
+      result: {
+        attemptId,
+        totalQuestions,
+        correctCount,
+        incorrectCount,
+        unansweredCount,
+        scorePercent,
+        passingScore,
+        passed,
+        autoSubmitted: options.autoSubmitted,
+        status: finalStatus,
+        startedAt: toIsoString(attempt.started_at),
+        submittedAt: submittedAtDate.toISOString(),
+        sectionScores: {
+          html: { correct: htmlCorrect, total: htmlTotal },
+          css: { correct: cssCorrect, total: cssTotal },
+          javascript: { correct: jsCorrect, total: jsTotal },
+        },
+        certificate: issuedCert,
+      },
+    };
+  }
+
+  private async persistPdfOutsideTx(certificate: CertificateRecord | null, newlyIssued: boolean): Promise<void> {
+    if (!certificate || !newlyIssued) return;
+    try {
+      const { filePath } = await generateAndPersistCertificatePdf({
+        certificateId: certificate.certificateId,
+        studentName: certificate.studentName,
+        completionDate: certificate.completionDate,
+        verificationUrl: certificate.verificationUrl,
+      });
+      await executeMutation(
+        'UPDATE webdev_certificates SET pdf_file_path = ? WHERE certificate_id = ?',
+        [filePath, certificate.certificateId]
+      );
+    } catch (pdfErr) {
+      console.error('[WebDev Certificate PDF] Generation deferred until download:', pdfErr);
+    }
+  }
+
   async getCourseInfo(userId?: string) {
     const dbReady = getDatabaseStatus().connected;
     let course = {
@@ -188,6 +610,7 @@ class WebDevRepository {
       requirements: WEBDEV_COURSE.requirements,
       passingScore: WEBDEV_COURSE.passingScore,
       totalQuestions: WEBDEV_COURSE.totalQuestions,
+      durationMinutes: WEBDEV_COURSE.durationMinutes,
     };
 
     let modules = WEBDEV_MODULES.map((m) => {
@@ -205,6 +628,8 @@ class WebDevRepository {
       };
     });
 
+    let questionBankCount = WEBDEV_QUESTIONS.length;
+
     if (dbReady) {
       const courseRows = await executeQuery<RowDataPacket[]>(
         'SELECT * FROM webdev_courses WHERE id = ? LIMIT 1',
@@ -221,6 +646,7 @@ class WebDevRepository {
           requirements: parseJsonArray<string>(row.requirements_json),
           passingScore: Number(row.passing_score),
           totalQuestions: Number(row.total_questions),
+          durationMinutes: Number(row.duration_minutes || WEBDEV_EXAM_CONFIG.durationMinutes),
         };
       }
 
@@ -237,6 +663,7 @@ class WebDevRepository {
         [WEBDEV_COURSE_ID]
       );
       const qCntMap = new Map(qCntRows.map((r) => [String(r.module_id), Number(r.cnt)]));
+      questionBankCount = qCntRows.reduce((acc, r) => acc + Number(r.cnt || 0), 0);
 
       if (modRows.length > 0) {
         modules = modRows.map((m) => {
@@ -263,6 +690,7 @@ class WebDevRepository {
       course,
       modules,
       totalTopics: modules.reduce((acc, m) => acc + m.topicCount, 0),
+      questionBankCount,
       studentProgress: progress,
     };
   }
@@ -460,6 +888,36 @@ class WebDevRepository {
     return this.getStudentProgress(userId);
   }
 
+  private async autoFinalizeExpiredForUser(userId: string): Promise<void> {
+    const expiredCheck = await executeQuery<RowDataPacket[]>(
+      `SELECT id, started_at, deadline_at, duration_minutes
+       FROM webdev_exam_attempts
+       WHERE user_id = ? AND course_id = ? AND status = 'in_progress'
+       ORDER BY created_at DESC LIMIT 1`,
+      [userId, WEBDEV_COURSE_ID]
+    );
+    if (!expiredCheck[0]) return;
+    const deadline = parseDeadlineDate(expiredCheck[0]);
+    if (Date.now() <= deadline.getTime()) return;
+
+    const finalized = await withMysqlTransaction(async (conn) => {
+      const [rows] = await conn.execute<RowDataPacket[]>(
+        'SELECT * FROM webdev_exam_attempts WHERE id = ? FOR UPDATE',
+        [expiredCheck[0].id]
+      );
+      const attempt = rows[0];
+      if (!attempt || String(attempt.status) !== 'in_progress') return null;
+      const d = parseDeadlineDate(attempt);
+      if (Date.now() <= d.getTime()) return null;
+      const draft = parseJsonObject<Record<string, number>>(attempt.draft_answers_json);
+      return this.finalizeAttemptLocked(conn, attempt, draft, { autoSubmitted: true });
+    });
+
+    if (finalized) {
+      await this.persistPdfOutsideTx(finalized.result.certificate, finalized.newlyIssued);
+    }
+  }
+
   async getStudentProgress(userId: string) {
     if (!getDatabaseStatus().connected) {
       return {
@@ -480,11 +938,16 @@ class WebDevRepository {
         examStatus: 'not_started' as const,
         attemptsCount: 0,
         latestAttempt: null,
+        attemptsHistory: [],
+        activeAttempt: null,
         bestScorePercent: null,
         certificate: null,
         canEditEnrollment: false,
       };
     }
+
+    // Automatically finalize any expired in-progress attempt so progress & history are always accurate
+    await this.autoFinalizeExpiredForUser(userId);
 
     const enrollment = await this.getEnrollment(userId);
     const modRows = await executeQuery<RowDataPacket[]>(
@@ -522,21 +985,45 @@ class WebDevRepository {
        ORDER BY created_at DESC`,
       [userId, WEBDEV_COURSE_ID]
     );
-    const submittedAttempts = attemptRows.filter((a) => a.status === 'submitted');
-    const latestSubmitted = submittedAttempts[0] || null;
+    const finalizedAttempts = attemptRows.filter(
+      (a) => a.status === 'submitted' || a.status === 'expired'
+    );
+    const openAttemptRow = attemptRows.find((a) => a.status === 'in_progress') || null;
+    const now = new Date();
+
+    const activeAttempt = openAttemptRow
+      ? (() => {
+          const deadline = parseDeadlineDate(openAttemptRow);
+          return {
+            attemptId: String(openAttemptRow.id),
+            startedAt: toIsoString(openAttemptRow.started_at),
+            deadlineAt: deadline.toISOString(),
+            serverNow: now.toISOString(),
+            remainingSeconds: remainingSecondsUntil(deadline, now.getTime()),
+            answeredCount: Number(openAttemptRow.answered_count || 0),
+            totalQuestions: Number(openAttemptRow.total_questions || WEBDEV_EXAM_CONFIG.totalQuestions),
+            durationMinutes: Number(openAttemptRow.duration_minutes || WEBDEV_EXAM_CONFIG.durationMinutes),
+          };
+        })()
+      : null;
+
+    const attemptsHistory = finalizedAttempts.map((row, idx) =>
+      mapAttemptHistoryItem(row, finalizedAttempts.length - idx)
+    );
+    const latestSubmitted = attemptsHistory[0] || null;
     const bestScorePercent =
-      submittedAttempts.length > 0
-        ? Math.max(...submittedAttempts.map((a) => Number(a.score_percent)))
+      finalizedAttempts.length > 0
+        ? Math.max(...finalizedAttempts.map((a) => Number(a.score_percent)))
         : null;
-    const hasPassed = submittedAttempts.some((a) => Number(a.passed) === 1);
+    const hasPassed = finalizedAttempts.some((a) => Number(a.passed) === 1);
 
     const cert = await this.getCertificate(userId);
     const examStatus = hasPassed
       ? 'passed'
-      : submittedAttempts.length > 0
-      ? 'failed'
-      : attemptRows.some((a) => a.status === 'in_progress')
+      : activeAttempt
       ? 'in_progress'
+      : finalizedAttempts.length > 0
+      ? 'failed'
       : 'not_started';
 
     const courseStatus = !enrollment
@@ -556,155 +1043,388 @@ class WebDevRepository {
       moduleProgress,
       courseStatus,
       examStatus,
-      attemptsCount: submittedAttempts.length,
+      attemptsCount: finalizedAttempts.length,
       bestScorePercent,
-      latestAttempt: latestSubmitted
-        ? {
-            id: String(latestSubmitted.id),
-            scorePercent: Number(latestSubmitted.score_percent),
-            correctCount: Number(latestSubmitted.correct_count),
-            totalQuestions: Number(latestSubmitted.total_questions),
-            passed: Number(latestSubmitted.passed) === 1,
-            htmlCorrect: Number(latestSubmitted.html_correct),
-            htmlTotal: Number(latestSubmitted.html_total),
-            cssCorrect: Number(latestSubmitted.css_correct),
-            cssTotal: Number(latestSubmitted.css_total),
-            jsCorrect: Number(latestSubmitted.js_correct),
-            jsTotal: Number(latestSubmitted.js_total),
-            submittedAt: toIsoString(latestSubmitted.submitted_at),
-          }
-        : null,
+      latestAttempt: latestSubmitted,
+      attemptsHistory,
+      activeAttempt,
       certificate: cert,
       canEditEnrollment: Boolean(enrollment && !cert),
     };
   }
 
+  async getActiveExam(userId: string) {
+    assertMysqlAvailable();
+
+    const txResult = await withMysqlTransaction(async (conn) => {
+      const [openRows] = await conn.execute<RowDataPacket[]>(
+        `SELECT * FROM webdev_exam_attempts
+         WHERE user_id = ? AND course_id = ? AND status = 'in_progress'
+         ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
+        [userId, WEBDEV_COURSE_ID]
+      );
+      const attempt = openRows[0];
+      if (!attempt) return { kind: 'none' as const };
+
+      const now = new Date();
+      const deadline = parseDeadlineDate(attempt);
+      if (now.getTime() > deadline.getTime()) {
+        const draft = parseJsonObject<Record<string, number>>(attempt.draft_answers_json);
+        const finalized = await this.finalizeAttemptLocked(conn, attempt, draft, {
+          autoSubmitted: true,
+        });
+        return { kind: 'expired' as const, finalized };
+      }
+
+      const [qRows] = await conn.execute<RowDataPacket[]>(
+        `SELECT q.id, q.module_id, q.question_number, q.question_text, q.options_json, q.difficulty,
+                m.slug AS module_slug, m.title AS module_title
+         FROM webdev_questions q
+         JOIN webdev_modules m ON m.id = q.module_id
+         WHERE q.course_id = ?`,
+        [WEBDEV_COURSE_ID]
+      );
+
+      const orderedIds = parseJsonArray<string>(attempt.question_order_json);
+      const allowedSet = new Set(orderedIds);
+      const optionMap = parseJsonObject<OptionMap>(attempt.option_map_json);
+      const savedAnswers = sanitizeAnswersMap(
+        parseJsonObject<Record<string, unknown>>(attempt.draft_answers_json),
+        allowedSet
+      );
+      const markedForReview = sanitizeMarkedList(
+        parseJsonArray<string>(attempt.marked_review_json),
+        allowedSet
+      );
+
+      const questions = buildPublicQuestions(qRows, orderedIds, optionMap);
+      return {
+        kind: 'active' as const,
+        exam: {
+          attemptId: String(attempt.id),
+          courseTitle: WEBDEV_COURSE.title,
+          totalQuestions: questions.length,
+          passingScore: Number(attempt.passing_score ?? WEBDEV_EXAM_CONFIG.passingScore),
+          durationMinutes: Number(attempt.duration_minutes || WEBDEV_EXAM_CONFIG.durationMinutes),
+          startedAt: toIsoString(attempt.started_at),
+          deadlineAt: deadline.toISOString(),
+          serverNow: now.toISOString(),
+          remainingSeconds: remainingSecondsUntil(deadline, now.getTime()),
+          savedAnswers,
+          markedForReview,
+          resumed: true,
+          questions,
+        },
+      };
+    });
+
+    if (txResult.kind === 'none') return null;
+    if (txResult.kind === 'expired') {
+      await this.persistPdfOutsideTx(
+        txResult.finalized.result.certificate,
+        txResult.finalized.newlyIssued
+      );
+      return { expired: true as const, result: txResult.finalized.result };
+    }
+    return { expired: false as const, exam: txResult.exam };
+  }
+
+  async saveExamProgress(
+    userId: string,
+    attemptId: string,
+    answersInput: Record<string, number>,
+    markedForReviewInput?: string[]
+  ) {
+    assertMysqlAvailable();
+
+    const txResult = await withMysqlTransaction(async (conn) => {
+      const [rows] = await conn.execute<RowDataPacket[]>(
+        'SELECT * FROM webdev_exam_attempts WHERE id = ? FOR UPDATE',
+        [attemptId]
+      );
+      const attempt = rows[0];
+      if (!attempt) {
+        const err = new Error('Exam attempt not found.') as Error & { statusCode?: number };
+        err.statusCode = 404;
+        throw err;
+      }
+      if (String(attempt.user_id) !== userId) {
+        const err = new Error('You do not have permission to update this exam attempt.') as Error & {
+          statusCode?: number;
+        };
+        err.statusCode = 403;
+        throw err;
+      }
+      if (String(attempt.status) !== 'in_progress') {
+        const err = new Error('This exam attempt has already been finalized.') as Error & {
+          statusCode?: number;
+        };
+        err.statusCode = 409;
+        throw err;
+      }
+
+      const orderedIds = parseJsonArray<string>(attempt.question_order_json);
+      const allowedSet = new Set(orderedIds);
+      const cleanAnswers = sanitizeAnswersMap(answersInput, allowedSet);
+      const existingMarked = parseJsonArray<string>(attempt.marked_review_json);
+      const cleanMarked = Array.isArray(markedForReviewInput)
+        ? sanitizeMarkedList(markedForReviewInput, allowedSet)
+        : sanitizeMarkedList(existingMarked, allowedSet);
+
+      const now = new Date();
+      const deadline = parseDeadlineDate(attempt);
+      if (now.getTime() > deadline.getTime()) {
+        const previousDraft = sanitizeAnswersMap(
+          parseJsonObject<Record<string, unknown>>(attempt.draft_answers_json),
+          allowedSet
+        );
+        const mergedAnswers = { ...previousDraft, ...cleanAnswers };
+        const finalized = await this.finalizeAttemptLocked(conn, attempt, mergedAnswers, {
+          autoSubmitted: true,
+        });
+        return { kind: 'expired' as const, finalized };
+      }
+
+      const answeredCount = Object.keys(cleanAnswers).length;
+      await conn.execute(
+        `UPDATE webdev_exam_attempts
+         SET draft_answers_json = ?,
+             marked_review_json = ?,
+             answered_count = ?,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = ?`,
+        [JSON.stringify(cleanAnswers), JSON.stringify(cleanMarked), answeredCount, attemptId]
+      );
+
+      return {
+        kind: 'saved' as const,
+        savedAt: now.toISOString(),
+        serverNow: now.toISOString(),
+        remainingSeconds: remainingSecondsUntil(deadline, now.getTime()),
+        answeredCount,
+      };
+    });
+
+    if (txResult.kind === 'expired') {
+      await this.persistPdfOutsideTx(
+        txResult.finalized.result.certificate,
+        txResult.finalized.newlyIssued
+      );
+      return { expired: true as const, result: txResult.finalized.result };
+    }
+    return {
+      expired: false as const,
+      savedAt: txResult.savedAt,
+      serverNow: txResult.serverNow,
+      remainingSeconds: txResult.remainingSeconds,
+      answeredCount: txResult.answeredCount,
+    };
+  }
+
   async startExam(userId: string) {
     assertMysqlAvailable();
-    const enrollment = await this.getEnrollment(userId);
-    if (!enrollment) {
-      const err = new Error('Please enroll in the Web Development Course before starting the exam.') as Error & {
-        statusCode?: number;
-      };
-      err.statusCode = 403;
-      throw err;
-    }
 
-    const courseRows = await executeQuery<RowDataPacket[]>(
-      'SELECT passing_score, total_questions FROM webdev_courses WHERE id = ? LIMIT 1',
-      [WEBDEV_COURSE_ID]
-    );
-    const passingScore = Number(courseRows[0]?.passing_score ?? WEBDEV_COURSE.passingScore);
-
-    // Fetch active questions WITHOUT correct_index or explanation!
-    const qRows = await executeQuery<RowDataPacket[]>(
-      `SELECT q.id, q.module_id, q.question_number, q.question_text, q.options_json, q.difficulty,
-              m.slug AS module_slug, m.title AS module_title
-       FROM webdev_questions q
-       JOIN webdev_modules m ON m.id = q.module_id
-       WHERE q.course_id = ? AND q.is_active = 1
-       ORDER BY q.question_number ASC`,
-      [WEBDEV_COURSE_ID]
-    );
-
-    if (qRows.length !== 100) {
-      const err = new Error(
-        `Exam question bank is not ready (found ${qRows.length} active questions; expected 100).`
-      ) as Error & { statusCode?: number };
-      err.statusCode = 500;
-      throw err;
-    }
-
-    // Reuse an existing in_progress attempt for this student to avoid orphan spamming
-    const openAttempts = await executeQuery<RowDataPacket[]>(
-      `SELECT * FROM webdev_exam_attempts
-       WHERE user_id = ? AND course_id = ? AND status = 'in_progress'
-       ORDER BY created_at DESC LIMIT 1`,
-      [userId, WEBDEV_COURSE_ID]
-    );
-
-    let attemptId: string;
-    let orderedIds: string[];
-    let startedAt: string;
-
-    if (openAttempts[0]) {
-      attemptId = String(openAttempts[0].id);
-      orderedIds = parseJsonArray<string>(openAttempts[0].question_order_json);
-      startedAt = toIsoString(openAttempts[0].started_at);
-      if (orderedIds.length !== 100) {
-        orderedIds = shuffleArray(qRows.map((r) => String(r.id)));
-        await executeMutation(
-          'UPDATE webdev_exam_attempts SET question_order_json = ? WHERE id = ?',
-          [JSON.stringify(orderedIds), attemptId]
-        );
+    const txResult = await withMysqlTransaction(async (conn) => {
+      // Lock enrollment row to prevent concurrent duplicate active attempts
+      const [enrollRows] = await conn.execute<RowDataPacket[]>(
+        'SELECT * FROM webdev_enrollments WHERE user_id = ? AND course_id = ? FOR UPDATE',
+        [userId, WEBDEV_COURSE_ID]
+      );
+      const enrollment = enrollRows[0];
+      if (!enrollment) {
+        const err = new Error('Please enroll in the Web Development Course before starting the exam.') as Error & {
+          statusCode?: number;
+        };
+        err.statusCode = 403;
+        throw err;
       }
-    } else {
-      attemptId = `att_${crypto.randomBytes(12).toString('hex')}`;
-      // Shuffle within each module so HTML (1-35), CSS (36-70), JS (71-100) stay nicely grouped or shuffled
-      const htmlIds = shuffleArray(
-        qRows.filter((r) => String(r.module_slug) === 'html').map((r) => String(r.id))
-      );
-      const cssIds = shuffleArray(
-        qRows.filter((r) => String(r.module_slug) === 'css').map((r) => String(r.id))
-      );
-      const jsIds = shuffleArray(
-        qRows.filter((r) => String(r.module_slug) === 'javascript').map((r) => String(r.id))
-      );
-      orderedIds = [...htmlIds, ...cssIds, ...jsIds];
-      startedAt = new Date().toISOString();
 
-      await executeMutation(
+      const [courseRows] = await conn.execute<RowDataPacket[]>(
+        'SELECT passing_score, total_questions, duration_minutes FROM webdev_courses WHERE id = ? LIMIT 1',
+        [WEBDEV_COURSE_ID]
+      );
+      const passingScore = Number(courseRows[0]?.passing_score ?? WEBDEV_EXAM_CONFIG.passingScore);
+      const durationMinutes = Number(courseRows[0]?.duration_minutes ?? WEBDEV_EXAM_CONFIG.durationMinutes);
+
+      // Fetch active questions WITHOUT correct_index or explanation!
+      const [qRows] = await conn.execute<RowDataPacket[]>(
+        `SELECT q.id, q.module_id, q.question_number, q.question_text, q.options_json, q.difficulty,
+                m.slug AS module_slug, m.title AS module_title
+         FROM webdev_questions q
+         JOIN webdev_modules m ON m.id = q.module_id
+         WHERE q.course_id = ? AND q.is_active = 1
+         ORDER BY q.question_number ASC`,
+        [WEBDEV_COURSE_ID]
+      );
+
+      const htmlPool = qRows.filter((r) => String(r.module_slug) === 'html');
+      const cssPool = qRows.filter((r) => String(r.module_slug) === 'css');
+      const jsPool = qRows.filter((r) => String(r.module_slug) === 'javascript');
+
+      if (
+        htmlPool.length < WEBDEV_EXAM_CONFIG.htmlCount ||
+        cssPool.length < WEBDEV_EXAM_CONFIG.cssCount ||
+        jsPool.length < WEBDEV_EXAM_CONFIG.jsCount
+      ) {
+        const err = new Error(
+          `Exam question bank is not ready (HTML: ${htmlPool.length}/${WEBDEV_EXAM_CONFIG.htmlCount}, CSS: ${cssPool.length}/${WEBDEV_EXAM_CONFIG.cssCount}, JS: ${jsPool.length}/${WEBDEV_EXAM_CONFIG.jsCount}).`
+        ) as Error & { statusCode?: number };
+        err.statusCode = 500;
+        throw err;
+      }
+
+      // Check for existing in_progress attempt (resuming if still valid, auto-finalizing if expired)
+      const [openAttempts] = await conn.execute<RowDataPacket[]>(
+        `SELECT * FROM webdev_exam_attempts
+         WHERE user_id = ? AND course_id = ? AND status = 'in_progress'
+         ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
+        [userId, WEBDEV_COURSE_ID]
+      );
+
+      let expiredFinalized: { result: ExamResultPayload; newlyIssued: boolean } | null = null;
+      const now = new Date();
+
+      if (openAttempts[0]) {
+        const existing = openAttempts[0];
+        const existingDeadline = parseDeadlineDate(existing);
+        if (now.getTime() <= existingDeadline.getTime()) {
+          const orderedIds = parseJsonArray<string>(existing.question_order_json);
+          const allowedSet = new Set(orderedIds);
+          const optionMap = parseJsonObject<OptionMap>(existing.option_map_json);
+          const savedAnswers = sanitizeAnswersMap(
+            parseJsonObject<Record<string, unknown>>(existing.draft_answers_json),
+            allowedSet
+          );
+          const markedForReview = sanitizeMarkedList(
+            parseJsonArray<string>(existing.marked_review_json),
+            allowedSet
+          );
+
+          if (orderedIds.length === WEBDEV_EXAM_CONFIG.totalQuestions) {
+            const questions = buildPublicQuestions(qRows, orderedIds, optionMap);
+            return {
+              expiredFinalized: null,
+              exam: {
+                attemptId: String(existing.id),
+                courseTitle: WEBDEV_COURSE.title,
+                totalQuestions: questions.length,
+                passingScore: Number(existing.passing_score ?? passingScore),
+                durationMinutes: Number(existing.duration_minutes || durationMinutes),
+                startedAt: toIsoString(existing.started_at),
+                deadlineAt: existingDeadline.toISOString(),
+                serverNow: now.toISOString(),
+                remainingSeconds: remainingSecondsUntil(existingDeadline, now.getTime()),
+                savedAnswers,
+                markedForReview,
+                resumed: true,
+                questions,
+              },
+            };
+          }
+        } else {
+          // Expired active attempt: finalize cleanly with its saved draft before issuing a fresh paper
+          const draft = parseJsonObject<Record<string, number>>(existing.draft_answers_json);
+          expiredFinalized = await this.finalizeAttemptLocked(conn, existing, draft, {
+            autoSubmitted: true,
+          });
+        }
+      }
+
+      // Generate brand-new randomized paper: 35 HTML + 35 CSS + 30 JS, shuffled order + shuffled options
+      const selectedHtml = shuffleArray(htmlPool)
+        .slice(0, WEBDEV_EXAM_CONFIG.htmlCount)
+        .map((r) => String(r.id));
+      const selectedCss = shuffleArray(cssPool)
+        .slice(0, WEBDEV_EXAM_CONFIG.cssCount)
+        .map((r) => String(r.id));
+      const selectedJs = shuffleArray(jsPool)
+        .slice(0, WEBDEV_EXAM_CONFIG.jsCount)
+        .map((r) => String(r.id));
+
+      // Deduplicate safety guard + shuffle overall question order
+      const uniqueSelected = Array.from(new Set([...selectedHtml, ...selectedCss, ...selectedJs]));
+      if (uniqueSelected.length !== WEBDEV_EXAM_CONFIG.totalQuestions) {
+        const err = new Error('Unable to assemble 100 unique exam questions.') as Error & {
+          statusCode?: number;
+        };
+        err.statusCode = 500;
+        throw err;
+      }
+
+      const orderedIds = shuffleArray(uniqueSelected);
+      const optionMap: OptionMap = {};
+      for (const qId of orderedIds) {
+        optionMap[qId] = shuffleArray([0, 1, 2, 3]) as [number, number, number, number];
+      }
+
+      const attemptId = `att_${crypto.randomBytes(12).toString('hex')}`;
+      const startedAt = now;
+      const deadlineAt = new Date(now.getTime() + durationMinutes * 60_000);
+
+      await conn.execute(
         `INSERT INTO webdev_exam_attempts
-           (id, course_id, user_id, enrollment_id, question_order_json, status, total_questions,
-            html_total, css_total, js_total, passing_score)
-         VALUES (?, ?, ?, ?, ?, 'in_progress', 100, ?, ?, ?, ?)`,
+           (id, course_id, user_id, enrollment_id, question_order_json, option_map_json,
+            marked_review_json, draft_answers_json, status, total_questions, duration_minutes,
+            answered_count, html_total, css_total, js_total, passing_score, started_at, deadline_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
         [
           attemptId,
           WEBDEV_COURSE_ID,
           userId,
-          enrollment.id,
+          Number(enrollment.id),
           JSON.stringify(orderedIds),
-          htmlIds.length,
-          cssIds.length,
-          jsIds.length,
+          JSON.stringify(optionMap),
+          JSON.stringify([]),
+          JSON.stringify({}),
+          WEBDEV_EXAM_CONFIG.totalQuestions,
+          durationMinutes,
+          WEBDEV_EXAM_CONFIG.htmlCount,
+          WEBDEV_EXAM_CONFIG.cssCount,
+          WEBDEV_EXAM_CONFIG.jsCount,
           passingScore,
+          startedAt,
+          deadlineAt,
         ]
       );
-    }
 
-    const byId = new Map<string, RowDataPacket>();
-    for (const r of qRows) byId.set(String(r.id), r);
+      const questions = buildPublicQuestions(qRows, orderedIds, optionMap);
 
-    const questions: ExamQuestionPublic[] = orderedIds.map((qId, idx) => {
-      const r = byId.get(qId)!;
-      const opts = parseJsonArray<string>(r.options_json);
       return {
-        id: String(r.id),
-        moduleId: String(r.module_id),
-        moduleSlug: String(r.module_slug) as 'html' | 'css' | 'javascript',
-        moduleTitle: String(r.module_title),
-        questionNumber: idx + 1,
-        questionText: String(r.question_text),
-        options: [opts[0] || '', opts[1] || '', opts[2] || '', opts[3] || ''],
-        difficulty: (r.difficulty as ExamQuestionPublic['difficulty']) || 'medium',
+        expiredFinalized,
+        exam: {
+          attemptId,
+          courseTitle: WEBDEV_COURSE.title,
+          totalQuestions: questions.length,
+          passingScore,
+          durationMinutes,
+          startedAt: startedAt.toISOString(),
+          deadlineAt: deadlineAt.toISOString(),
+          serverNow: now.toISOString(),
+          remainingSeconds: remainingSecondsUntil(deadlineAt, now.getTime()),
+          savedAnswers: {} as Record<string, number>,
+          markedForReview: [] as string[],
+          resumed: false,
+          questions,
+        },
       };
     });
 
-    return {
-      attemptId,
-      courseTitle: WEBDEV_COURSE.title,
-      totalQuestions: questions.length,
-      passingScore,
-      startedAt,
-      questions,
-    };
+    if (txResult.expiredFinalized) {
+      await this.persistPdfOutsideTx(
+        txResult.expiredFinalized.result.certificate,
+        txResult.expiredFinalized.newlyIssued
+      );
+    }
+
+    return txResult.exam;
   }
 
   async submitExam(
     userId: string,
     attemptId: string,
-    answersInput: Record<string, number>
-  ) {
+    answersInput: Record<string, number>,
+    options: { autoSubmitted?: boolean } = {}
+  ): Promise<ExamResultPayload> {
     assertMysqlAvailable();
 
     const txResult = await withMysqlTransaction(async (conn) => {
@@ -734,239 +1454,31 @@ class WebDevRepository {
         throw err;
       }
 
-      const expectedIds = parseJsonArray<string>(attempt.question_order_json);
-      if (expectedIds.length !== 100) {
-        const err = new Error('Exam attempt question list is corrupted.') as Error & {
-          statusCode?: number;
-        };
-        err.statusCode = 500;
-        throw err;
-      }
+      const orderedIds = parseJsonArray<string>(attempt.question_order_json);
+      const allowedSet = new Set(orderedIds);
+      const deadline = parseDeadlineDate(attempt);
+      const expiredByDeadline = Date.now() > deadline.getTime();
+      const autoSubmitted = Boolean(options.autoSubmitted || expiredByDeadline);
 
-      // Ensure ALL 100 questions are answered with valid indices (0..3)
-      const missing: number[] = [];
-      for (let i = 0; i < expectedIds.length; i++) {
-        const qId = expectedIds[i];
-        const sel = answersInput[qId];
-        if (typeof sel !== 'number' || !Number.isInteger(sel) || sel < 0 || sel > 3) {
-          missing.push(i + 1);
-        }
-      }
-      if (missing.length > 0) {
-        const err = new Error(
-          `Please answer all 100 questions before submitting. Unanswered: ${missing.length} question(s).`
-        ) as Error & { statusCode?: number; missingQuestions?: number[] };
-        err.statusCode = 400;
-        err.missingQuestions = missing;
-        throw err;
-      }
-
-      // Fetch authoritative answer key from DB
-      const [keyRows] = await conn.execute<RowDataPacket[]>(
-        `SELECT q.id, q.correct_index, m.slug AS module_slug
-         FROM webdev_questions q
-         JOIN webdev_modules m ON m.id = q.module_id
-         WHERE q.course_id = ?`,
-        [WEBDEV_COURSE_ID]
-      );
-      const keyMap = new Map<string, { correctIndex: number; moduleSlug: string }>();
-      for (const r of keyRows) {
-        keyMap.set(String(r.id), {
-          correctIndex: Number(r.correct_index),
-          moduleSlug: String(r.module_slug),
-        });
-      }
-
-      let correctCount = 0;
-      let htmlCorrect = 0;
-      let htmlTotal = 0;
-      let cssCorrect = 0;
-      let cssTotal = 0;
-      let jsCorrect = 0;
-      let jsTotal = 0;
-
-      for (const qId of expectedIds) {
-        const selected = answersInput[qId];
-        const key = keyMap.get(qId);
-        if (!key) continue;
-        const isCorrect = selected === key.correctIndex ? 1 : 0;
-        if (isCorrect) correctCount++;
-
-        if (key.moduleSlug === 'html') {
-          htmlTotal++;
-          if (isCorrect) htmlCorrect++;
-        } else if (key.moduleSlug === 'css') {
-          cssTotal++;
-          if (isCorrect) cssCorrect++;
-        } else {
-          jsTotal++;
-          if (isCorrect) jsCorrect++;
-        }
-
-        await conn.execute(
-          `INSERT INTO webdev_exam_answers (attempt_id, question_id, selected_index, is_correct)
-           VALUES (?, ?, ?, ?)
-           ON DUPLICATE KEY UPDATE selected_index = VALUES(selected_index), is_correct = VALUES(is_correct)`,
-          [attemptId, qId, selected, isCorrect]
-        );
-      }
-
-      const passingScore = Number(attempt.passing_score ?? WEBDEV_COURSE.passingScore);
-      const scorePercent = Number(((correctCount / expectedIds.length) * 100).toFixed(2));
-      const passed = scorePercent >= passingScore;
-
-      await conn.execute(
-        `UPDATE webdev_exam_attempts
-         SET status = 'submitted',
-             answered_count = ?,
-             correct_count = ?,
-             html_correct = ?,
-             html_total = ?,
-             css_correct = ?,
-             css_total = ?,
-             js_correct = ?,
-             js_total = ?,
-             score_percent = ?,
-             passed = ?,
-             submitted_at = CURRENT_TIMESTAMP
-         WHERE id = ?`,
-        [
-          expectedIds.length,
-          correctCount,
-          htmlCorrect,
-          htmlTotal,
-          cssCorrect,
-          cssTotal,
-          jsCorrect,
-          jsTotal,
-          scorePercent,
-          passed ? 1 : 0,
-          attemptId,
-        ]
-      );
-
-      let issuedCert: CertificateRecord | null = null;
-      let newlyIssued = false;
-
-      if (passed) {
-        const [enrollRows] = await conn.execute<RowDataPacket[]>(
-          'SELECT * FROM webdev_enrollments WHERE user_id = ? AND course_id = ? LIMIT 1',
-          [userId, WEBDEV_COURSE_ID]
-        );
-        const enrollmentRow = enrollRows[0];
-
-        if (enrollmentRow) {
-          await conn.execute(
-            `UPDATE webdev_enrollments
-             SET status = 'completed',
-                 completed_at = COALESCE(completed_at, CURRENT_TIMESTAMP)
-             WHERE id = ?`,
-            [enrollmentRow.id]
-          );
-        }
-
-        // Prevent duplicate certificates per student+course
-        const [existingCerts] = await conn.execute<RowDataPacket[]>(
-          'SELECT * FROM webdev_certificates WHERE user_id = ? AND course_id = ? FOR UPDATE',
-          [userId, WEBDEV_COURSE_ID]
-        );
-
-        if (existingCerts[0]) {
-          issuedCert = mapCertificateRow(existingCerts[0]);
-        } else {
-          // Ensure truly unique certificate_id
-          let certId = generateUniqueCertificateId();
-          for (let tries = 0; tries < 5; tries++) {
-            const [dup] = await conn.execute<RowDataPacket[]>(
-              'SELECT id FROM webdev_certificates WHERE certificate_id = ? LIMIT 1',
-              [certId]
-            );
-            if (!dup[0]) break;
-            certId = generateUniqueCertificateId();
+      const cleanIncoming = sanitizeAnswersMap(answersInput, allowedSet);
+      const answersToGrade = autoSubmitted
+        ? {
+            ...sanitizeAnswersMap(
+              parseJsonObject<Record<string, unknown>>(attempt.draft_answers_json),
+              allowedSet
+            ),
+            ...cleanIncoming,
           }
+        : cleanIncoming;
 
-          const studentName = enrollmentRow
-            ? String(enrollmentRow.full_name)
-            : 'Codevaible Student';
-          const completionDateStr = getAuthoritativeCompletionDateYmd(new Date());
-          const verificationUrl = buildVerificationUrl(certId);
-
-          const [insRes] = await conn.execute<ResultSetHeader>(
-            `INSERT INTO webdev_certificates
-               (certificate_id, course_id, user_id, enrollment_id, attempt_id,
-                student_name, course_title, score_percent, completion_date, verification_url, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'valid')`,
-            [
-              certId,
-              WEBDEV_COURSE_ID,
-              userId,
-              enrollmentRow ? Number(enrollmentRow.id) : null,
-              attemptId,
-              studentName,
-              WEBDEV_COURSE.title,
-              scorePercent,
-              completionDateStr,
-              verificationUrl,
-            ]
-          );
-
-          const [newCertRows] = await conn.execute<RowDataPacket[]>(
-            'SELECT * FROM webdev_certificates WHERE id = ? LIMIT 1',
-            [insRes.insertId]
-          );
-          issuedCert = mapCertificateRow(newCertRows[0]);
-          newlyIssued = true;
-        }
-      }
-
-      return {
-        attemptId,
-        totalQuestions: expectedIds.length,
-        correctCount,
-        scorePercent,
-        passingScore,
-        passed,
-        sectionScores: {
-          html: { correct: htmlCorrect, total: htmlTotal },
-          css: { correct: cssCorrect, total: cssTotal },
-          javascript: { correct: jsCorrect, total: jsTotal },
-        },
-        certificate: issuedCert,
-        newlyIssued,
-      };
+      return this.finalizeAttemptLocked(conn, attempt, answersToGrade, { autoSubmitted });
     });
 
-    // Generate & save the PDF outside the DB transaction so I/O never holds DB locks
-    if (txResult.certificate && txResult.newlyIssued) {
-      try {
-        const { filePath } = await generateAndPersistCertificatePdf({
-          certificateId: txResult.certificate.certificateId,
-          studentName: txResult.certificate.studentName,
-          completionDate: txResult.certificate.completionDate,
-          verificationUrl: txResult.certificate.verificationUrl,
-        });
-        await executeMutation(
-          'UPDATE webdev_certificates SET pdf_file_path = ? WHERE certificate_id = ?',
-          [filePath, txResult.certificate.certificateId]
-        );
-      } catch (pdfErr) {
-        console.error('[WebDev Certificate PDF] Generation deferred until download:', pdfErr);
-      }
-    }
-
-    return {
-      attemptId: txResult.attemptId,
-      totalQuestions: txResult.totalQuestions,
-      correctCount: txResult.correctCount,
-      scorePercent: txResult.scorePercent,
-      passingScore: txResult.passingScore,
-      passed: txResult.passed,
-      sectionScores: txResult.sectionScores,
-      certificate: txResult.certificate,
-    };
+    await this.persistPdfOutsideTx(txResult.result.certificate, txResult.newlyIssued);
+    return txResult.result;
   }
 
-  async getAttemptResult(userId: string, attemptId: string) {
+  async getAttemptResult(userId: string, attemptId: string): Promise<ExamResultPayload> {
     assertMysqlAvailable();
     const rows = await executeQuery<RowDataPacket[]>(
       'SELECT * FROM webdev_exam_attempts WHERE id = ? LIMIT 1',
@@ -985,7 +1497,8 @@ class WebDevRepository {
       err.statusCode = 403;
       throw err;
     }
-    if (String(attempt.status) !== 'submitted') {
+    const status = String(attempt.status);
+    if (status !== 'submitted' && status !== 'expired') {
       const err = new Error('This exam attempt has not been submitted yet.') as Error & {
         statusCode?: number;
       };
@@ -993,14 +1506,31 @@ class WebDevRepository {
       throw err;
     }
 
+    const totalQuestions = Number(attempt.total_questions || WEBDEV_EXAM_CONFIG.totalQuestions);
+    const correctCount = Number(attempt.correct_count || 0);
+    const answeredCount = Number(attempt.answered_count || 0);
+    const incorrectCount =
+      attempt.incorrect_count !== undefined && attempt.incorrect_count !== null
+        ? Number(attempt.incorrect_count)
+        : Math.max(0, answeredCount - correctCount);
+    const unansweredCount =
+      attempt.unanswered_count !== undefined && attempt.unanswered_count !== null
+        ? Number(attempt.unanswered_count)
+        : Math.max(0, totalQuestions - answeredCount);
+
     const certificate = Number(attempt.passed) === 1 ? await this.getCertificate(userId) : null;
     return {
       attemptId: String(attempt.id),
-      totalQuestions: Number(attempt.total_questions),
-      correctCount: Number(attempt.correct_count),
+      totalQuestions,
+      correctCount,
+      incorrectCount,
+      unansweredCount,
       scorePercent: Number(attempt.score_percent),
       passingScore: Number(attempt.passing_score),
       passed: Number(attempt.passed) === 1,
+      autoSubmitted: Number(attempt.auto_submitted || 0) === 1,
+      status: status === 'expired' ? 'expired' : 'submitted',
+      startedAt: toIsoString(attempt.started_at),
       submittedAt: toIsoString(attempt.submitted_at),
       sectionScores: {
         html: { correct: Number(attempt.html_correct), total: Number(attempt.html_total) },
@@ -1102,7 +1632,7 @@ class WebDevRepository {
       `SELECT
          COUNT(*) AS total_attempts,
          SUM(CASE WHEN passed = 1 THEN 1 ELSE 0 END) AS passed_attempts
-       FROM webdev_exam_attempts WHERE course_id = ? AND status = 'submitted'`,
+       FROM webdev_exam_attempts WHERE course_id = ? AND status IN ('submitted', 'expired')`,
       [WEBDEV_COURSE_ID]
     );
     const [certAgg] = await executeQuery<RowDataPacket[]>(
@@ -1122,10 +1652,10 @@ class WebDevRepository {
       [WEBDEV_COURSE_ID]
     );
     const recentAttempts = await executeQuery<RowDataPacket[]>(
-      `SELECT a.id, e.full_name, a.score_percent, a.passed, a.submitted_at
+      `SELECT a.id, e.full_name, a.score_percent, a.passed, a.auto_submitted, a.submitted_at
        FROM webdev_exam_attempts a
        LEFT JOIN webdev_enrollments e ON e.id = a.enrollment_id
-       WHERE a.course_id = ? AND a.status = 'submitted'
+       WHERE a.course_id = ? AND a.status IN ('submitted', 'expired')
        ORDER BY a.submitted_at DESC LIMIT 8`,
       [WEBDEV_COURSE_ID]
     );
@@ -1152,6 +1682,7 @@ class WebDevRepository {
         studentName: String(r.full_name || 'Student'),
         scorePercent: Number(r.score_percent),
         passed: Number(r.passed) === 1,
+        autoSubmitted: Number(r.auto_submitted || 0) === 1,
         submittedAt: toIsoString(r.submitted_at),
       })),
     };

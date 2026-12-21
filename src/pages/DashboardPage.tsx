@@ -17,11 +17,14 @@ import {
   GraduationCap,
   Download,
   ExternalLink,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { storageService } from '../services/storageService';
 import { lessonService } from '../services/lessonService';
 import { projectService } from '../services/projectService';
 import { useAuth } from '../contexts/AuthContext';
+import { buildPublicVerifyUrl } from '../config/siteConfig';
 import { webdevService, type WebDevProgress } from '../services/webdevService';
 import {
   getCachedCmsBootstrap,
@@ -43,6 +46,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
   const [languages, setLanguages] = useState(() => lessonService.getLanguages());
   const [webdevProgress, setWebdevProgress] = useState<WebDevProgress | null>(null);
   const [downloadingCert, setDownloadingCert] = useState(false);
+  const [copiedCertUrl, setCopiedCertUrl] = useState(false);
   const lastVisited = progress.lastVisitedLesson || null;
 
   useEffect(() => {
@@ -83,6 +87,30 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
     } finally {
       setDownloadingCert(false);
     }
+  };
+
+  const handleCopyCertVerifyUrl = (certId: string) => {
+    const url = buildPublicVerifyUrl(certId);
+    navigator.clipboard?.writeText(url).catch(() => {});
+    setCopiedCertUrl(true);
+    setTimeout(() => setCopiedCertUrl(false), 2000);
+  };
+
+  const formatDateOnly = (raw?: string | null) => {
+    if (!raw) return '—';
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
+    if (match) {
+      const months = [
+        'January', 'February', 'March', 'April', 'May', 'June',
+        'July', 'August', 'September', 'October', 'November', 'December',
+      ];
+      const monthName = months[Number(match[2]) - 1] || match[2];
+      return `${monthName} ${Number(match[3])}, ${match[1]}`;
+    }
+    const d = new Date(raw);
+    return Number.isNaN(d.getTime())
+      ? raw
+      : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   };
 
   const dashboardAnnouncements = (cmsData?.announcements || []).filter(
@@ -255,24 +283,36 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                HTML, CSS &amp; JavaScript · 100-question final exam · Automatic A4 PDF certificate
+                HTML, CSS &amp; JavaScript · 90-minute randomized 100-question exam · Automatic A4 PDF certificate
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onNavigate('#/web-development-course')}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition shrink-0"
-          >
-            {webdevProgress?.enrolled ? 'Open Course' : 'Start Learning'}
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {webdevProgress?.activeAttempt && (
+              <button
+                type="button"
+                onClick={() => onNavigate('#/web-development-course')}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition"
+              >
+                <Clock className="w-3.5 h-3.5" />
+                Resume Active Exam ({Math.max(1, Math.ceil(webdevProgress.activeAttempt.remainingSeconds / 60))}m left)
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onNavigate('#/web-development-course')}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition"
+            >
+              {webdevProgress?.enrolled ? 'Open Course' : 'Start Learning'}
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
           {/* Progress Breakdown */}
-          <div className="md:col-span-7 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 space-y-3">
+          <div className="md:col-span-6 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 space-y-3">
             <div className="flex items-center justify-between text-xs font-bold">
               <span className="text-slate-700 dark:text-slate-200">Overall Course Progress</span>
               <span className="font-mono text-indigo-600 dark:text-indigo-400">
@@ -309,8 +349,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
             </div>
           </div>
 
-          {/* Exam & Certificate Status */}
-          <div className="md:col-span-5 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 flex flex-col justify-between gap-3">
+          {/* Exam & Certificate Details */}
+          <div className="md:col-span-6 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 flex flex-col justify-between gap-3">
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-slate-600 dark:text-slate-400">Exam Status</span>
               <span className="font-bold text-slate-900 dark:text-white capitalize">
@@ -318,7 +358,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                   ? `${webdevProgress.examStatus.replace('_', ' ')}${
                       webdevProgress.bestScorePercent !== null &&
                       webdevProgress.bestScorePercent !== undefined
-                        ? ` (${webdevProgress.bestScorePercent}%)`
+                        ? ` (Best: ${webdevProgress.bestScorePercent}%)`
                         : ''
                     }`
                   : 'Not Started'}
@@ -327,9 +367,20 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
 
             {webdevProgress?.certificate ? (
               <div className="space-y-2.5">
-                <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                  Congratulations! You have successfully completed the Web Development Course.
-                </p>
+                <div className="p-3 rounded-lg bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/70 text-[11px] space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
+                      <Award className="w-3.5 h-3.5" /> Official Certificate Issued
+                    </span>
+                    <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
+                      {webdevProgress.certificate.certificateId}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-slate-600 dark:text-slate-300">
+                    <span>Recipient: <strong>{webdevProgress.certificate.studentName}</strong></span>
+                    <span>Completed: <strong>{formatDateOnly(webdevProgress.certificate.completionDate)}</strong></span>
+                  </div>
+                </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
@@ -338,24 +389,98 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    {downloadingCert ? 'Downloading...' : 'Download Certificate'}
+                    {downloadingCert ? 'Downloading...' : 'Download PDF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyCertVerifyUrl(webdevProgress.certificate!.certificateId)}
+                    className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                  >
+                    {copiedCertUrl ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                    {copiedCertUrl ? 'Copied' : 'Copy Link'}
                   </button>
                   <button
                     type="button"
                     onClick={() => onNavigate(`#/verify/${webdevProgress.certificate!.certificateId}`)}
                     className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-700 dark:text-slate-200"
                   >
-                    <ExternalLink className="w-3 h-3" /> Verify
+                    <ExternalLink className="w-3 h-3" /> Verify Online
                   </button>
                 </div>
               </div>
             ) : (
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Certificate not yet available.
+                Pass the 100-question final exam with 70% or higher to automatically unlock your official certificate.
               </p>
             )}
           </div>
         </div>
+
+        {/* Examination History Table */}
+        {webdevProgress?.attemptsHistory && webdevProgress.attemptsHistory.length > 0 && (
+          <div className="pt-2 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                Examination History ({webdevProgress.attemptsHistory.length})
+              </h3>
+            </div>
+            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 dark:bg-slate-800/70 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <tr>
+                    <th className="px-3.5 py-2.5 font-bold">Attempt</th>
+                    <th className="px-3.5 py-2.5 font-bold">Date</th>
+                    <th className="px-3.5 py-2.5 font-bold">Score</th>
+                    <th className="px-3.5 py-2.5 font-bold">Correct / Wrong / Skip</th>
+                    <th className="px-3.5 py-2.5 font-bold">HTML / CSS / JS</th>
+                    <th className="px-3.5 py-2.5 font-bold text-right">Result</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {webdevProgress.attemptsHistory.map((att) => (
+                    <tr key={att.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                      <td className="px-3.5 py-2.5 font-mono font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                        #{att.attemptNumber}
+                        {att.autoSubmitted && (
+                          <span className="ml-1.5 text-[10px] font-sans font-semibold text-amber-600 dark:text-amber-400">
+                            (Auto)
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                        {formatDateOnly(att.submittedAt)}
+                      </td>
+                      <td className="px-3.5 py-2.5 font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                        {att.scorePercent}%
+                      </td>
+                      <td className="px-3.5 py-2.5 font-mono text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                        <span className="text-emerald-600 dark:text-emerald-400">{att.correctCount}</span>
+                        {' / '}
+                        <span className="text-rose-600 dark:text-rose-400">{att.incorrectCount}</span>
+                        {' / '}
+                        <span className="text-slate-500">{att.unansweredCount}</span>
+                      </td>
+                      <td className="px-3.5 py-2.5 font-mono text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                        {att.htmlCorrect}/{att.htmlTotal} · {att.cssCorrect}/{att.cssTotal} · {att.jsCorrect}/{att.jsTotal}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
+                        <span
+                          className={`inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
+                            att.passed
+                              ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300'
+                          }`}
+                        >
+                          {att.passed ? 'Pass' : 'Fail'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* 2-COLUMN SECTION: Continue Learning & Language Progress */}

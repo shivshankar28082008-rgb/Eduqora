@@ -1,5 +1,5 @@
 /**
- * Authoritative server-side curriculum & 100-MCQ examination bank
+ * Authoritative server-side curriculum & 300-MCQ randomized examination bank
  * for the Codevaible Web Development Course (HTML, CSS, JavaScript).
  *
  * SECURITY: Never import this module from frontend code — it contains
@@ -7,7 +7,18 @@
  * server-side grading.
  */
 
+import { EXTRA_WEBDEV_QUESTIONS } from './webdevQuestionsExtra';
+
 export const WEBDEV_COURSE_ID = 'web-development-course';
+
+export const WEBDEV_EXAM_CONFIG = {
+  totalQuestions: 100,
+  htmlCount: 35,
+  cssCount: 35,
+  jsCount: 30,
+  durationMinutes: 90,
+  passingScore: 70,
+} as const;
 
 export interface WebDevCourseSeed {
   id: string;
@@ -18,6 +29,7 @@ export interface WebDevCourseSeed {
   requirements: string[];
   passingScore: number;
   totalQuestions: number;
+  durationMinutes: number;
 }
 
 export interface WebDevModuleSeed {
@@ -67,11 +79,12 @@ export const WEBDEV_COURSE: WebDevCourseSeed = {
   requirements: [
     'Complete enrollment with your accurate full name (printed on your certificate).',
     'Study all 3 modules: HTML (8 topics), CSS (10 topics), and JavaScript (10 topics).',
-    'Answer all 100 multiple-choice questions in the final examination (HTML: 35, CSS: 35, JS: 30).',
-    'Score at least 70% (70/100) to pass and automatically receive your A4 PDF certificate.',
+    'Complete the 90-minute randomized 100-question final exam (HTML: 35, CSS: 35, JS: 30) drawn from a 300-question bank with no negative marking.',
+    'Score at least 70% (70/100) to pass and automatically receive your official A4 PDF certificate.',
   ],
-  passingScore: 70,
-  totalQuestions: 100,
+  passingScore: WEBDEV_EXAM_CONFIG.passingScore,
+  totalQuestions: WEBDEV_EXAM_CONFIG.totalQuestions,
+  durationMinutes: WEBDEV_EXAM_CONFIG.durationMinutes,
 };
 
 export const WEBDEV_MODULES: WebDevModuleSeed[] = [
@@ -638,8 +651,9 @@ export const WEBDEV_NOTES: WebDevNoteSeed[] = [
   },
 ];
 
-// ================= 100 GENUINE MCQs (HTML: 35, CSS: 35, JS: 30) =================
-export const WEBDEV_QUESTIONS: WebDevQuestionSeed[] = [
+// ================= 300 GENUINE MCQs (HTML: 105, CSS: 105, JS: 90) =================
+// Base 100 questions (q-001 to q-100) + 200 extra questions (q-101 to q-300)
+const BASE_WEBDEV_QUESTIONS: WebDevQuestionSeed[] = [
   // ---------- HTML (Questions 1–35) ----------
   {
     id: 'q-001', moduleId: 'mod-html', questionNumber: 1, difficulty: 'easy',
@@ -1430,4 +1444,9 @@ export const WEBDEV_QUESTIONS: WebDevQuestionSeed[] = [
     correctIndex: 2,
     explanation: 'Only server-side grading prevents users from reading answer keys or tampering with scores.',
   },
+];
+
+export const WEBDEV_QUESTIONS: WebDevQuestionSeed[] = [
+  ...BASE_WEBDEV_QUESTIONS,
+  ...EXTRA_WEBDEV_QUESTIONS,
 ];

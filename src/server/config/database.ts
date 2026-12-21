@@ -199,9 +199,125 @@ async function executeSqlFile(p: Pool, fileName: string, required: boolean): Pro
   }
 }
 
+async function ensureColumnExists(
+  p: Pool,
+  tableName: string,
+  columnName: string,
+  alterDefinition: string
+): Promise<void> {
+  const [rows] = await p.execute<RowDataPacket[]>(
+    `SELECT COUNT(*) AS cnt
+     FROM information_schema.columns
+     WHERE table_schema = DATABASE()
+       AND table_name = ?
+       AND column_name = ?`,
+    [tableName, columnName]
+  );
+  if (Number(rows[0]?.cnt || 0) === 0) {
+    await p.query(`ALTER TABLE \`${tableName}\` ADD COLUMN ${alterDefinition}`);
+  }
+}
+
+async function ensureIndexExists(
+  p: Pool,
+  tableName: string,
+  indexName: string,
+  createSql: string
+): Promise<void> {
+  const [rows] = await p.execute<RowDataPacket[]>(
+    `SELECT COUNT(*) AS cnt
+     FROM information_schema.statistics
+     WHERE table_schema = DATABASE()
+       AND table_name = ?
+       AND index_name = ?`,
+    [tableName, indexName]
+  );
+  if (Number(rows[0]?.cnt || 0) === 0) {
+    await p.query(createSql);
+  }
+}
+
+async function runRandomizedExamSchemaUpgrades(p: Pool): Promise<void> {
+  // 003_randomized_exam.sql applied idempotently (works on both MySQL 8 and MariaDB)
+  await ensureColumnExists(
+    p,
+    'webdev_courses',
+    'duration_minutes',
+    '`duration_minutes` SMALLINT UNSIGNED NOT NULL DEFAULT 90 AFTER `total_questions`'
+  );
+
+  await ensureColumnExists(
+    p,
+    'webdev_exam_attempts',
+    'duration_minutes',
+    '`duration_minutes` SMALLINT UNSIGNED NOT NULL DEFAULT 90 AFTER `total_questions`'
+  );
+  await ensureColumnExists(
+    p,
+    'webdev_exam_attempts',
+    'deadline_at',
+    '`deadline_at` TIMESTAMP NULL AFTER `started_at`'
+  );
+  await ensureColumnExists(
+    p,
+    'webdev_exam_attempts',
+    'option_map_json',
+    '`option_map_json` JSON NULL AFTER `question_order_json`'
+  );
+  await ensureColumnExists(
+    p,
+    'webdev_exam_attempts',
+    'marked_review_json',
+    '`marked_review_json` JSON NULL AFTER `option_map_json`'
+  );
+  await ensureColumnExists(
+    p,
+    'webdev_exam_attempts',
+    'draft_answers_json',
+    '`draft_answers_json` JSON NULL AFTER `marked_review_json`'
+  );
+  await ensureColumnExists(
+    p,
+    'webdev_exam_attempts',
+    'incorrect_count',
+    '`incorrect_count` SMALLINT UNSIGNED NOT NULL DEFAULT 0 AFTER `correct_count`'
+  );
+  await ensureColumnExists(
+    p,
+    'webdev_exam_attempts',
+    'unanswered_count',
+    '`unanswered_count` SMALLINT UNSIGNED NOT NULL DEFAULT 0 AFTER `incorrect_count`'
+  );
+  await ensureColumnExists(
+    p,
+    'webdev_exam_attempts',
+    'auto_submitted',
+    '`auto_submitted` TINYINT(1) NOT NULL DEFAULT 0 AFTER `passed`'
+  );
+
+  await ensureIndexExists(
+    p,
+    'webdev_exam_attempts',
+    'idx_webdev_attempts_user_status',
+    'CREATE INDEX `idx_webdev_attempts_user_status` ON `webdev_exam_attempts` (`user_id`, `course_id`, `status`, `created_at`)'
+  );
+
+  // Backfill incorrect_count & unanswered_count for any legacy submitted attempts
+  await p.query(
+    `UPDATE webdev_exam_attempts
+     SET incorrect_count = GREATEST(0, answered_count - correct_count),
+         unanswered_count = GREATEST(0, total_questions - answered_count)
+     WHERE status = 'submitted'
+       AND incorrect_count = 0
+       AND unanswered_count = 0
+       AND answered_count > correct_count`
+  );
+}
+
 async function runSqlSchemaStatements(p: Pool): Promise<void> {
   await executeSqlFile(p, '001_initial_schema.sql', true);
   await executeSqlFile(p, '002_webdev_course.sql', true);
+  await runRandomizedExamSchemaUpgrades(p);
 }
 
 async function seedMysqlBaselineIfEmpty(p: Pool): Promise<void> {
@@ -444,15 +560,16 @@ async function seedMysqlBaselineIfEmpty(p: Pool): Promise<void> {
 
 async function seedWebDevCourseIfEmpty(p: Pool): Promise<void> {
   await p.execute(
-    `INSERT INTO webdev_courses (id, slug, title, description, objectives_json, requirements_json, passing_score, total_questions, is_published)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+    `INSERT INTO webdev_courses (id, slug, title, description, objectives_json, requirements_json, passing_score, total_questions, duration_minutes, is_published)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
      ON DUPLICATE KEY UPDATE
        title = VALUES(title),
        description = VALUES(description),
        objectives_json = VALUES(objectives_json),
        requirements_json = VALUES(requirements_json),
        passing_score = VALUES(passing_score),
-       total_questions = VALUES(total_questions)`,
+       total_questions = VALUES(total_questions),
+       duration_minutes = VALUES(duration_minutes)`,
     [
       WEBDEV_COURSE.id,
       WEBDEV_COURSE.slug,
@@ -462,6 +579,7 @@ async function seedWebDevCourseIfEmpty(p: Pool): Promise<void> {
       JSON.stringify(WEBDEV_COURSE.requirements),
       WEBDEV_COURSE.passingScore,
       WEBDEV_COURSE.totalQuestions,
+      WEBDEV_COURSE.durationMinutes,
     ]
   );
 

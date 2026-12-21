@@ -43,6 +43,38 @@ export interface WebDevCertificate {
   revokedReason: string | null;
 }
 
+export interface WebDevAttemptSummary {
+  id: string;
+  attemptNumber: number;
+  scorePercent: number;
+  correctCount: number;
+  incorrectCount: number;
+  unansweredCount: number;
+  totalQuestions: number;
+  passed: boolean;
+  autoSubmitted: boolean;
+  status: 'submitted' | 'expired';
+  htmlCorrect: number;
+  htmlTotal: number;
+  cssCorrect: number;
+  cssTotal: number;
+  jsCorrect: number;
+  jsTotal: number;
+  startedAt: string;
+  submittedAt: string;
+}
+
+export interface WebDevActiveAttemptSummary {
+  attemptId: string;
+  startedAt: string;
+  deadlineAt: string;
+  serverNow: string;
+  remainingSeconds: number;
+  answeredCount: number;
+  totalQuestions: number;
+  durationMinutes: number;
+}
+
 export interface WebDevProgress {
   enrolled: boolean;
   enrollment: WebDevEnrollment | null;
@@ -61,20 +93,9 @@ export interface WebDevProgress {
   examStatus: 'not_started' | 'in_progress' | 'failed' | 'passed';
   attemptsCount: number;
   bestScorePercent: number | null;
-  latestAttempt: {
-    id: string;
-    scorePercent: number;
-    correctCount: number;
-    totalQuestions: number;
-    passed: boolean;
-    htmlCorrect: number;
-    htmlTotal: number;
-    cssCorrect: number;
-    cssTotal: number;
-    jsCorrect: number;
-    jsTotal: number;
-    submittedAt: string;
-  } | null;
+  latestAttempt: WebDevAttemptSummary | null;
+  attemptsHistory: WebDevAttemptSummary[];
+  activeAttempt: WebDevActiveAttemptSummary | null;
   certificate: WebDevCertificate | null;
   canEditEnrollment: boolean;
 }
@@ -89,9 +110,11 @@ export interface WebDevCourseOverview {
     requirements: string[];
     passingScore: number;
     totalQuestions: number;
+    durationMinutes: number;
   };
   modules: WebDevModuleOutline[];
   totalTopics: number;
+  questionBankCount: number;
   studentProgress: WebDevProgress | null;
 }
 
@@ -137,7 +160,14 @@ export interface WebDevExamStartResponse {
   courseTitle: string;
   totalQuestions: number;
   passingScore: number;
+  durationMinutes: number;
   startedAt: string;
+  deadlineAt: string;
+  serverNow: string;
+  remainingSeconds: number;
+  savedAnswers?: Record<string, number>;
+  markedForReview?: string[];
+  resumed?: boolean;
   questions: WebDevExamQuestion[];
 }
 
@@ -145,9 +175,14 @@ export interface WebDevExamResult {
   attemptId: string;
   totalQuestions: number;
   correctCount: number;
+  incorrectCount: number;
+  unansweredCount: number;
   scorePercent: number;
   passingScore: number;
   passed: boolean;
+  autoSubmitted: boolean;
+  status: 'submitted' | 'expired';
+  startedAt?: string;
   submittedAt?: string;
   sectionScores: {
     html: { correct: number; total: number };
@@ -156,6 +191,21 @@ export interface WebDevExamResult {
   };
   certificate: WebDevCertificate | null;
 }
+
+export type WebDevActiveExamResponse =
+  | { expired: true; result: WebDevExamResult }
+  | { expired: false; exam: WebDevExamStartResponse }
+  | null;
+
+export type WebDevExamProgressSaveResponse =
+  | { expired: true; result: WebDevExamResult }
+  | {
+      expired: false;
+      savedAt: string;
+      serverNow: string;
+      remainingSeconds: number;
+      answeredCount: number;
+    };
 
 export interface EnrollmentFormPayload {
   fullName: string;
@@ -253,12 +303,28 @@ export const webdevService = {
       { method: 'POST', body: JSON.stringify({ noteId, completed }) },
       true
     ),
+  getActiveExam: () =>
+    requestJson<WebDevActiveExamResponse>('/api/webdev/exam/active', {}, true),
   startExam: () =>
     requestJson<WebDevExamStartResponse>('/api/webdev/exam/start', { method: 'POST' }, true),
-  submitExam: (attemptId: string, answers: Record<string, number>) =>
+  saveExamProgress: (
+    attemptId: string,
+    answers: Record<string, number>,
+    markedForReview: string[]
+  ) =>
+    requestJson<WebDevExamProgressSaveResponse>(
+      '/api/webdev/exam/progress',
+      { method: 'PUT', body: JSON.stringify({ attemptId, answers, markedForReview }) },
+      true
+    ),
+  submitExam: (
+    attemptId: string,
+    answers: Record<string, number>,
+    autoSubmitted = false
+  ) =>
     requestJson<WebDevExamResult>(
       '/api/webdev/exam/submit',
-      { method: 'POST', body: JSON.stringify({ attemptId, answers }) },
+      { method: 'POST', body: JSON.stringify({ attemptId, answers, autoSubmitted }) },
       true
     ),
   getResult: (attemptId: string) =>

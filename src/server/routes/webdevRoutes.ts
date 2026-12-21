@@ -62,9 +62,16 @@ const noteProgressSchema = z.object({
   completed: z.boolean(),
 });
 
+const progressExamSchema = z.object({
+  attemptId: z.string().trim().min(5).max(64),
+  answers: z.record(z.string(), z.number().int().min(0).max(3)).default({}),
+  markedForReview: z.array(z.string().trim().min(1).max(64)).max(150).optional(),
+});
+
 const submitExamSchema = z.object({
   attemptId: z.string().trim().min(5).max(64),
-  answers: z.record(z.string(), z.number().int().min(0).max(3)),
+  answers: z.record(z.string(), z.number().int().min(0).max(3)).default({}),
+  autoSubmitted: z.boolean().optional(),
 });
 
 function sendError(res: Response, err: any, fallback = 'Request failed.'): void {
@@ -179,7 +186,16 @@ webdevRouter.get('/webdev/progress', requireStudentAuth, async (req: StudentAuth
   }
 });
 
-// ---------- Final Examination (100 MCQs, Server-Side Grading Only) ----------
+// ---------- Final Examination (Randomized 100 MCQs, 90 min, Server-Side Grading Only) ----------
+webdevRouter.get('/webdev/exam/active', requireStudentAuth, async (req: StudentAuthenticatedRequest, res: Response) => {
+  try {
+    const data = await webdevRepository.getActiveExam(req.studentUser!.uid);
+    res.json({ success: true, data });
+  } catch (err) {
+    sendError(res, err, 'Unable to check active examination.');
+  }
+});
+
 webdevRouter.post('/webdev/exam/start', requireStudentAuth, async (req: StudentAuthenticatedRequest, res: Response) => {
   try {
     const data = await webdevRepository.startExam(req.studentUser!.uid);
@@ -189,13 +205,36 @@ webdevRouter.post('/webdev/exam/start', requireStudentAuth, async (req: StudentA
   }
 });
 
+webdevRouter.put('/webdev/exam/progress', requireStudentAuth, async (req: StudentAuthenticatedRequest, res: Response) => {
+  try {
+    const parsed = progressExamSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        error: 'Invalid exam progress payload.',
+      });
+      return;
+    }
+
+    const data = await webdevRepository.saveExamProgress(
+      req.studentUser!.uid,
+      parsed.data.attemptId,
+      parsed.data.answers,
+      parsed.data.markedForReview
+    );
+    res.json({ success: true, data });
+  } catch (err) {
+    sendError(res, err, 'Unable to save examination progress.');
+  }
+});
+
 webdevRouter.post('/webdev/exam/submit', requireStudentAuth, async (req: StudentAuthenticatedRequest, res: Response) => {
   try {
     const parsed = submitExamSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
         success: false,
-        error: 'Invalid exam submission payload. Please answer all 100 questions.',
+        error: 'Invalid exam submission payload.',
       });
       return;
     }
@@ -203,7 +242,8 @@ webdevRouter.post('/webdev/exam/submit', requireStudentAuth, async (req: Student
     const result = await webdevRepository.submitExam(
       req.studentUser!.uid,
       parsed.data.attemptId,
-      parsed.data.answers
+      parsed.data.answers,
+      { autoSubmitted: parsed.data.autoSubmitted }
     );
     res.json({ success: true, data: result });
   } catch (err) {

@@ -21,6 +21,7 @@ import {
   Braces,
   Sparkles,
   RotateCcw,
+  Clock,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/Toast';
@@ -35,7 +36,7 @@ import {
 } from '../services/webdevService';
 import { buildPublicVerifyUrl } from '../config/siteConfig';
 import { WebDevEnrollmentModal } from '../components/webdev/WebDevEnrollmentModal';
-import { WebDevExamView } from '../components/webdev/WebDevExamView';
+import { WebDevExamView, clearExamBackup } from '../components/webdev/WebDevExamView';
 
 interface WebDevCoursePageProps {
   onNavigate: (route: string) => void;
@@ -232,18 +233,65 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
     }
   };
 
-  const handleSubmitExam = async (answers: Record<string, number>) => {
+  const handleResumeExam = async () => {
+    if (!isAuthenticated || !firebaseUser) {
+      onNavigate('#/login');
+      return;
+    }
+    setExamLoading(true);
+    setExamError('');
+    try {
+      const res = await webdevService.getActiveExam();
+      if (!res) {
+        await loadCourseAndProgress();
+        toast('No Active Exam', 'Your previous attempt is no longer active. You can start a new attempt.', 'info');
+        return;
+      }
+      if (res.expired === true && 'result' in res) {
+        setExamResult(res.result);
+        setExamData(null);
+        await loadCourseAndProgress();
+        setView('result');
+        toast('Exam Time Expired', 'Your active exam time elapsed and was automatically submitted.', 'info');
+        return;
+      }
+      if ('exam' in res && res.exam) {
+        setExamData(res.exam);
+        setView('exam');
+        window.scrollTo(0, 0);
+      }
+    } catch (err: any) {
+      toast('Resume Error', err?.message || 'Unable to resume active examination.', 'error');
+    } finally {
+      setExamLoading(false);
+    }
+  };
+
+  const handleAutoExpired = async (result: WebDevExamResult) => {
+    setExamResult(result);
+    setExamData(null);
+    await loadCourseAndProgress();
+    setView('result');
+    window.scrollTo(0, 0);
+    toast('Exam Auto-Submitted', 'Your 90-minute exam timer expired and your saved answers were graded.', 'info');
+  };
+
+  const handleSubmitExam = async (answers: Record<string, number>, autoSubmitted = false) => {
     if (!examData) return;
     setExamSubmitting(true);
     setExamError('');
     try {
-      const result = await webdevService.submitExam(examData.attemptId, answers);
+      const result = await webdevService.submitExam(examData.attemptId, answers, autoSubmitted);
+      clearExamBackup(examData.attemptId);
       setExamResult(result);
+      setExamData(null);
       await loadCourseAndProgress();
       setView('result');
       window.scrollTo(0, 0);
       if (result.passed) {
         toast('Congratulations!', 'You passed the exam and unlocked your certificate.', 'success');
+      } else if (result.autoSubmitted) {
+        toast('Exam Auto-Submitted', 'Time expired and your answers have been evaluated.', 'info');
       }
       return result;
     } catch (err: any) {
@@ -379,15 +427,27 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
                   </button>
 
                   {progress?.enrolled && (
-                    <button
-                      type="button"
-                      onClick={() => void handleStartExam()}
-                      disabled={examLoading}
-                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-sm font-bold transition"
-                    >
-                      {examLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                      Take 100-Q Final Exam
-                    </button>
+                    progress.activeAttempt ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleResumeExam()}
+                        disabled={examLoading}
+                        className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-sm font-bold transition"
+                      >
+                        {examLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Clock className="w-4 h-4" />}
+                        Resume Active Exam ({Math.max(1, Math.ceil(progress.activeAttempt.remainingSeconds / 60))}m left)
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void handleStartExam()}
+                        disabled={examLoading}
+                        className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-sm font-bold transition"
+                      >
+                        {examLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                        Take 100-Q Final Exam ({course.durationMinutes || 90} min)
+                      </button>
+                    )
                   )}
 
                   {progress?.certificate && (
@@ -623,15 +683,27 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
                   <Edit3 className="w-3.5 h-3.5" /> Edit Name/Details
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => void handleStartExam()}
-                disabled={examLoading}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
-              >
-                {examLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                Final Exam (100 MCQs)
-              </button>
+              {progress?.activeAttempt ? (
+                <button
+                  type="button"
+                  onClick={() => void handleResumeExam()}
+                  disabled={examLoading}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold"
+                >
+                  {examLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Clock className="w-3.5 h-3.5" />}
+                  Resume Exam ({Math.max(1, Math.ceil(progress.activeAttempt.remainingSeconds / 60))}m left)
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void handleStartExam()}
+                  disabled={examLoading}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+                >
+                  {examLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                  Final Exam (100 MCQs · 90m)
+                </button>
+              )}
             </div>
           </div>
 
@@ -864,8 +936,12 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
           exam={examData}
           submitting={examSubmitting}
           error={examError}
-          onExit={() => setView('learn')}
+          onExit={() => {
+            void loadCourseAndProgress();
+            setView('learn');
+          }}
           onSubmit={handleSubmitExam}
+          onAutoExpired={handleAutoExpired}
         />
       )}
 
@@ -883,6 +959,11 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
           </div>
 
           <div className="space-y-2">
+            {examResult.autoSubmitted && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-xs font-bold">
+                <Clock className="w-3.5 h-3.5" /> Auto-Submitted When Time Expired
+              </span>
+            )}
             <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
               {examResult.passed
                 ? 'Congratulations! You Passed!'
@@ -891,7 +972,7 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
             <p className="text-sm text-slate-600 dark:text-slate-400 max-w-xl mx-auto">
               {examResult.passed
                 ? 'Congratulations! You have successfully completed the Web Development Course. Your official A4 certificate is ready to download and verify online.'
-                : `You scored ${examResult.scorePercent}%, which is below the ${examResult.passingScore}% passing requirement. Review the study notes and retake the exam whenever you are ready.`}
+                : `You scored ${examResult.scorePercent}%, which is below the ${examResult.passingScore}% passing requirement. Review the study notes and retake the exam with a fresh randomized paper whenever you are ready.`}
             </p>
           </div>
 
@@ -901,10 +982,31 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
               <p className={`text-2xl font-black font-mono ${examResult.passed ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
                 {examResult.scorePercent}%
               </p>
-              <span className="text-[11px] text-slate-500">
-                {examResult.correctCount}/{examResult.totalQuestions} correct
+              <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                {examResult.passed ? 'PASS' : 'FAIL'} · {examResult.correctCount}/{examResult.totalQuestions}
               </span>
             </div>
+            <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800">
+              <span className="text-[11px] font-bold uppercase text-emerald-700 dark:text-emerald-400">Correct</span>
+              <p className="text-2xl font-black font-mono text-emerald-700 dark:text-emerald-300">
+                {examResult.correctCount}
+              </p>
+            </div>
+            <div className="p-4 rounded-2xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-800">
+              <span className="text-[11px] font-bold uppercase text-rose-700 dark:text-rose-400">Incorrect</span>
+              <p className="text-2xl font-black font-mono text-rose-700 dark:text-rose-300">
+                {examResult.incorrectCount}
+              </p>
+            </div>
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700">
+              <span className="text-[11px] font-bold uppercase text-slate-500">Unanswered</span>
+              <p className="text-2xl font-black font-mono text-slate-700 dark:text-slate-200">
+                {examResult.unansweredCount}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3 text-left">
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700">
               <span className="text-[11px] font-bold uppercase text-orange-600 dark:text-orange-400">HTML</span>
               <p className="text-xl font-black font-mono text-slate-900 dark:text-white">
