@@ -16,6 +16,7 @@ import {
 } from '../data/webdevCourseData';
 import {
   buildVerificationUrl,
+  deleteCachedCertificatePdf,
   formatCompletionDate,
   generateAndPersistCertificatePdf,
   generateUniqueCertificateId,
@@ -611,6 +612,9 @@ class WebDevRepository {
       passingScore: WEBDEV_COURSE.passingScore,
       totalQuestions: WEBDEV_COURSE.totalQuestions,
       durationMinutes: WEBDEV_COURSE.durationMinutes,
+      examFeeInr: WEBDEV_EXAM_CONFIG.examFeeInr,
+      examFeePaise: WEBDEV_EXAM_CONFIG.examFeePaise,
+      currency: WEBDEV_EXAM_CONFIG.currency,
     };
 
     let modules = WEBDEV_MODULES.map((m) => {
@@ -647,6 +651,9 @@ class WebDevRepository {
           passingScore: Number(row.passing_score),
           totalQuestions: Number(row.total_questions),
           durationMinutes: Number(row.duration_minutes || WEBDEV_EXAM_CONFIG.durationMinutes),
+          examFeeInr: WEBDEV_EXAM_CONFIG.examFeeInr,
+          examFeePaise: WEBDEV_EXAM_CONFIG.examFeePaise,
+          currency: WEBDEV_EXAM_CONFIG.currency,
         };
       }
 
@@ -1221,7 +1228,7 @@ class WebDevRepository {
     };
   }
 
-  async startExam(userId: string) {
+  async startExam(userId: string, paymentOrderId?: string) {
     assertMysqlAvailable();
 
     const txResult = await withMysqlTransaction(async (conn) => {
@@ -1330,6 +1337,80 @@ class WebDevRepository {
         }
       }
 
+      // STRICT PAYMENT GATE: A new examination attempt ALWAYS requires an unused verified ₹49 payment
+      let paymentRow: RowDataPacket | undefined;
+      if (paymentOrderId && paymentOrderId.trim()) {
+        const [specificPayRows] = await conn.execute<RowDataPacket[]>(
+          `SELECT * FROM webdev_exam_payments
+           WHERE razorpay_order_id = ?
+           LIMIT 1 FOR UPDATE`,
+          [paymentOrderId.trim()]
+        );
+        paymentRow = specificPayRows[0];
+        if (!paymentRow) {
+          const err = new Error('Examination payment record not found. Please pay ₹49 to start the exam.') as Error & {
+            statusCode?: number;
+            code?: string;
+          };
+          err.statusCode = 402;
+          err.code = 'PAYMENT_REQUIRED';
+          throw err;
+        }
+        if (String(paymentRow.user_id) !== userId || String(paymentRow.course_id) !== WEBDEV_COURSE_ID) {
+          const err = new Error('This payment does not belong to your account.') as Error & {
+            statusCode?: number;
+            code?: string;
+          };
+          err.statusCode = 403;
+          err.code = 'PAYMENT_OWNERSHIP_MISMATCH';
+          throw err;
+        }
+        if (paymentRow.exam_attempt_id || String(paymentRow.payment_status) === 'consumed') {
+          const err = new Error('This payment has already been used for an examination attempt. Please pay ₹49 for a new attempt.') as Error & {
+            statusCode?: number;
+            code?: string;
+          };
+          err.statusCode = 402;
+          err.code = 'PAYMENT_ALREADY_USED';
+          throw err;
+        }
+        if (
+          String(paymentRow.payment_status) !== 'verified' ||
+          Number(paymentRow.amount_paise) !== WEBDEV_EXAM_CONFIG.examFeePaise ||
+          String(paymentRow.currency).toUpperCase() !== WEBDEV_EXAM_CONFIG.currency
+        ) {
+          const err = new Error('Payment is not verified for ₹49 INR. Please complete payment verification before starting.') as Error & {
+            statusCode?: number;
+            code?: string;
+          };
+          err.statusCode = 402;
+          err.code = 'PAYMENT_NOT_VERIFIED';
+          throw err;
+        }
+      } else {
+        const [availablePayRows] = await conn.execute<RowDataPacket[]>(
+          `SELECT * FROM webdev_exam_payments
+           WHERE user_id = ?
+             AND course_id = ?
+             AND payment_status = 'verified'
+             AND exam_attempt_id IS NULL
+             AND amount_paise = ?
+             AND currency = ?
+           ORDER BY verified_at ASC, id ASC
+           LIMIT 1 FOR UPDATE`,
+          [userId, WEBDEV_COURSE_ID, WEBDEV_EXAM_CONFIG.examFeePaise, WEBDEV_EXAM_CONFIG.currency]
+        );
+        paymentRow = availablePayRows[0];
+        if (!paymentRow) {
+          const err = new Error(
+            'A verified ₹49 examination payment is required before starting a new final examination attempt.'
+          ) as Error & { statusCode?: number; code?: string };
+          err.statusCode = 402;
+          err.code = 'PAYMENT_REQUIRED';
+          throw err;
+        }
+      }
+
       // Generate brand-new randomized paper: 35 HTML + 35 CSS + 30 JS, shuffled order + shuffled options
       const selectedHtml = shuffleArray(htmlPool)
         .slice(0, WEBDEV_EXAM_CONFIG.htmlCount)
@@ -1386,6 +1467,28 @@ class WebDevRepository {
           deadlineAt,
         ]
       );
+
+      // Atomically bind this single verified payment to the newly created exam attempt (one payment = one attempt!)
+      const [bindRes] = await conn.execute<ResultSetHeader>(
+        `UPDATE webdev_exam_payments
+         SET exam_attempt_id = ?,
+             payment_status = 'consumed',
+             consumed_at = CURRENT_TIMESTAMP,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = ?
+           AND payment_status = 'verified'
+           AND exam_attempt_id IS NULL`,
+        [attemptId, paymentRow.id]
+      );
+      if (bindRes.affectedRows !== 1) {
+        const err = new Error('This payment was already consumed by another examination attempt.') as Error & {
+          statusCode?: number;
+          code?: string;
+        };
+        err.statusCode = 409;
+        err.code = 'PAYMENT_ALREADY_USED';
+        throw err;
+      }
 
       const questions = buildPublicQuestions(qRows, orderedIds, optionMap);
 
@@ -1778,6 +1881,304 @@ class WebDevRepository {
       revokedAt: r.revoked_at ? toIsoString(r.revoked_at) : null,
       revokedReason: r.revoked_reason ? String(r.revoked_reason) : null,
     };
+  }
+
+  async listAdminEnrollments(search?: string) {
+    assertMysqlAvailable();
+    const q = (search || '').trim();
+    const params: unknown[] = [WEBDEV_COURSE_ID];
+    let sql = `
+      SELECT
+        e.id,
+        e.user_id,
+        e.full_name,
+        e.email,
+        e.phone,
+        e.country,
+        e.state,
+        e.city,
+        e.college_name,
+        e.completed_note_ids_json,
+        e.status,
+        e.enrolled_at,
+        e.completed_at,
+        (
+          SELECT COUNT(*)
+          FROM webdev_exam_attempts a
+          WHERE a.enrollment_id = e.id OR (a.user_id = e.user_id AND a.course_id = e.course_id)
+        ) AS attempts_count,
+        c.certificate_id,
+        c.status AS certificate_status,
+        c.score_percent AS certificate_score
+      FROM webdev_enrollments e
+      LEFT JOIN webdev_certificates c
+        ON c.user_id = e.user_id AND c.course_id = e.course_id
+      WHERE e.course_id = ?`;
+    if (q) {
+      sql += ` AND (e.full_name LIKE ? OR e.email LIKE ? OR e.city LIKE ? OR COALESCE(e.college_name, '') LIKE ? OR COALESCE(c.certificate_id, '') LIKE ?)`;
+      const like = `%${q}%`;
+      params.push(like, like, like, like, like);
+    }
+    sql += ' ORDER BY e.enrolled_at DESC LIMIT 200';
+
+    const rows = await executeQuery<RowDataPacket[]>(sql, params);
+    return rows.map((r) => {
+      const completedNotes = parseJsonArray<string>(r.completed_note_ids_json);
+      return {
+        id: Number(r.id),
+        userId: String(r.user_id),
+        fullName: String(r.full_name),
+        email: String(r.email),
+        phone: r.phone ? String(r.phone) : null,
+        country: String(r.country || ''),
+        state: String(r.state || ''),
+        city: String(r.city || ''),
+        collegeName: r.college_name ? String(r.college_name) : null,
+        completedTopicsCount: completedNotes.length,
+        attemptsCount: Number(r.attempts_count || 0),
+        status: String(r.status) as 'enrolled' | 'in_progress' | 'completed',
+        certificateId: r.certificate_id ? String(r.certificate_id) : null,
+        certificateStatus: r.certificate_status ? (String(r.certificate_status) as 'valid' | 'revoked') : null,
+        certificateScore: r.certificate_score !== null && r.certificate_score !== undefined ? Number(r.certificate_score) : null,
+        enrolledAt: toIsoString(r.enrolled_at),
+        completedAt: r.completed_at ? toIsoString(r.completed_at) : null,
+      };
+    });
+  }
+
+  async updateAdminEnrollment(
+    enrollmentId: number,
+    input: {
+      fullName: string;
+      email?: string;
+      phone?: string;
+      country?: string;
+      state?: string;
+      city?: string;
+      collegeName?: string;
+      syncCertificateName?: boolean;
+    }
+  ) {
+    assertMysqlAvailable();
+    const cleanName = input.fullName.trim();
+    if (cleanName.length < 2) {
+      const err = new Error('Student full name must be at least 2 characters.') as Error & { statusCode?: number };
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const txResult = await withMysqlTransaction(async (conn) => {
+      const [rows] = await conn.execute<RowDataPacket[]>(
+        'SELECT * FROM webdev_enrollments WHERE id = ? AND course_id = ? LIMIT 1 FOR UPDATE',
+        [enrollmentId, WEBDEV_COURSE_ID]
+      );
+      const current = rows[0];
+      if (!current) {
+        const err = new Error('Registered student enrollment not found.') as Error & { statusCode?: number };
+        err.statusCode = 404;
+        throw err;
+      }
+
+      const nextEmail = input.email !== undefined ? input.email.trim().toLowerCase() : String(current.email);
+      const nextPhone = input.phone !== undefined ? (input.phone.trim() || null) : (current.phone ? String(current.phone) : null);
+      const nextCountry = input.country !== undefined ? (input.country.trim() || String(current.country)) : String(current.country);
+      const nextState = input.state !== undefined ? (input.state.trim() || String(current.state)) : String(current.state);
+      const nextCity = input.city !== undefined ? (input.city.trim() || String(current.city)) : String(current.city);
+      const nextCollege =
+        input.collegeName !== undefined ? (input.collegeName.trim() || null) : (current.college_name ? String(current.college_name) : null);
+
+      await conn.execute(
+        `UPDATE webdev_enrollments
+         SET full_name = ?,
+             email = ?,
+             phone = ?,
+             country = ?,
+             state = ?,
+             city = ?,
+             college_name = ?,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = ?`,
+        [cleanName, nextEmail, nextPhone, nextCountry, nextState, nextCity, nextCollege, enrollmentId]
+      );
+
+      let updatedCert: RowDataPacket | null = null;
+      if (input.syncCertificateName !== false) {
+        const [certRows] = await conn.execute<RowDataPacket[]>(
+          'SELECT certificate_id, completion_date FROM webdev_certificates WHERE user_id = ? AND course_id = ? LIMIT 1 FOR UPDATE',
+          [current.user_id, WEBDEV_COURSE_ID]
+        );
+        if (certRows[0]) {
+          await conn.execute(
+            `UPDATE webdev_certificates
+             SET student_name = ?,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE certificate_id = ?`,
+            [cleanName, certRows[0].certificate_id]
+          );
+          updatedCert = certRows[0];
+        }
+      }
+
+      return {
+        enrollmentId,
+        userId: String(current.user_id),
+        fullName: cleanName,
+        email: nextEmail,
+        phone: nextPhone,
+        country: nextCountry,
+        state: nextState,
+        city: nextCity,
+        collegeName: nextCollege,
+        updatedCertificateId: updatedCert ? String(updatedCert.certificate_id) : null,
+        completionDate: updatedCert ? toIsoDate(updatedCert.completion_date) : null,
+      };
+    });
+
+    if (txResult.updatedCertificateId && txResult.completionDate) {
+      try {
+        await generateAndPersistCertificatePdf({
+          certificateId: txResult.updatedCertificateId,
+          studentName: txResult.fullName,
+          completionDate: txResult.completionDate,
+          verificationUrl: buildVerificationUrl(txResult.updatedCertificateId),
+        });
+      } catch {
+        deleteCachedCertificatePdf(txResult.updatedCertificateId);
+      }
+    }
+
+    return txResult;
+  }
+
+  async deleteAdminEnrollment(enrollmentId: number) {
+    assertMysqlAvailable();
+    const removed = await withMysqlTransaction(async (conn) => {
+      const [rows] = await conn.execute<RowDataPacket[]>(
+        'SELECT id, user_id, full_name, email FROM webdev_enrollments WHERE id = ? AND course_id = ? LIMIT 1 FOR UPDATE',
+        [enrollmentId, WEBDEV_COURSE_ID]
+      );
+      const current = rows[0];
+      if (!current) {
+        const err = new Error('Registered student enrollment not found.') as Error & { statusCode?: number };
+        err.statusCode = 404;
+        throw err;
+      }
+
+      const [certs] = await conn.execute<RowDataPacket[]>(
+        'SELECT certificate_id FROM webdev_certificates WHERE enrollment_id = ? OR (user_id = ? AND course_id = ?)',
+        [enrollmentId, current.user_id, WEBDEV_COURSE_ID]
+      );
+      const certIds = certs.map((c) => String(c.certificate_id));
+
+      // Remove certificates first
+      if (certIds.length > 0) {
+        await conn.execute(
+          'DELETE FROM webdev_certificates WHERE enrollment_id = ? OR (user_id = ? AND course_id = ?)',
+          [enrollmentId, current.user_id, WEBDEV_COURSE_ID]
+        );
+      }
+
+      // Remove exam attempts (cascades exam answers; webdev_exam_payments.exam_attempt_id is ON DELETE SET NULL)
+      await conn.execute(
+        'DELETE FROM webdev_exam_attempts WHERE enrollment_id = ? OR (user_id = ? AND course_id = ?)',
+        [enrollmentId, current.user_id, WEBDEV_COURSE_ID]
+      );
+
+      // Remove enrollment record
+      await conn.execute(
+        'DELETE FROM webdev_enrollments WHERE id = ? AND course_id = ?',
+        [enrollmentId, WEBDEV_COURSE_ID]
+      );
+
+      return {
+        id: Number(current.id),
+        userId: String(current.user_id),
+        fullName: String(current.full_name),
+        email: String(current.email),
+        deletedCertificates: certIds,
+      };
+    });
+
+    for (const certId of removed.deletedCertificates) {
+      deleteCachedCertificatePdf(certId);
+    }
+
+    return removed;
+  }
+
+  async updateCertificateStudentName(
+    certificateIdRaw: string,
+    studentNameRaw: string,
+    syncEnrollmentName = true
+  ) {
+    assertMysqlAvailable();
+    const certificateId = certificateIdRaw.trim().toUpperCase();
+    const cleanName = studentNameRaw.trim();
+    if (cleanName.length < 2) {
+      const err = new Error('Student name must be at least 2 characters.') as Error & { statusCode?: number };
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const updated = await withMysqlTransaction(async (conn) => {
+      const [rows] = await conn.execute<RowDataPacket[]>(
+        'SELECT * FROM webdev_certificates WHERE certificate_id = ? LIMIT 1 FOR UPDATE',
+        [certificateId]
+      );
+      const cert = rows[0];
+      if (!cert) {
+        const err = new Error('Certificate not found.') as Error & { statusCode?: number };
+        err.statusCode = 404;
+        throw err;
+      }
+
+      await conn.execute(
+        `UPDATE webdev_certificates
+         SET student_name = ?,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE certificate_id = ?`,
+        [cleanName, certificateId]
+      );
+
+      if (syncEnrollmentName) {
+        await conn.execute(
+          `UPDATE webdev_enrollments
+           SET full_name = ?,
+               updated_at = CURRENT_TIMESTAMP
+           WHERE (id = ? OR (user_id = ? AND course_id = ?))`,
+          [cleanName, cert.enrollment_id || 0, cert.user_id, WEBDEV_COURSE_ID]
+        );
+      }
+
+      return {
+        certificateId,
+        studentName: cleanName,
+        courseTitle: String(cert.course_title),
+        scorePercent: Number(cert.score_percent),
+        completionDate: toIsoDate(cert.completion_date),
+        issuedAt: toIsoString(cert.issued_at),
+        verificationUrl: normalizeVerificationUrl(
+          cert.verification_url ? String(cert.verification_url) : '',
+          certificateId
+        ),
+        status: cert.status === 'revoked' ? ('revoked' as const) : ('valid' as const),
+        revokedAt: cert.revoked_at ? toIsoString(cert.revoked_at) : null,
+        revokedReason: cert.revoked_reason ? String(cert.revoked_reason) : null,
+      };
+    });
+
+    try {
+      await generateAndPersistCertificatePdf({
+        certificateId: updated.certificateId,
+        studentName: updated.studentName,
+        completionDate: updated.completionDate,
+        verificationUrl: buildVerificationUrl(updated.certificateId),
+      });
+    } catch {
+      deleteCachedCertificatePdf(updated.certificateId);
+    }
+
+    return updated;
   }
 }
 

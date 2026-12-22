@@ -331,6 +331,257 @@ export const cmsRepository = {
     writeLocalPreviewStore(store);
   },
 
+  async listAdminAccounts(): Promise<AdminUserRecord[]> {
+    if (useMysql()) {
+      const rows = await executeQuery<RowDataPacket[]>(
+        `SELECT id, email, name, role, is_active, last_login_at, created_at
+         FROM admin_users
+         ORDER BY created_at ASC, id ASC`
+      );
+      return rows.map((row) => ({
+        id: Number(row.id),
+        email: String(row.email),
+        name: String(row.name),
+        role: row.role as AdminRole,
+        isActive: Boolean(row.is_active),
+        lastLoginAt: row.last_login_at ? new Date(row.last_login_at).toISOString() : null,
+        createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
+      }));
+    }
+
+    const store = readLocalPreviewStore();
+    return store.admins.map((a) => ({
+      id: a.id,
+      email: a.email,
+      name: a.name,
+      role: a.role,
+      isActive: a.isActive,
+      lastLoginAt: a.lastLoginAt,
+      createdAt: a.createdAt,
+    }));
+  },
+
+  async createAdminAccount(params: {
+    name: string;
+    email: string;
+    password: string;
+    role: AdminRole;
+  }): Promise<AdminUserRecord> {
+    const cleanEmail = params.email.trim().toLowerCase();
+    const cleanName = params.name.trim();
+    const hash = await bcrypt.hash(params.password, 12);
+
+    if (useMysql()) {
+      const existing = await executeQuery<RowDataPacket[]>(
+        'SELECT id FROM admin_users WHERE email = ? LIMIT 1',
+        [cleanEmail]
+      );
+      if (existing[0]) {
+        const err = new Error('An admin account with this email already exists.') as Error & { statusCode?: number };
+        err.statusCode = 409;
+        throw err;
+      }
+
+      const res = await executeMutation(
+        `INSERT INTO admin_users (email, name, password_hash, role, is_active)
+         VALUES (?, ?, ?, ?, 1)`,
+        [cleanEmail, cleanName, hash, params.role]
+      );
+      return {
+        id: Number(res.insertId),
+        email: cleanEmail,
+        name: cleanName,
+        role: params.role,
+        isActive: true,
+        lastLoginAt: null,
+        createdAt: new Date().toISOString(),
+      };
+    }
+
+    const store = readLocalPreviewStore();
+    if (store.admins.some((a) => a.email === cleanEmail)) {
+      const err = new Error('An admin account with this email already exists.') as Error & { statusCode?: number };
+      err.statusCode = 409;
+      throw err;
+    }
+    const nextId = store.admins.reduce((max, a) => Math.max(max, a.id), 0) + 1;
+    const createdAt = new Date().toISOString();
+    const newAdmin = {
+      id: nextId,
+      email: cleanEmail,
+      name: cleanName,
+      passwordHash: hash,
+      role: params.role,
+      isActive: true,
+      lastLoginAt: null,
+      createdAt,
+    };
+    store.admins.push(newAdmin);
+    writeLocalPreviewStore(store);
+    return {
+      id: newAdmin.id,
+      email: newAdmin.email,
+      name: newAdmin.name,
+      role: newAdmin.role,
+      isActive: newAdmin.isActive,
+      lastLoginAt: newAdmin.lastLoginAt,
+      createdAt: newAdmin.createdAt,
+    };
+  },
+
+  async updateAdminAccount(params: {
+    targetAdminId: number;
+    actorAdminId: number;
+    name?: string;
+    role?: AdminRole;
+    isActive?: boolean;
+    newPassword?: string;
+  }): Promise<AdminUserRecord> {
+    if (params.targetAdminId === params.actorAdminId) {
+      if (params.isActive === false) {
+        const err = new Error('You cannot deactivate your own active Super Admin account.') as Error & { statusCode?: number };
+        err.statusCode = 400;
+        throw err;
+      }
+      if (params.role && params.role !== 'super_admin') {
+        const err = new Error('You cannot remove your own Super Admin role.') as Error & { statusCode?: number };
+        err.statusCode = 400;
+        throw err;
+      }
+    }
+
+    if (useMysql()) {
+      const rows = await executeQuery<RowDataPacket[]>(
+        'SELECT id, email, name, role, is_active, last_login_at, created_at FROM admin_users WHERE id = ? LIMIT 1',
+        [params.targetAdminId]
+      );
+      const current = rows[0];
+      if (!current) {
+        const err = new Error('Admin account not found.') as Error & { statusCode?: number };
+        err.statusCode = 404;
+        throw err;
+      }
+
+      const nextRole = params.role || (current.role as AdminRole);
+      const nextActive = params.isActive !== undefined ? params.isActive : Boolean(current.is_active);
+      const nextName = params.name !== undefined ? params.name.trim() : String(current.name);
+
+      if (current.role === 'super_admin' && Boolean(current.is_active) && (nextRole !== 'super_admin' || !nextActive)) {
+        const [cntRows] = await executeQuery<RowDataPacket[]>(
+          "SELECT COUNT(*) AS cnt FROM admin_users WHERE role = 'super_admin' AND is_active = 1"
+        );
+        if (Number(cntRows?.cnt || 0) <= 1) {
+          const err = new Error('Cannot deactivate or demote the last active Super Admin.') as Error & { statusCode?: number };
+          err.statusCode = 400;
+          throw err;
+        }
+      }
+
+      if (params.newPassword) {
+        const nextHash = await bcrypt.hash(params.newPassword, 12);
+        await executeMutation(
+          `UPDATE admin_users
+           SET name = ?, role = ?, is_active = ?, password_hash = ?, updated_at = CURRENT_TIMESTAMP
+           WHERE id = ?`,
+          [nextName, nextRole, nextActive ? 1 : 0, nextHash, params.targetAdminId]
+        );
+      } else {
+        await executeMutation(
+          `UPDATE admin_users
+           SET name = ?, role = ?, is_active = ?, updated_at = CURRENT_TIMESTAMP
+           WHERE id = ?`,
+          [nextName, nextRole, nextActive ? 1 : 0, params.targetAdminId]
+        );
+      }
+
+      if (!nextActive || params.newPassword) {
+        await executeMutation('DELETE FROM admin_sessions WHERE admin_id = ?', [params.targetAdminId]);
+      }
+
+      return {
+        id: Number(current.id),
+        email: String(current.email),
+        name: nextName,
+        role: nextRole,
+        isActive: nextActive,
+        lastLoginAt: current.last_login_at ? new Date(current.last_login_at).toISOString() : null,
+        createdAt: current.created_at ? new Date(current.created_at).toISOString() : new Date().toISOString(),
+      };
+    }
+
+    const store = readLocalPreviewStore();
+    const target = store.admins.find((a) => a.id === params.targetAdminId);
+    if (!target) {
+      const err = new Error('Admin account not found.') as Error & { statusCode?: number };
+      err.statusCode = 404;
+      throw err;
+    }
+    if (params.name !== undefined) target.name = params.name.trim();
+    if (params.role !== undefined) target.role = params.role;
+    if (params.isActive !== undefined) target.isActive = params.isActive;
+    if (params.newPassword) target.passwordHash = await bcrypt.hash(params.newPassword, 12);
+    if (!target.isActive || params.newPassword) {
+      store.sessions = store.sessions.filter((s) => s.adminId !== target.id);
+    }
+    writeLocalPreviewStore(store);
+    return {
+      id: target.id,
+      email: target.email,
+      name: target.name,
+      role: target.role,
+      isActive: target.isActive,
+      lastLoginAt: target.lastLoginAt,
+      createdAt: target.createdAt,
+    };
+  },
+
+  async deleteAdminAccount(params: { targetAdminId: number; actorAdminId: number }): Promise<{ id: number; email: string }> {
+    if (params.targetAdminId === params.actorAdminId) {
+      const err = new Error('You cannot delete your own currently signed-in admin account.') as Error & { statusCode?: number };
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (useMysql()) {
+      const rows = await executeQuery<RowDataPacket[]>(
+        'SELECT id, email, role, is_active FROM admin_users WHERE id = ? LIMIT 1',
+        [params.targetAdminId]
+      );
+      const current = rows[0];
+      if (!current) {
+        const err = new Error('Admin account not found.') as Error & { statusCode?: number };
+        err.statusCode = 404;
+        throw err;
+      }
+
+      if (current.role === 'super_admin' && Boolean(current.is_active)) {
+        const [cntRows] = await executeQuery<RowDataPacket[]>(
+          "SELECT COUNT(*) AS cnt FROM admin_users WHERE role = 'super_admin' AND is_active = 1"
+        );
+        if (Number(cntRows?.cnt || 0) <= 1) {
+          const err = new Error('Cannot delete the last active Super Admin account.') as Error & { statusCode?: number };
+          err.statusCode = 400;
+          throw err;
+        }
+      }
+
+      await executeMutation('DELETE FROM admin_users WHERE id = ?', [params.targetAdminId]);
+      return { id: Number(current.id), email: String(current.email) };
+    }
+
+    const store = readLocalPreviewStore();
+    const target = store.admins.find((a) => a.id === params.targetAdminId);
+    if (!target) {
+      const err = new Error('Admin account not found.') as Error & { statusCode?: number };
+      err.statusCode = 404;
+      throw err;
+    }
+    store.admins = store.admins.filter((a) => a.id !== params.targetAdminId);
+    store.sessions = store.sessions.filter((s) => s.adminId !== params.targetAdminId);
+    writeLocalPreviewStore(store);
+    return { id: target.id, email: target.email };
+  },
+
   async logAdminActivity(params: {
     adminId: number | null;
     adminEmail: string;

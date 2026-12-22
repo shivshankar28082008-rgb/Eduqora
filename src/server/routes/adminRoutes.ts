@@ -1102,3 +1102,150 @@ adminRouter.delete(
     }
   }
 );
+
+// -----------------------------------------------------------------------------
+// SUPER ADMIN: ADMIN ACCOUNT MANAGEMENT
+// -----------------------------------------------------------------------------
+adminRouter.get(
+  '/admin/accounts',
+  requireRole(['super_admin']),
+  async (_req: AuthenticatedRequest, res: express.Response) => {
+    try {
+      const accounts = await cmsRepository.listAdminAccounts();
+      return res.json({ success: true, data: accounts });
+    } catch {
+      return res.status(500).json({ success: false, error: 'Failed to load admin accounts.' });
+    }
+  }
+);
+
+adminRouter.post(
+  '/admin/accounts',
+  requireRole(['super_admin']),
+  async (req: AuthenticatedRequest, res: express.Response) => {
+    try {
+      const schema = z.object({
+        name: z.string().trim().min(2, 'Name must be at least 2 characters.').max(120),
+        email: z.string().trim().email('Please enter a valid email address.').max(190),
+        password: z.string().min(8, 'Password must be at least 8 characters.').max(128),
+        role: z.enum(['super_admin', 'editor', 'moderator']).default('editor'),
+      });
+      const parsed = schema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || 'Please check all required fields.',
+        });
+      }
+
+      const created = await cmsRepository.createAdminAccount(parsed.data);
+
+      await cmsRepository.logAdminActivity({
+        adminId: req.adminUser!.id,
+        adminEmail: req.adminUser!.email,
+        action: 'admin_account_created',
+        entityType: 'admin_users',
+        entityId: String(created.id),
+        details: { email: created.email, role: created.role },
+        ipAddress: getClientIp(req),
+      }).catch(() => {});
+
+      return res.status(201).json({ success: true, data: created });
+    } catch (err: any) {
+      const status = Number(err?.statusCode) || 500;
+      return res.status(status).json({
+        success: false,
+        error: err?.message || 'Unable to create admin account.',
+      });
+    }
+  }
+);
+
+adminRouter.patch(
+  '/admin/accounts/:id',
+  requireRole(['super_admin']),
+  async (req: AuthenticatedRequest, res: express.Response) => {
+    try {
+      const targetAdminId = parseInt(req.params.id, 10);
+      if (!Number.isFinite(targetAdminId) || targetAdminId <= 0) {
+        return res.status(400).json({ success: false, error: 'Invalid admin account ID.' });
+      }
+      const schema = z.object({
+        name: z.string().trim().min(2).max(120).optional(),
+        role: z.enum(['super_admin', 'editor', 'moderator']).optional(),
+        isActive: z.boolean().optional(),
+        newPassword: z.string().min(8).max(128).optional().or(z.literal('')),
+      });
+      const parsed = schema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || 'Invalid admin update.',
+        });
+      }
+
+      const updated = await cmsRepository.updateAdminAccount({
+        targetAdminId,
+        actorAdminId: req.adminUser!.id,
+        name: parsed.data.name,
+        role: parsed.data.role,
+        isActive: parsed.data.isActive,
+        newPassword: parsed.data.newPassword || undefined,
+      });
+
+      await cmsRepository.logAdminActivity({
+        adminId: req.adminUser!.id,
+        adminEmail: req.adminUser!.email,
+        action: 'admin_account_updated',
+        entityType: 'admin_users',
+        entityId: String(updated.id),
+        details: { role: updated.role, isActive: updated.isActive, passwordReset: Boolean(parsed.data.newPassword) },
+        ipAddress: getClientIp(req),
+      }).catch(() => {});
+
+      return res.json({ success: true, data: updated });
+    } catch (err: any) {
+      const status = Number(err?.statusCode) || 500;
+      return res.status(status).json({
+        success: false,
+        error: err?.message || 'Unable to update admin account.',
+      });
+    }
+  }
+);
+
+adminRouter.delete(
+  '/admin/accounts/:id',
+  requireRole(['super_admin']),
+  async (req: AuthenticatedRequest, res: express.Response) => {
+    try {
+      const targetAdminId = parseInt(req.params.id, 10);
+      if (!Number.isFinite(targetAdminId) || targetAdminId <= 0) {
+        return res.status(400).json({ success: false, error: 'Invalid admin account ID.' });
+      }
+
+      const deleted = await cmsRepository.deleteAdminAccount({
+        targetAdminId,
+        actorAdminId: req.adminUser!.id,
+      });
+
+      await cmsRepository.logAdminActivity({
+        adminId: req.adminUser!.id,
+        adminEmail: req.adminUser!.email,
+        action: 'admin_account_deleted',
+        entityType: 'admin_users',
+        entityId: String(deleted.id),
+        details: { email: deleted.email },
+        ipAddress: getClientIp(req),
+      }).catch(() => {});
+
+      return res.json({ success: true, data: deleted });
+    } catch (err: any) {
+      const status = Number(err?.statusCode) || 500;
+      return res.status(status).json({
+        success: false,
+        error: err?.message || 'Unable to delete admin account.',
+      });
+    }
+  }
+);

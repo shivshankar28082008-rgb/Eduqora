@@ -111,6 +111,9 @@ export interface WebDevCourseOverview {
     passingScore: number;
     totalQuestions: number;
     durationMinutes: number;
+    examFeeInr?: number;
+    examFeePaise?: number;
+    currency?: string;
   };
   modules: WebDevModuleOutline[];
   totalTopics: number;
@@ -267,9 +270,11 @@ async function requestJson<T>(
   if (!res.ok) {
     const err = new Error(payload?.error || `Request failed (${res.status}).`) as Error & {
       status?: number;
+      code?: string;
       missingQuestions?: number[];
     };
     err.status = res.status;
+    if (payload?.code) err.code = String(payload.code);
     if (payload?.missingQuestions) err.missingQuestions = payload.missingQuestions;
     throw err;
   }
@@ -305,8 +310,15 @@ export const webdevService = {
     ),
   getActiveExam: () =>
     requestJson<WebDevActiveExamResponse>('/api/webdev/exam/active', {}, true),
-  startExam: () =>
-    requestJson<WebDevExamStartResponse>('/api/webdev/exam/start', { method: 'POST' }, true),
+  startExam: (paymentOrderId?: string) =>
+    requestJson<WebDevExamStartResponse>(
+      '/api/webdev/exam/start',
+      {
+        method: 'POST',
+        body: JSON.stringify(paymentOrderId ? { paymentOrderId } : {}),
+      },
+      true
+    ),
   saveExamProgress: (
     attemptId: string,
     answers: Record<string, number>,

@@ -23,6 +23,7 @@ import { authRouter } from './src/server/routes/authRoutes';
 import { cmsPublicRouter } from './src/server/routes/cmsPublicRoutes';
 import { adminRouter } from './src/server/routes/adminRoutes';
 import { webdevRouter } from './src/server/routes/webdevRoutes';
+import { paymentRouter } from './src/server/routes/paymentRoutes';
 import { cmsRepository } from './src/server/services/cmsRepository';
 
 const app = express();
@@ -93,16 +94,23 @@ function resolveSandboxFilePath(baseDir: string, rawName: string): { targetPath:
   };
 }
 
+// Preserve untouched raw request body strictly for Razorpay webhook HMAC-SHA256 signature verification
+app.use(
+  ['/api/payments/webhook', '/Codevaible/api/payments/webhook', '/Eduqora/api/payments/webhook'],
+  express.raw({ type: 'application/json', limit: '2mb' })
+);
+
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-// Mount CMS, Admin, WebDev Course & Student Sync API routes
+// Mount CMS, Admin, WebDev Course, Payments & Student Sync API routes
 app.use('/api', authRouter);
 app.use('/api', cmsPublicRouter);
 app.use('/api', adminRouter);
 app.use('/api', webdevRouter);
-app.use('/Codevaible/api', authRouter, cmsPublicRouter, adminRouter, webdevRouter);
-app.use('/Eduqora/api', authRouter, cmsPublicRouter, adminRouter, webdevRouter);
+app.use('/api', paymentRouter);
+app.use('/Codevaible/api', authRouter, cmsPublicRouter, adminRouter, webdevRouter, paymentRouter);
+app.use('/Eduqora/api', authRouter, cmsPublicRouter, adminRouter, webdevRouter, paymentRouter);
 
 interface ExecutionRequest {
   language: 'c' | 'cpp' | 'java' | 'python' | 'php' | 'go' | 'rust' | 'csharp' | 'cs';

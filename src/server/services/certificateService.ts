@@ -220,10 +220,12 @@ export async function generateCertificatePdfBytes(
   const nameFont = await loadFont('LiberationSerif-BoldItalic.ttf', StandardFonts.TimesRomanBoldItalic);
   const dateFont = await loadFont('LiberationSerif-Italic.ttf', StandardFonts.TimesRomanItalic);
   const bodyFont = await loadFont('LiberationSans-Regular.ttf', StandardFonts.Helvetica);
+  const bodyBoldFont = await loadFont('LiberationSans-Bold.ttf', StandardFonts.HelveticaBold);
 
   // Colors sampled directly from the uploaded Codevaible certificate template
   const brandBlue = rgb(0, 74 / 255, 173 / 255); // #004AAD
   const slateDark = rgb(15 / 255, 23 / 255, 42 / 255); // #0F172A
+  const slateBody = rgb(51 / 255, 65 / 255, 85 / 255); // #334155
   const slateMuted = rgb(71 / 255, 85 / 255, 105 / 255); // #475569
   const footerGrey = rgb(200 / 255, 209 / 255, 217 / 255); // #C8D1D9
   const white = rgb(1, 1, 1);
@@ -254,21 +256,71 @@ export async function generateCertificatePdfBytes(
     color: brandBlue,
   });
 
-  // 2. Cover ONLY the placeholder date "November 10, 2026"
+  // 2. Cover ONLY the course-completion sentence & placeholder date area below the underline (y = 204..260)
+  // Leaves horizontal underline (y = 267), waves, QR box (top = 201), gold seal (top = 169), and signature untouched.
   page.drawRectangle({
-    x: 290,
+    x: 165,
     y: 204,
-    width: 260,
-    height: 24,
+    width: 515,
+    height: 57,
     color: white,
   });
 
+  // Line 1: "for successfully completing the " + bold "Web Development Course" (centered)
+  const completionPrefix = 'for successfully completing the ';
+  const courseTitleText = 'Web Development Course';
+  const line1Size = 14.5;
+  const prefixWidth = bodyFont.widthOfTextAtSize(completionPrefix, line1Size);
+  const courseWidth = bodyBoldFont.widthOfTextAtSize(courseTitleText, line1Size);
+  const line1StartX = centerX - (prefixWidth + courseWidth) / 2;
+
+  page.drawText(completionPrefix, {
+    x: line1StartX,
+    y: 245,
+    size: line1Size,
+    font: bodyFont,
+    color: slateDark,
+  });
+  page.drawText(courseTitleText, {
+    x: line1StartX + prefixWidth,
+    y: 245,
+    size: line1Size,
+    font: bodyBoldFont,
+    color: slateDark,
+  });
+
+  // Line 2: "Course Duration: 24 Hours" (professionally styled in brand blue)
+  const durationText = 'Course Duration: 24 Hours';
+  const durationSize = 12.5;
+  const durationWidth = bodyBoldFont.widthOfTextAtSize(durationText, durationSize);
+  page.drawText(durationText, {
+    x: centerX - durationWidth / 2,
+    y: 227,
+    size: durationSize,
+    font: bodyBoldFont,
+    color: brandBlue,
+  });
+
+  // Line 3: Recognition statement
+  const recognitionText =
+    'In recognition of dedication, learning and successful completion of the course.';
+  const recognitionSize = 10.5;
+  const recognitionWidth = bodyFont.widthOfTextAtSize(recognitionText, recognitionSize);
+  page.drawText(recognitionText, {
+    x: centerX - recognitionWidth / 2,
+    y: 211,
+    size: recognitionSize,
+    font: bodyFont,
+    color: slateBody,
+  });
+
+  // Line 4: Dynamic completion date (centered cleanly between signature and QR box, above gold seal)
   const dateText = formatCompletionDate(input.completionDate);
-  const dateSize = 17;
+  const dateSize = 15;
   const dateWidth = dateFont.widthOfTextAtSize(dateText, dateSize);
   page.drawText(dateText, {
     x: centerX - dateWidth / 2,
-    y: 211,
+    y: 189,
     size: dateSize,
     font: dateFont,
     color: slateDark,
@@ -375,8 +427,11 @@ export async function generateCertificatePdfBytes(
   return pdfDoc.save({ useObjectStreams: false });
 }
 
+const CERTIFICATE_TEMPLATE_VERSION = 'v2-duration-24h';
+
 function getExpectedMeta(input: GenerateCertificateInput) {
   return {
+    templateVersion: CERTIFICATE_TEMPLATE_VERSION,
     certificateId: input.certificateId.trim().toUpperCase(),
     studentName: toSafePdfText(input.studentName) || 'Codevaible Student',
     completionDate: formatCompletionDate(input.completionDate),
@@ -409,6 +464,7 @@ export async function loadOrRegenerateCertificatePdf(
     try {
       const existingMeta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
       if (
+        existingMeta.templateVersion === expected.templateVersion &&
         existingMeta.certificateId === expected.certificateId &&
         existingMeta.studentName === expected.studentName &&
         existingMeta.completionDate === expected.completionDate &&
@@ -423,4 +479,15 @@ export async function loadOrRegenerateCertificatePdf(
 
   const { bytes } = await generateAndPersistCertificatePdf(input);
   return Buffer.from(bytes);
+}
+
+export function deleteCachedCertificatePdf(certificateId: string): void {
+  try {
+    const targetPath = resolveCertificateStoragePath(certificateId);
+    const metaPath = `${targetPath}.meta.json`;
+    if (fs.existsSync(targetPath)) fs.unlinkSync(targetPath);
+    if (fs.existsSync(metaPath)) fs.unlinkSync(metaPath);
+  } catch {
+    // Best-effort cleanup; ignore missing or unreadable files
+  }
 }

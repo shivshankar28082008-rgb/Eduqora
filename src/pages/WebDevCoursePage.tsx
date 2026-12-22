@@ -37,12 +37,13 @@ import {
 import { buildPublicVerifyUrl } from '../config/siteConfig';
 import { WebDevEnrollmentModal } from '../components/webdev/WebDevEnrollmentModal';
 import { WebDevExamView, clearExamBackup } from '../components/webdev/WebDevExamView';
+import { WebDevPaymentView } from '../components/webdev/WebDevPaymentView';
 
 interface WebDevCoursePageProps {
   onNavigate: (route: string) => void;
 }
 
-type PageView = 'landing' | 'learn' | 'exam' | 'result';
+type PageView = 'landing' | 'learn' | 'payment' | 'exam' | 'result';
 
 const MODULE_META: Record<
   'html' | 'css' | 'javascript',
@@ -209,7 +210,27 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
     }
   };
 
-  const handleStartExam = async () => {
+  const handleOpenExamPayment = () => {
+    if (!isAuthenticated || !firebaseUser) {
+      toast('Sign In Required', 'Please sign in with your Codevaible account before taking the examination.', 'info');
+      onNavigate('#/login');
+      return;
+    }
+    if (!progress?.enrolled) {
+      setEnrollModalMode('enroll');
+      setEnrollModalOpen(true);
+      return;
+    }
+    if (progress?.activeAttempt) {
+      void handleResumeExam();
+      return;
+    }
+    setExamError('');
+    setView('payment');
+    window.scrollTo(0, 0);
+  };
+
+  const handleStartExam = async (paymentOrderId?: string) => {
     if (!isAuthenticated || !firebaseUser) {
       onNavigate('#/login');
       return;
@@ -222,12 +243,24 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
     setExamLoading(true);
     setExamError('');
     try {
-      const started = await webdevService.startExam();
+      const started = await webdevService.startExam(paymentOrderId);
       setExamData(started);
       setView('exam');
       window.scrollTo(0, 0);
     } catch (err: any) {
+      if (
+        err?.status === 402 ||
+        err?.code === 'PAYMENT_REQUIRED' ||
+        err?.code === 'PAYMENT_ALREADY_USED' ||
+        err?.code === 'PAYMENT_NOT_VERIFIED'
+      ) {
+        setView('payment');
+        window.scrollTo(0, 0);
+        toast('Examination Fee Required', err?.message || 'Please complete the ₹49 examination payment to begin.', 'info');
+        throw err;
+      }
       toast('Exam Error', err?.message || 'Unable to start final examination.', 'error');
+      throw err;
     } finally {
       setExamLoading(false);
     }
@@ -403,6 +436,12 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold">
                     <GraduationCap className="w-3.5 h-3.5" /> Official Certificate Course
                   </span>
+                  <span className="px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
+                    FREE Course &amp; Certificate
+                  </span>
+                  <span className="px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold">
+                    Exam Fee: ₹{course.examFeeInr ?? 49} / Attempt
+                  </span>
                   <span className={`px-3 py-1 rounded-full border text-xs font-bold ${statusBadgeClass}`}>
                     {statusLabel}
                   </span>
@@ -440,12 +479,12 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
                     ) : (
                       <button
                         type="button"
-                        onClick={() => void handleStartExam()}
+                        onClick={handleOpenExamPayment}
                         disabled={examLoading}
                         className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-sm font-bold transition"
                       >
                         {examLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                        Take 100-Q Final Exam ({course.durationMinutes || 90} min)
+                        Final Exam (₹{course.examFeeInr ?? 49} · {course.durationMinutes || 90} min)
                       </button>
                     )
                   )}
@@ -696,12 +735,12 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
               ) : (
                 <button
                   type="button"
-                  onClick={() => void handleStartExam()}
+                  onClick={handleOpenExamPayment}
                   disabled={examLoading}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
                 >
                   {examLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                  Final Exam (100 MCQs · 90m)
+                  Final Exam (₹{course?.examFeeInr ?? 49} · 100 MCQs)
                 </button>
               )}
             </div>
@@ -917,10 +956,10 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
                   ) : (
                     <button
                       type="button"
-                      onClick={() => void handleStartExam()}
+                      onClick={handleOpenExamPayment}
                       className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
                     >
-                      Start 100-Q Final Exam <ArrowRight className="w-4 h-4" />
+                      Final Exam (₹{course?.examFeeInr ?? 49}) <ArrowRight className="w-4 h-4" />
                     </button>
                   )}
                 </div>
@@ -928,6 +967,33 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
             </div>
           ) : null}
         </div>
+      )}
+
+      {/* ================= VIEW 2.5: ₹49 EXAMINATION PAYMENT ================= */}
+      {view === 'payment' && course && (
+        <WebDevPaymentView
+          courseTitle={course.title}
+          feeInr={course.examFeeInr ?? 49}
+          durationMinutes={course.durationMinutes || 90}
+          totalQuestions={course.totalQuestions || 100}
+          passingScore={course.passingScore || 70}
+          hasActiveExam={Boolean(progress?.activeAttempt)}
+          activeExamRemainingMinutes={
+            progress?.activeAttempt
+              ? Math.max(1, Math.ceil(progress.activeAttempt.remainingSeconds / 60))
+              : undefined
+          }
+          studentName={progress?.enrollment?.fullName || profile?.full_name || firebaseUser?.displayName || ''}
+          studentEmail={progress?.enrollment?.email || firebaseUser?.email || ''}
+          onBack={() => {
+            void loadCourseAndProgress();
+            setView('landing');
+          }}
+          onResumeActiveExam={() => void handleResumeExam()}
+          onPaymentVerifiedAndStart={async (orderId) => {
+            await handleStartExam(orderId);
+          }}
+        />
       )}
 
       {/* ================= VIEW 3: 100-QUESTION FINAL EXAM ================= */}
@@ -1084,10 +1150,10 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
               </button>
               <button
                 type="button"
-                onClick={() => void handleStartExam()}
+                onClick={handleOpenExamPayment}
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-sm font-bold"
               >
-                <RotateCcw className="w-4 h-4" /> Retake Final Exam
+                <RotateCcw className="w-4 h-4" /> Retake Final Exam (₹{course?.examFeeInr ?? 49})
               </button>
             </div>
           )}

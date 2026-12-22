@@ -283,7 +283,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                HTML, CSS &amp; JavaScript · 90-minute randomized 100-question exam · Automatic A4 PDF certificate
+                FREE Course, Notes &amp; Certificate · 100-Q randomized exam (₹49 / attempt, 90 min)
               </p>
             </div>
           </div>

@@ -79,6 +79,7 @@ function sendError(res: Response, err: any, fallback = 'Request failed.'): void 
   res.status(status).json({
     success: false,
     error: status >= 500 ? (err?.message || fallback) : err?.message || fallback,
+    ...(err?.code ? { code: err.code } : {}),
     ...(err?.missingQuestions ? { missingQuestions: err.missingQuestions } : {}),
     ...(err?.existing ? { data: err.existing } : {}),
   });
@@ -198,7 +199,12 @@ webdevRouter.get('/webdev/exam/active', requireStudentAuth, async (req: StudentA
 
 webdevRouter.post('/webdev/exam/start', requireStudentAuth, async (req: StudentAuthenticatedRequest, res: Response) => {
   try {
-    const data = await webdevRepository.startExam(req.studentUser!.uid);
+    const startSchema = z.object({
+      paymentOrderId: z.string().trim().min(5).max(80).optional(),
+    });
+    const parsed = startSchema.safeParse(req.body || {});
+    const paymentOrderId = parsed.success ? parsed.data.paymentOrderId : undefined;
+    const data = await webdevRepository.startExam(req.studentUser!.uid, paymentOrderId);
     res.json({ success: true, data });
   } catch (err) {
     sendError(res, err, 'Unable to start the final examination.');
@@ -349,6 +355,155 @@ webdevRouter.patch(
       res.json({ success: true, data: updated });
     } catch (err) {
       sendError(res, err, 'Unable to update certificate status.');
+    }
+  }
+);
+
+webdevRouter.patch(
+  '/admin/webdev/certificates/:certificateId',
+  csrfOriginGuard,
+  requireAdmin,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const schema = z.object({
+        studentName: z.string().trim().min(2, 'Student name must be at least 2 characters.').max(120),
+        syncEnrollmentName: z.boolean().optional(),
+      });
+      const parsed = schema.safeParse(req.body || {});
+      if (!parsed.success) {
+        res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || 'Invalid student name.',
+        });
+        return;
+      }
+
+      const updated = await webdevRepository.updateCertificateStudentName(
+        req.params.certificateId,
+        parsed.data.studentName,
+        parsed.data.syncEnrollmentName ?? true
+      );
+
+      await cmsRepository
+        .logAdminActivity({
+          adminId: req.adminUser!.id,
+          adminEmail: req.adminUser!.email,
+          action: 'certificate_name_updated',
+          entityType: 'webdev_certificate',
+          entityId: updated.certificateId,
+          details: { studentName: updated.studentName },
+          ipAddress: getClientIp(req),
+        })
+        .catch(() => {});
+
+      res.json({ success: true, data: updated });
+    } catch (err) {
+      sendError(res, err, 'Unable to update certificate student name.');
+    }
+  }
+);
+
+webdevRouter.get(
+  '/admin/webdev/enrollments',
+  csrfOriginGuard,
+  requireAdmin,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const q = typeof req.query.q === 'string' ? req.query.q : '';
+      const data = await webdevRepository.listAdminEnrollments(q);
+      res.json({ success: true, data });
+    } catch (err) {
+      sendError(res, err, 'Failed to load registered students.');
+    }
+  }
+);
+
+webdevRouter.patch(
+  '/admin/webdev/enrollments/:enrollmentId',
+  csrfOriginGuard,
+  requireAdmin,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const enrollmentId = parseInt(req.params.enrollmentId, 10);
+      if (!Number.isFinite(enrollmentId) || enrollmentId <= 0) {
+        res.status(400).json({ success: false, error: 'Invalid enrollment ID.' });
+        return;
+      }
+      const schema = z.object({
+        fullName: z.string().trim().min(2, 'Full name is required (min 2 characters).').max(120),
+        email: z.string().trim().email('Please enter a valid email address.').max(190).optional(),
+        phone: z.string().trim().max(30).optional().or(z.literal('')),
+        country: z.string().trim().min(2).max(100).optional(),
+        state: z.string().trim().min(2).max(100).optional(),
+        city: z.string().trim().min(2).max(100).optional(),
+        collegeName: z.string().trim().max(160).optional().or(z.literal('')),
+        syncCertificateName: z.boolean().optional(),
+      });
+      const parsed = schema.safeParse(req.body || {});
+      if (!parsed.success) {
+        res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || 'Please check the student details.',
+        });
+        return;
+      }
+
+      const updated = await webdevRepository.updateAdminEnrollment(enrollmentId, parsed.data);
+
+      await cmsRepository
+        .logAdminActivity({
+          adminId: req.adminUser!.id,
+          adminEmail: req.adminUser!.email,
+          action: 'webdev_student_updated',
+          entityType: 'webdev_enrollment',
+          entityId: String(enrollmentId),
+          details: {
+            fullName: updated.fullName,
+            updatedCertificateId: updated.updatedCertificateId,
+          },
+          ipAddress: getClientIp(req),
+        })
+        .catch(() => {});
+
+      res.json({ success: true, data: updated });
+    } catch (err) {
+      sendError(res, err, 'Unable to update student details.');
+    }
+  }
+);
+
+webdevRouter.delete(
+  '/admin/webdev/enrollments/:enrollmentId',
+  csrfOriginGuard,
+  requireAdmin,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const enrollmentId = parseInt(req.params.enrollmentId, 10);
+      if (!Number.isFinite(enrollmentId) || enrollmentId <= 0) {
+        res.status(400).json({ success: false, error: 'Invalid enrollment ID.' });
+        return;
+      }
+
+      const deleted = await webdevRepository.deleteAdminEnrollment(enrollmentId);
+
+      await cmsRepository
+        .logAdminActivity({
+          adminId: req.adminUser!.id,
+          adminEmail: req.adminUser!.email,
+          action: 'webdev_student_deleted',
+          entityType: 'webdev_enrollment',
+          entityId: String(enrollmentId),
+          details: {
+            fullName: deleted.fullName,
+            deletedCertificates: deleted.deletedCertificates,
+          },
+          ipAddress: getClientIp(req),
+        })
+        .catch(() => {});
+
+      res.json({ success: true, data: deleted });
+    } catch (err) {
+      sendError(res, err, 'Unable to delete registered student.');
     }
   }
 );

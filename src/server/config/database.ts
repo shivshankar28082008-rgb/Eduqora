@@ -318,6 +318,7 @@ async function runSqlSchemaStatements(p: Pool): Promise<void> {
   await executeSqlFile(p, '001_initial_schema.sql', true);
   await executeSqlFile(p, '002_webdev_course.sql', true);
   await runRandomizedExamSchemaUpgrades(p);
+  await executeSqlFile(p, '004_razorpay_exam_payments.sql', true);
 }
 
 async function seedMysqlBaselineIfEmpty(p: Pool): Promise<void> {
