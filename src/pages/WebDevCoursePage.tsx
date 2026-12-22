@@ -148,6 +148,10 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
       if (reqId !== progressReqIdRef.current) return;
       setCourseOverview(overview);
       if (canUseBackendAuth && reqUid) {
+        if (overview.studentProgress?.enrolled) {
+          enrolledUidRef.current = reqUid;
+          setProgress(overview.studentProgress);
+        }
         try {
           const prog = await webdevService.getProgress();
           if (reqId !== progressReqIdRef.current) return;

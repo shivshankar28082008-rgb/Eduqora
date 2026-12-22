@@ -27,6 +27,24 @@ function copyHostingerFilesPlugin(): Plugin {
   };
 }
 
+function fixAlasqlBrowserRequirePlugin(): Plugin {
+  const requireMainPattern =
+    /typeof\s+module\s*(?:!==?\s*['"]undefined['"]|<\s*['"]u['"])\s*&&\s*require\.main\s*===\s*module/g;
+  return {
+    name: 'fix-alasql-browser-require',
+    enforce: 'pre',
+    transform(code, id) {
+      if (id.includes('alasql') && code.includes('require.main')) {
+        return {
+          code: code.replace(requireMainPattern, 'false'),
+          map: null,
+        };
+      }
+      return null;
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   // GitHub Pages serves this project from /Eduqora/, not from the domain root.
   // Keep this deterministic so assets always resolve to the correct project path,
@@ -36,7 +54,26 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: mode === 'github-pages' ? githubPagesBase : hostingBase,
-    plugins: [react(), tailwindcss(), copyHostingerFilesPlugin()],
+    plugins: [fixAlasqlBrowserRequirePlugin(), react(), tailwindcss(), copyHostingerFilesPlugin()],
+    optimizeDeps: {
+      esbuildOptions: {
+        plugins: [
+          {
+            name: 'fix-alasql-dev-require',
+            setup(build) {
+              build.onLoad({ filter: /alasql[\\/]dist[\\/]alasql(\.min)?\.js$/ }, async (args) => {
+                const raw = await fs.promises.readFile(args.path, 'utf8');
+                const patched = raw.replace(
+                  /typeof\s+module\s*(?:!==?\s*['"]undefined['"]|<\s*['"]u['"])\s*&&\s*require\.main\s*===\s*module/g,
+                  'false'
+                );
+                return { contents: patched, loader: 'js' };
+              });
+            },
+          },
+        ],
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
