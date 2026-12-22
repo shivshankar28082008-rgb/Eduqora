@@ -34,26 +34,40 @@ const FALLBACK_PORT = 3000;
 // ----------------------------------------------------
 // CORS & PREFLIGHT HANDLING
 // ----------------------------------------------------
+function parseFirstHostHeader(headerVal: unknown): string {
+  const raw = Array.isArray(headerVal) ? headerVal[0] : headerVal;
+  return String(raw || '').split(',')[0].trim().toLowerCase();
+}
+
 function isTrustedCorsOrigin(req: express.Request, originHeader: string): boolean {
   try {
     const parsed = new URL(originHeader);
     const originHost = parsed.host.toLowerCase();
     const originHostname = parsed.hostname.toLowerCase();
-    const reqHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').toLowerCase();
+    const reqHost =
+      parseFirstHostHeader(req.headers['x-forwarded-host']) ||
+      parseFirstHostHeader(req.headers.host);
     if (reqHost && originHost === reqHost) return true;
     if (
       originHostname === 'localhost' ||
       originHostname === '127.0.0.1' ||
       originHostname === 'codevaible.in' ||
-      originHostname.endsWith('.codevaible.in') ||
-      originHostname.endsWith('.run.app') ||
-      originHostname.endsWith('.aistudio.google.com')
+      originHostname === 'www.codevaible.in' ||
+      originHostname.endsWith('.codevaible.in')
     ) {
       return true;
     }
-    const appUrl = process.env.APP_URL?.trim();
-    if (appUrl && new URL(appUrl).origin === parsed.origin) {
-      return true;
+    const configuredUrls = [process.env.APP_URL, process.env.PUBLIC_SITE_URL, process.env.VITE_APP_URL];
+    for (const raw of configuredUrls) {
+      const candidate = String(raw || '').trim();
+      if (!candidate || !/^https?:\/\//i.test(candidate)) continue;
+      try {
+        if (new URL(candidate).origin === parsed.origin) {
+          return true;
+        }
+      } catch {
+        // Ignore malformed/placeholder env values such as MY_APP_URL
+      }
     }
   } catch {
     return false;

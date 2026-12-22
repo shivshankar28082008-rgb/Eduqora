@@ -21,14 +21,21 @@ Use this setup so the Admin Dashboard (`https://codevaible.in/#/admin`), CMS API
    Copy `.env.example` to `.env` (or configure environment variables in Hostinger Node.js / Cloud panel):
    - `PORT=3000` (or Hostinger-assigned `PORT`)
    - `APP_URL=https://codevaible.in`
+   - `PUBLIC_SITE_URL=https://codevaible.in`
+   - `VITE_APP_URL=https://codevaible.in`
+   - `VITE_BACKEND_URL=` *(leave empty when frontend + backend run together on `https://codevaible.in`)*
    - `DB_HOST`, `DB_PORT=3306`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSL=false`
    - `SESSION_SECRET=<strong-random-32+-char-string>`
+   - `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`
    - Optional: `ADMIN_EMAIL` & `ADMIN_PASSWORD` (or leave empty to complete one-time Admin Setup securely inside `https://codevaible.in/#/admin`).
-4. **Start Command**:
+4. **Razorpay Dashboard Settings (Important for `https://codevaible.in`)**:
+   - **Account & Settings → Website / App Details**: set Website URL to `https://codevaible.in` (remove any preview/staging URL).
+   - **Account & Settings → Webhooks**: set Webhook URL to `https://codevaible.in/api/payments/webhook` and enable `payment.captured`, `order.paid`, `payment.failed`, `refund.created`, `refund.processed`, `refund.failed`.
+5. **Start Command**:
    ```bash
    npm start
    ```
-   (`npm start` runs `node dist/server.cjs`, which automatically initializes all 21 MySQL tables idempotently on first boot and serves both `/api/*` and the built React app.)
+   (`npm start` runs `node dist/server.cjs`, which automatically initializes all MySQL tables idempotently on first boot and serves both `/api/*` and the built React app.)
 
 ---
 

@@ -1,4 +1,5 @@
 import { auth as firebaseAuth } from './firebase';
+import { resolveSafeApiUrl } from '../config/siteConfig';
 
 export type PaymentStatus =
   | 'created'
@@ -18,6 +19,8 @@ export interface PaymentConfig {
   amountPaise: number;
   currency: string;
   keyId: string | null;
+  siteUrl?: string;
+  webhookUrl?: string;
 }
 
 export interface PaymentRecord {
@@ -47,6 +50,8 @@ export interface PaymentOverview {
   feeInr: number;
   amountPaise: number;
   currency: string;
+  siteUrl?: string;
+  webhookUrl?: string;
   readyPayment: PaymentRecord | null;
   pendingOrder: PaymentRecord | null;
   recentPayments: PaymentRecord[];
@@ -104,10 +109,11 @@ async function requestJson<T>(
     Object.assign(headers, await getFirebaseBearerHeader());
   }
 
-  let res = await fetch(url, { ...options, headers });
+  const resolvedUrl = resolveSafeApiUrl(url);
+  let res = await fetch(resolvedUrl, { ...options, headers });
   if (res.status === 401 && requireAuth && firebaseAuth?.currentUser) {
     Object.assign(headers, await getFirebaseBearerHeader(true));
-    res = await fetch(url, { ...options, headers });
+    res = await fetch(resolvedUrl, { ...options, headers });
   }
 
   const contentType = res.headers.get('content-type') || '';
@@ -179,7 +185,6 @@ export function loadRazorpayCheckoutScript(): Promise<boolean> {
     const script = document.createElement('script');
     script.src = 'https://checkout.razorpay.com/v1/checkout.js';
     script.async = true;
-    script.crossOrigin = 'anonymous';
     script.onload = () => resolve(typeof (window as any).Razorpay === 'function');
     script.onerror = () => {
       script.remove();

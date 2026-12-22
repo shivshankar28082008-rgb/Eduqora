@@ -53,6 +53,7 @@ export function isPreviewOrLocalHost(hostname: string): boolean {
     lower === '0.0.0.0' ||
     lower.endsWith('.localhost') ||
     lower.endsWith('.run.app') ||
+    lower.endsWith('.aistudio.google.com') ||
     lower.includes('ais-dev-') ||
     lower.includes('ais-pre-')
   );
@@ -110,7 +111,7 @@ export function formatCompletionDate(input: Date | string): string {
 }
 
 export function resolvePublicOrigin(): string {
-  const candidates = [process.env.PUBLIC_SITE_URL, process.env.VITE_APP_URL];
+  const candidates = [process.env.PUBLIC_SITE_URL, process.env.VITE_APP_URL, process.env.APP_URL];
   for (const raw of candidates) {
     const configured = String(raw || '').trim().replace(/\/+$/, '');
     if (!configured || !/^https?:\/\//i.test(configured)) continue;

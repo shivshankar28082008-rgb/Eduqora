@@ -7,6 +7,8 @@
  * 3. Falls back to window.location.origin or relative path for unified dev/prod reverse proxy.
  */
 
+import { isPreviewOrLocalHostname } from '../config/siteConfig';
+
 export interface BackendHealthResponse {
   status: string;
   service?: string;
@@ -26,9 +28,10 @@ export interface HealthCheckResult {
 /**
  * Returns the resolved backend base URL.
  * Never hardcodes an incorrect port; respects environment variables and current origin.
+ * On production codevaible.in hosts, ignores accidental AI Studio / preview URLs.
  */
 export function getBackendBaseUrl(): string {
-  // 1. Explicit environment variable if configured
+  // 1. Explicit environment variable if configured (and safe for current host)
   const envUrl = (
     (import.meta as any).env?.VITE_BACKEND_URL ||
     (import.meta as any).env?.VITE_API_BASE_URL ||
@@ -36,8 +39,23 @@ export function getBackendBaseUrl(): string {
     ''
   ).trim();
 
-  if (envUrl) {
-    return envUrl.replace(/\/+$/, '');
+  if (envUrl && /^https?:\/\//i.test(envUrl)) {
+    try {
+      const parsed = new URL(envUrl);
+      const currentHost =
+        typeof window !== 'undefined' && window.location?.hostname
+          ? window.location.hostname.toLowerCase()
+          : '';
+      const onProductionDomain =
+        currentHost === 'codevaible.in' ||
+        currentHost === 'www.codevaible.in' ||
+        currentHost.endsWith('.codevaible.in');
+      if (!onProductionDomain || !isPreviewOrLocalHostname(parsed.hostname)) {
+        return `${parsed.protocol}//${parsed.host}`.replace(/\/+$/, '');
+      }
+    } catch {
+      // Ignore malformed envUrl and fall through to current origin
+    }
   }
 
   // 2. Client-side browser checks

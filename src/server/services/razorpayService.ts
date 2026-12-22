@@ -8,6 +8,7 @@ import {
   withMysqlTransaction,
 } from '../config/database';
 import { WEBDEV_COURSE_ID, WEBDEV_EXAM_CONFIG } from '../data/webdevCourseData';
+import { resolvePublicOrigin } from './certificateService';
 
 export const EXAM_FEE_PAISE = WEBDEV_EXAM_CONFIG.examFeePaise; // 4900
 export const EXAM_FEE_INR = WEBDEV_EXAM_CONFIG.examFeeInr; // 49
@@ -52,6 +53,8 @@ export interface RazorpayConfigStatus {
   feeInr: number;
   amountPaise: number;
   currency: string;
+  siteUrl: string;
+  webhookUrl: string;
 }
 
 function cleanEnv(val?: string): string {
@@ -90,6 +93,7 @@ function detectMode(keyId: string, keySecret: string): RazorpayMode {
 export function getRazorpayConfigStatus(): RazorpayConfigStatus {
   const { keyId, keySecret, webhookSecret } = getRazorpayCredentials();
   const configured = Boolean(keyId && keySecret);
+  const siteUrl = resolvePublicOrigin();
   return {
     configured,
     webhookConfigured: Boolean(webhookSecret),
@@ -98,6 +102,8 @@ export function getRazorpayConfigStatus(): RazorpayConfigStatus {
     feeInr: EXAM_FEE_INR,
     amountPaise: EXAM_FEE_PAISE,
     currency: EXAM_FEE_CURRENCY,
+    siteUrl,
+    webhookUrl: `${siteUrl}/api/payments/webhook`,
   };
 }
 
@@ -387,6 +393,8 @@ class RazorpayExamPaymentService {
       feeInr: EXAM_FEE_INR,
       amountPaise: EXAM_FEE_PAISE,
       currency: EXAM_FEE_CURRENCY,
+      siteUrl: cfg.siteUrl,
+      webhookUrl: cfg.webhookUrl,
       readyPayment,
       pendingOrder,
       recentPayments: payments,
@@ -521,6 +529,7 @@ class RazorpayExamPaymentService {
         course_id: WEBDEV_COURSE_ID,
         user_id: userId,
         purpose: 'webdev_final_exam_attempt',
+        site_url: resolvePublicOrigin(),
       },
     });
 

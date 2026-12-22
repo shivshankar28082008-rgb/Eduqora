@@ -155,11 +155,13 @@ export function csrfOriginGuard(req: Request, res: Response, next: NextFunction)
   }
 
   const origin = req.headers.origin;
-  const hostHeader = String(req.headers['x-forwarded-host'] || req.headers.host || '').toLowerCase();
+  const rawHostHeader = String(req.headers['x-forwarded-host'] || req.headers.host || '');
+  const hostHeader = rawHostHeader.split(',')[0].trim().toLowerCase();
   if (origin && hostHeader) {
     try {
       const originHost = new URL(origin).host.toLowerCase();
-      if (originHost !== hostHeader) {
+      const normalizeApex = (h: string) => (h === 'www.codevaible.in' ? 'codevaible.in' : h);
+      if (originHost !== hostHeader && normalizeApex(originHost) !== normalizeApex(hostHeader)) {
         res.status(403).json({
           success: false,
           error: 'Cross-origin mutation blocked by CSRF origin policy.',

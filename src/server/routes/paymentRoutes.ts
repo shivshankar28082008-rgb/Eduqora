@@ -54,6 +54,8 @@ paymentRouter.get('/payments/config', (_req: Request, res: Response) => {
       amountPaise: cfg.amountPaise,
       currency: cfg.currency,
       keyId: cfg.publicKeyId,
+      siteUrl: cfg.siteUrl,
+      webhookUrl: cfg.webhookUrl,
     },
   });
 });

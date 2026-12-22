@@ -19,6 +19,7 @@ import {
   type PaymentRecord,
   type PaymentStatus,
 } from '../../services/paymentService';
+import { getProductionBaseUrl } from '../../config/siteConfig';
 import { useToast } from '../Toast';
 
 interface WebDevPaymentViewProps {
@@ -196,12 +197,14 @@ export const WebDevPaymentView: React.FC<WebDevPaymentViewProps> = ({
         return;
       }
 
+      const siteUrl = getProductionBaseUrl();
       const rzp = new (window as any).Razorpay({
         key: checkoutOrder.keyId,
         amount: checkoutOrder.amountPaise,
         currency: checkoutOrder.currency,
         name: 'Codevaible',
         description: `${courseTitle} Final Examination (1 Attempt)`,
+        image: `${siteUrl}/logo.jpg`,
         order_id: checkoutOrder.orderId,
         prefill: {
           name: checkoutOrder.prefill.name || studentName || '',
@@ -210,6 +213,7 @@ export const WebDevPaymentView: React.FC<WebDevPaymentViewProps> = ({
         notes: {
           course: courseTitle,
           receipt: checkoutOrder.receiptReference,
+          site_url: siteUrl,
         },
         theme: {
           color: '#4f46e5',
