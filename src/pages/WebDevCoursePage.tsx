@@ -32,6 +32,7 @@ import {
   type WebDevProgress,
   type WebDevExamStartResponse,
   type WebDevExamResult,
+  type WebDevEnrollment,
   type EnrollmentFormPayload,
 } from '../services/webdevService';
 import { buildPublicVerifyUrl } from '../config/siteConfig';
@@ -128,6 +129,13 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
     try {
       const res = await webdevService.getNotes();
       setModulesNotes(res.modules);
+      if (res.enrollment) {
+        setProgress((prev) =>
+          prev
+            ? { ...prev, enrolled: true, enrollment: res.enrollment }
+            : prev
+        );
+      }
       const targetMod =
         res.modules.find((m) => m.slug === (preferredSlug || activeModuleSlug)) || res.modules[0];
       if (targetMod) {
@@ -143,13 +151,34 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
     }
   }, [activeModuleSlug, activeNoteId]);
 
+  /**
+   * Always double-checks enrollment directly from the backend database before
+   * ever showing the enrollment modal again — prevents false re-enrollment prompts
+   * on slow hydration, reloads, or exam clicks.
+   */
+  const ensureEnrolledFromServer = useCallback(async (): Promise<WebDevProgress | null | 'error'> => {
+    if (progress?.enrolled) {
+      return progress;
+    }
+    try {
+      const fresh = await webdevService.getProgress();
+      setProgress(fresh);
+      return fresh;
+    } catch (err: any) {
+      toast('Connection Issue', err?.message || 'Could not verify your enrollment status. Please try again.', 'error');
+      return 'error';
+    }
+  }, [progress, toast]);
+
   const handleStartLearningClick = async (moduleSlug?: 'html' | 'css' | 'javascript') => {
     if (!isAuthenticated || !firebaseUser) {
       toast('Sign In Required', 'Please sign in with your Codevaible account to enroll and save progress.', 'info');
       onNavigate('#/login');
       return;
     }
-    if (!progress?.enrolled) {
+    const verifiedProgress = await ensureEnrolledFromServer();
+    if (verifiedProgress === 'error') return;
+    if (!verifiedProgress?.enrolled) {
       setEnrollModalMode('enroll');
       setEnrollModalOpen(true);
       return;
@@ -164,11 +193,55 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
     if (enrollModalMode === 'edit') {
       return webdevService.updateEnrollment(payload);
     }
-    return webdevService.enroll(payload);
+    try {
+      return await webdevService.enroll(payload);
+    } catch (err: any) {
+      // If student is already enrolled in DB (409), return existing enrollment cleanly
+      if (err?.status === 409) {
+        if (err?.existing && typeof err.existing === 'object' && 'userId' in err.existing) {
+          return err.existing as WebDevEnrollment;
+        }
+        const fresh = await webdevService.getProgress();
+        setProgress(fresh);
+        if (fresh.enrollment) {
+          return fresh.enrollment;
+        }
+      }
+      throw err;
+    }
   };
 
-  const handleEnrollmentSuccess = async () => {
+  const handleEnrollmentSuccess = async (savedEnrollment?: WebDevEnrollment) => {
     setEnrollModalOpen(false);
+    if (savedEnrollment) {
+      setProgress((prev) =>
+        prev
+          ? {
+              ...prev,
+              enrolled: true,
+              enrollment: savedEnrollment,
+              courseStatus: prev.courseStatus === 'not_enrolled' ? 'enrolled' : prev.courseStatus,
+              canEditEnrollment: !prev.certificate,
+            }
+          : {
+              enrolled: true,
+              enrollment: savedEnrollment,
+              overallProgressPercent: 0,
+              totalTopics: courseOverview?.totalTopics || 28,
+              completedTopics: savedEnrollment.completedNoteIds?.length || 0,
+              moduleProgress: [],
+              courseStatus: 'enrolled',
+              examStatus: 'not_started',
+              attemptsCount: 0,
+              bestScorePercent: null,
+              latestAttempt: null,
+              attemptsHistory: [],
+              activeAttempt: null,
+              certificate: null,
+              canEditEnrollment: true,
+            }
+      );
+    }
     toast(
       enrollModalMode === 'edit' ? 'Details Updated' : 'Enrollment Confirmed',
       enrollModalMode === 'edit'
@@ -210,18 +283,20 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
     }
   };
 
-  const handleOpenExamPayment = () => {
+  const handleOpenExamPayment = async () => {
     if (!isAuthenticated || !firebaseUser) {
       toast('Sign In Required', 'Please sign in with your Codevaible account before taking the examination.', 'info');
       onNavigate('#/login');
       return;
     }
-    if (!progress?.enrolled) {
+    const verifiedProgress = await ensureEnrolledFromServer();
+    if (verifiedProgress === 'error') return;
+    if (!verifiedProgress?.enrolled) {
       setEnrollModalMode('enroll');
       setEnrollModalOpen(true);
       return;
     }
-    if (progress?.activeAttempt) {
+    if (verifiedProgress.activeAttempt) {
       void handleResumeExam();
       return;
     }
@@ -235,7 +310,9 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
       onNavigate('#/login');
       return;
     }
-    if (!progress?.enrolled) {
+    const verifiedProgress = await ensureEnrolledFromServer();
+    if (verifiedProgress === 'error') return;
+    if (!verifiedProgress?.enrolled) {
       setEnrollModalMode('enroll');
       setEnrollModalOpen(true);
       return;
@@ -1167,7 +1244,7 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
         initialValues={enrollmentInitialValues}
         onClose={() => setEnrollModalOpen(false)}
         onSave={handleSaveEnrollment}
-        onSubmitted={() => void handleEnrollmentSuccess()}
+        onSubmitted={(saved) => void handleEnrollmentSuccess(saved)}
       />
     </div>
   );

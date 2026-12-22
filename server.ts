@@ -109,10 +109,15 @@ function resolveSandboxFilePath(baseDir: string, rawName: string): { targetPath:
 }
 
 // Preserve untouched raw request body strictly for Razorpay webhook HMAC-SHA256 signature verification
-app.use(
-  ['/api/payments/webhook', '/Codevaible/api/payments/webhook', '/Eduqora/api/payments/webhook'],
-  express.raw({ type: 'application/json', limit: '2mb' })
-);
+const RAZORPAY_WEBHOOK_PATHS = [
+  '/api/razorpay/webhook',
+  '/api/payments/webhook',
+  '/Codevaible/api/razorpay/webhook',
+  '/Codevaible/api/payments/webhook',
+  '/Eduqora/api/razorpay/webhook',
+  '/Eduqora/api/payments/webhook',
+];
+app.use(RAZORPAY_WEBHOOK_PATHS, express.raw({ type: '*/*', limit: '2mb' }));
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));

@@ -30,7 +30,7 @@ Use this setup so the Admin Dashboard (`https://codevaible.in/#/admin`), CMS API
    - Optional: `ADMIN_EMAIL` & `ADMIN_PASSWORD` (or leave empty to complete one-time Admin Setup securely inside `https://codevaible.in/#/admin`).
 4. **Razorpay Dashboard Settings (Important for `https://codevaible.in`)**:
    - **Account & Settings → Website / App Details**: set Website URL to `https://codevaible.in` (remove any preview/staging URL).
-   - **Account & Settings → Webhooks**: set Webhook URL to `https://codevaible.in/api/payments/webhook` and enable `payment.captured`, `order.paid`, `payment.failed`, `refund.created`, `refund.processed`, `refund.failed`.
+   - **Account & Settings → Webhooks**: set Webhook URL to `https://codevaible.in/api/razorpay/webhook` and enable `payment.captured`, `payment.authorized`, `payment.failed`, `order.paid`, `refund.created`, `refund.processed`, `refund.failed`.
 5. **Start Command**:
    ```bash
    npm start

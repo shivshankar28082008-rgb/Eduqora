@@ -126,24 +126,38 @@ paymentRouter.post('/payments/mark-failed', requireStudentAuth, async (req: Stud
 });
 
 // Server-to-server Razorpay Webhook (mounted with express.raw BEFORE express.json in server.ts!)
-paymentRouter.post('/payments/webhook', async (req: Request, res: Response) => {
+// Supports both canonical /api/razorpay/webhook and legacy alias /api/payments/webhook
+async function handleRazorpayWebhookRequest(req: Request, res: Response): Promise<void> {
+  const safeEventId = String(req.headers['x-razorpay-event-id'] || '')
+    .replace(/[^A-Za-z0-9_-]/g, '')
+    .slice(0, 64);
   try {
     const signature = String(req.headers['x-razorpay-signature'] || '');
-    const eventIdHeader = String(req.headers['x-razorpay-event-id'] || '');
     const rawBody = Buffer.isBuffer(req.body)
       ? req.body
-      : Buffer.from(typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {}), 'utf8');
+      : typeof req.body === 'string'
+      ? Buffer.from(req.body, 'utf8')
+      : Buffer.from('', 'utf8');
 
     const result = await razorpayPaymentService.handleWebhook(
       rawBody,
       signature,
-      eventIdHeader || undefined
+      safeEventId || undefined
     );
-    res.json({ success: true, ...result });
-  } catch (err) {
+    res.status(200).json({ success: true, ...result });
+  } catch (err: any) {
+    const status = Number(err?.statusCode) || 500;
+    console.warn(
+      `[Razorpay Webhook] rejected status=${status} path=${req.path} eventId=${safeEventId || 'none'} reason="${String(
+        err?.message || 'Webhook processing failed'
+      ).slice(0, 120)}"`
+    );
     sendPaymentError(res, err, 'Webhook processing failed.');
   }
-});
+}
+
+paymentRouter.post('/razorpay/webhook', handleRazorpayWebhookRequest);
+paymentRouter.post('/payments/webhook', handleRazorpayWebhookRequest);
 
 // Reconcile & retrieve payment status for a specific order belonging to the signed-in student
 paymentRouter.get('/payments/status/:orderId', requireStudentAuth, async (req: StudentAuthenticatedRequest, res: Response) => {

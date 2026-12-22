@@ -103,7 +103,7 @@ export function getRazorpayConfigStatus(): RazorpayConfigStatus {
     amountPaise: EXAM_FEE_PAISE,
     currency: EXAM_FEE_CURRENCY,
     siteUrl,
-    webhookUrl: `${siteUrl}/api/payments/webhook`,
+    webhookUrl: `${siteUrl}/api/razorpay/webhook`,
   };
 }
 
@@ -830,6 +830,12 @@ class RazorpayExamPaymentService {
       throw err;
     }
 
+    if (!rawBody || rawBody.length === 0) {
+      const err = new Error('Empty webhook payload.') as Error & { statusCode?: number };
+      err.statusCode = 400;
+      throw err;
+    }
+
     if (!verifyRazorpayWebhookSignature(rawBody, signature)) {
       const err = new Error('Invalid Razorpay webhook signature.') as Error & {
         statusCode?: number;
@@ -847,7 +853,9 @@ class RazorpayExamPaymentService {
       throw err;
     }
 
-    const eventType = String(payload?.event || 'unknown');
+    const eventType = String(payload?.event || 'unknown')
+      .replace(/[^a-zA-Z0-9._-]/g, '')
+      .slice(0, 80) || 'unknown';
     const paymentEntity = payload?.payload?.payment?.entity;
     const orderEntity = payload?.payload?.order?.entity;
     const refundEntity = payload?.payload?.refund?.entity;
@@ -859,21 +867,24 @@ class RazorpayExamPaymentService {
       paymentEntity?.id || refundEntity?.payment_id || ''
     ).trim();
 
+    const sanitizedHeaderId = (eventIdHeader || '').replace(/[^A-Za-z0-9_-]/g, '').trim();
     const eventId = (
-      eventIdHeader?.trim() ||
+      sanitizedHeaderId ||
       crypto
         .createHash('sha256')
         .update(rawBody)
         .digest('hex')
     ).slice(0, 96);
 
-    return withMysqlTransaction(async (conn) => {
-      // Idempotency check: deduplicate webhook events permanently
+    let captureCandidate: { paymentId: string; orderId: string } | null = null;
+
+    const outcome = await withMysqlTransaction(async (conn) => {
+      // Idempotency check: deduplicate webhook events atomically inside the same transaction
       const [insEvent] = await conn.execute<ResultSetHeader>(
         `INSERT IGNORE INTO webdev_exam_payment_events
            (event_id, event_type, razorpay_order_id, razorpay_payment_id)
          VALUES (?, ?, ?, ?)`,
-        [eventId, eventType.slice(0, 80), orderId || null, paymentId || null]
+        [eventId, eventType, orderId || null, paymentId || null]
       );
       if (insEvent.affectedRows === 0) {
         return { handled: false, duplicate: true, eventType };
@@ -907,6 +918,9 @@ class RazorpayExamPaymentService {
         const entityAmount = paymentEntity?.amount ?? orderEntity?.amount_paid ?? row.amount_paise;
         const entityCurrency = paymentEntity?.currency ?? orderEntity?.currency ?? row.currency;
         if (!isValidExamPaymentAmountAndCurrency(entityAmount, entityCurrency)) {
+          console.warn(
+            `[Razorpay Webhook] amount/currency mismatch event=${eventType} order=${String(row.razorpay_order_id)}`
+          );
           return { handled: false, duplicate: false, eventType };
         }
         if (!isProtectedFromFailureStatus(currentStatus)) {
@@ -921,6 +935,40 @@ class RazorpayExamPaymentService {
              WHERE id = ?`,
             [paymentId || null, eventId, row.id]
           );
+        }
+        // Keep existing course enrollment status active/confirmed (never downgrade in_progress/completed)
+        await conn.execute(
+          `UPDATE webdev_enrollments
+           SET updated_at = CURRENT_TIMESTAMP
+           WHERE user_id = ? AND course_id = ?`,
+          [String(row.user_id), String(row.course_id)]
+        );
+      } else if (eventType === 'payment.authorized') {
+        const entityAmount = paymentEntity?.amount ?? row.amount_paise;
+        const entityCurrency = paymentEntity?.currency ?? row.currency;
+        if (!isValidExamPaymentAmountAndCurrency(entityAmount, entityCurrency)) {
+          console.warn(
+            `[Razorpay Webhook] amount/currency mismatch event=${eventType} order=${String(row.razorpay_order_id)}`
+          );
+          return { handled: false, duplicate: false, eventType };
+        }
+        if (!isProtectedFromFailureStatus(currentStatus)) {
+          await conn.execute(
+            `UPDATE webdev_exam_payments
+             SET razorpay_payment_id = COALESCE(razorpay_payment_id, ?),
+                 payment_status = 'pending',
+                 failure_reason = NULL,
+                 last_webhook_event_id = ?,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE id = ? AND payment_status IN ('created', 'failed', 'pending')`,
+            [paymentId || null, eventId, row.id]
+          );
+          if (paymentId) {
+            captureCandidate = {
+              paymentId,
+              orderId: String(row.razorpay_order_id),
+            };
+          }
         }
       } else if (eventType === 'payment.failed') {
         // NEVER downgrade an already verified, consumed, or refunded payment
@@ -964,10 +1012,30 @@ class RazorpayExamPaymentService {
            WHERE id = ?`,
           [refundId, refundStatus, nextStatus, nextStatus, eventId, row.id]
         );
+      } else {
+        return { handled: false, duplicate: false, eventType };
       }
 
       return { handled: true, duplicate: false, eventType };
     });
+
+    // If Razorpay sent payment.authorized and API keys are configured, attempt automatic capture outside TX
+    if (captureCandidate && getRazorpayConfigStatus().configured) {
+      const target = captureCandidate as { paymentId: string; orderId: string };
+      try {
+        const { client } = createRazorpayClient();
+        await client.payments.capture(target.paymentId, EXAM_FEE_PAISE, EXAM_FEE_CURRENCY);
+        await this.reconcileOrderWithRazorpay(target.orderId);
+      } catch (capErr: any) {
+        console.warn(
+          `[Razorpay Webhook] auto-capture deferred order=${target.orderId} reason="${String(
+            capErr?.error?.description || capErr?.message || 'capture pending'
+          ).slice(0, 120)}"`
+        );
+      }
+    }
+
+    return outcome;
   }
 
   /**

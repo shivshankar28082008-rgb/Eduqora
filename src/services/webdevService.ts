@@ -272,10 +272,12 @@ async function requestJson<T>(
       status?: number;
       code?: string;
       missingQuestions?: number[];
+      existing?: unknown;
     };
     err.status = res.status;
     if (payload?.code) err.code = String(payload.code);
     if (payload?.missingQuestions) err.missingQuestions = payload.missingQuestions;
+    if (payload?.data) err.existing = payload.data;
     throw err;
   }
   return payload?.data as T;
