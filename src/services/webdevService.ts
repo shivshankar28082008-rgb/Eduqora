@@ -1,4 +1,5 @@
 import { auth as firebaseAuth } from './firebase';
+import { resolveSafeApiUrl } from '../config/siteConfig';
 
 export interface WebDevModuleOutline {
   id: string;
@@ -259,14 +260,22 @@ async function requestJson<T>(
     Object.assign(headers, await getFirebaseBearerHeader());
   }
 
-  let res = await fetch(url, { ...options, headers });
+  let res = await fetch(resolveSafeApiUrl(url), {
+    ...options,
+    credentials: 'same-origin',
+    headers,
+  });
   if (res.status === 401 && requireAuth && firebaseAuth?.currentUser) {
     Object.assign(headers, await getFirebaseBearerHeader(true));
-    res = await fetch(url, { ...options, headers });
+    res = await fetch(resolveSafeApiUrl(url), {
+      ...options,
+      credentials: 'same-origin',
+      headers,
+    });
   }
 
   const contentType = res.headers.get('content-type') || '';
-  const payload = contentType.includes('application/json') ? await res.json() : null;
+  const payload = contentType.includes('application/json') ? await res.json().catch(() => null) : null;
   if (!res.ok) {
     const err = new Error(payload?.error || `Request failed (${res.status}).`) as Error & {
       status?: number;
@@ -280,7 +289,14 @@ async function requestJson<T>(
     if (payload?.data) err.existing = payload.data;
     throw err;
   }
-  return payload?.data as T;
+  if (!payload || payload.success === false) {
+    const err = new Error(payload?.error || 'Unexpected server response. Please try again.') as Error & {
+      status?: number;
+    };
+    err.status = 502;
+    throw err;
+  }
+  return payload.data as T;
 }
 
 export const webdevService = {
@@ -346,8 +362,9 @@ export const webdevService = {
   getCertificate: () => requestJson<WebDevCertificate | null>('/api/webdev/certificate', {}, true),
   async downloadCertificate(suggestedId?: string): Promise<void> {
     const authHeaders = await getFirebaseBearerHeader();
-    const res = await fetch('/api/webdev/certificate/download', {
+    const res = await fetch(resolveSafeApiUrl('/api/webdev/certificate/download'), {
       method: 'GET',
+      credentials: 'same-origin',
       headers: authHeaders,
     });
     if (!res.ok) {

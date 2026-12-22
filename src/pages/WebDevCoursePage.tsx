@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   BookOpen,
   CheckCircle2,
@@ -99,25 +99,90 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
   const [pageError, setPageError] = useState('');
 
   const canUseBackendAuth = Boolean(firebaseUser);
+  const currentUid = firebaseUser?.uid || null;
+
+  const progressReqIdRef = useRef(0);
+  const enrolledUidRef = useRef<string | null>(null);
+  const prevUidRef = useRef<string | null>(currentUid);
+
+  // Reset enrollment state strictly when the signed-in account changes (or signs out)
+  useEffect(() => {
+    if (prevUidRef.current !== currentUid) {
+      prevUidRef.current = currentUid;
+      progressReqIdRef.current += 1;
+      enrolledUidRef.current = null;
+      setProgress(null);
+      setModulesNotes([]);
+      setEnrollModalOpen(false);
+    }
+  }, [currentUid]);
+
+  const buildFallbackProgress = useCallback(
+    (enrollment: WebDevEnrollment): WebDevProgress => ({
+      enrolled: true,
+      enrollment,
+      overallProgressPercent: courseOverview?.totalTopics
+        ? Math.round(((enrollment.completedNoteIds?.length || 0) / courseOverview.totalTopics) * 100)
+        : 0,
+      totalTopics: courseOverview?.totalTopics || 28,
+      completedTopics: enrollment.completedNoteIds?.length || 0,
+      moduleProgress: [],
+      courseStatus: enrollment.status || 'enrolled',
+      examStatus: 'not_started',
+      attemptsCount: 0,
+      bestScorePercent: null,
+      latestAttempt: null,
+      attemptsHistory: [],
+      activeAttempt: null,
+      certificate: null,
+      canEditEnrollment: true,
+    }),
+    [courseOverview?.totalTopics]
+  );
 
   const loadCourseAndProgress = useCallback(async () => {
+    const reqId = ++progressReqIdRef.current;
+    const reqUid = currentUid;
     setLoading(true);
     setPageError('');
     try {
       const overview = await webdevService.getCourse();
+      if (reqId !== progressReqIdRef.current) return;
       setCourseOverview(overview);
-      if (canUseBackendAuth) {
-        const prog = await webdevService.getProgress();
-        setProgress(prog);
+      if (canUseBackendAuth && reqUid) {
+        try {
+          const prog = await webdevService.getProgress();
+          if (reqId !== progressReqIdRef.current) return;
+          if (prog?.enrolled) {
+            enrolledUidRef.current = reqUid;
+            setProgress(prog);
+          } else if (enrolledUidRef.current === reqUid) {
+            // Preserve already-confirmed enrollment in this session against transient stale reads
+            setProgress((prev) => prev || prog);
+          } else {
+            setProgress(prog);
+          }
+        } catch (progErr: any) {
+          if (reqId !== progressReqIdRef.current) return;
+          if (overview.studentProgress?.enrolled) {
+            enrolledUidRef.current = reqUid;
+            setProgress(overview.studentProgress);
+          } else if (enrolledUidRef.current !== reqUid) {
+            setPageError(progErr?.message || 'Unable to verify your enrollment status.');
+          }
+        }
       } else {
         setProgress(overview.studentProgress || null);
       }
     } catch (err: any) {
+      if (reqId !== progressReqIdRef.current) return;
       setPageError(err?.message || 'Unable to load Web Development Course.');
     } finally {
-      setLoading(false);
+      if (reqId === progressReqIdRef.current) {
+        setLoading(false);
+      }
     }
-  }, [canUseBackendAuth]);
+  }, [canUseBackendAuth, currentUid]);
 
   useEffect(() => {
     void loadCourseAndProgress();
@@ -130,10 +195,11 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
       const res = await webdevService.getNotes();
       setModulesNotes(res.modules);
       if (res.enrollment) {
+        if (currentUid) enrolledUidRef.current = currentUid;
         setProgress((prev) =>
           prev
             ? { ...prev, enrolled: true, enrollment: res.enrollment }
-            : prev
+            : buildFallbackProgress(res.enrollment)
         );
       }
       const targetMod =
@@ -149,26 +215,32 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
     } finally {
       setNotesLoading(false);
     }
-  }, [activeModuleSlug, activeNoteId]);
+  }, [activeModuleSlug, activeNoteId, buildFallbackProgress, currentUid]);
 
   /**
-   * Always double-checks enrollment directly from the backend database before
-   * ever showing the enrollment modal again — prevents false re-enrollment prompts
-   * on slow hydration, reloads, or exam clicks.
+   * Always double-checks enrollment directly from Hostinger MySQL before
+   * ever showing the enrollment modal — guarantees a student only enrolls once
+   * and prevents false re-enrollment prompts on slow hydration, reloads, or exam clicks.
    */
   const ensureEnrolledFromServer = useCallback(async (): Promise<WebDevProgress | null | 'error'> => {
-    if (progress?.enrolled) {
-      return progress;
+    if (currentUid && (progress?.enrolled || enrolledUidRef.current === currentUid)) {
+      return progress || ({ enrolled: true } as WebDevProgress);
     }
+    const reqId = ++progressReqIdRef.current;
     try {
       const fresh = await webdevService.getProgress();
-      setProgress(fresh);
+      if (reqId === progressReqIdRef.current) {
+        if (fresh?.enrolled && currentUid) {
+          enrolledUidRef.current = currentUid;
+        }
+        setProgress(fresh);
+      }
       return fresh;
     } catch (err: any) {
       toast('Connection Issue', err?.message || 'Could not verify your enrollment status. Please try again.', 'error');
       return 'error';
     }
-  }, [progress, toast]);
+  }, [currentUid, progress, toast]);
 
   const handleStartLearningClick = async (moduleSlug?: 'html' | 'css' | 'javascript') => {
     if (!isAuthenticated || !firebaseUser) {
@@ -202,6 +274,9 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
           return err.existing as WebDevEnrollment;
         }
         const fresh = await webdevService.getProgress();
+        if (fresh?.enrolled && currentUid) {
+          enrolledUidRef.current = currentUid;
+        }
         setProgress(fresh);
         if (fresh.enrollment) {
           return fresh.enrollment;
@@ -211,9 +286,13 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
     }
   };
 
-  const handleEnrollmentSuccess = async (savedEnrollment?: WebDevEnrollment) => {
+  const handleEnrollmentSuccess = async (
+    savedEnrollment?: WebDevEnrollment,
+    submittedMode: 'enroll' | 'edit' = enrollModalMode
+  ) => {
     setEnrollModalOpen(false);
     if (savedEnrollment) {
+      if (currentUid) enrolledUidRef.current = currentUid;
       setProgress((prev) =>
         prev
           ? {
@@ -223,37 +302,22 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
               courseStatus: prev.courseStatus === 'not_enrolled' ? 'enrolled' : prev.courseStatus,
               canEditEnrollment: !prev.certificate,
             }
-          : {
-              enrolled: true,
-              enrollment: savedEnrollment,
-              overallProgressPercent: 0,
-              totalTopics: courseOverview?.totalTopics || 28,
-              completedTopics: savedEnrollment.completedNoteIds?.length || 0,
-              moduleProgress: [],
-              courseStatus: 'enrolled',
-              examStatus: 'not_started',
-              attemptsCount: 0,
-              bestScorePercent: null,
-              latestAttempt: null,
-              attemptsHistory: [],
-              activeAttempt: null,
-              certificate: null,
-              canEditEnrollment: true,
-            }
+          : buildFallbackProgress(savedEnrollment)
       );
     }
     toast(
-      enrollModalMode === 'edit' ? 'Details Updated' : 'Enrollment Confirmed',
-      enrollModalMode === 'edit'
+      submittedMode === 'edit' ? 'Details Updated' : 'Enrollment Confirmed',
+      submittedMode === 'edit'
         ? 'Your enrollment information has been saved.'
         : 'Welcome! You now have full access to all HTML, CSS, and JavaScript notes.',
       'success'
     );
-    await loadCourseAndProgress();
-    if (enrollModalMode === 'enroll') {
+    if (submittedMode === 'enroll') {
       await loadNotes('html');
       setView('learn');
+      window.scrollTo(0, 0);
     }
+    await loadCourseAndProgress();
   };
 
   const handleToggleNoteComplete = async (noteId: string, currentlyCompleted: boolean) => {
@@ -542,28 +606,26 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
                     <ArrowRight className="w-4 h-4" />
                   </button>
 
-                  {progress?.enrolled && (
-                    progress.activeAttempt ? (
-                      <button
-                        type="button"
-                        onClick={() => void handleResumeExam()}
-                        disabled={examLoading}
-                        className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-sm font-bold transition"
-                      >
-                        {examLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Clock className="w-4 h-4" />}
-                        Resume Active Exam ({Math.max(1, Math.ceil(progress.activeAttempt.remainingSeconds / 60))}m left)
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={handleOpenExamPayment}
-                        disabled={examLoading}
-                        className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-sm font-bold transition"
-                      >
-                        {examLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                        Final Exam (₹{course.examFeeInr ?? 49} · {course.durationMinutes || 90} min)
-                      </button>
-                    )
+                  {progress?.enrolled && progress.activeAttempt ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleResumeExam()}
+                      disabled={examLoading}
+                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-sm font-bold transition"
+                    >
+                      {examLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Clock className="w-4 h-4" />}
+                      Resume Active Exam ({Math.max(1, Math.ceil(progress.activeAttempt.remainingSeconds / 60))}m left)
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleOpenExamPayment}
+                      disabled={examLoading}
+                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-sm font-bold transition"
+                    >
+                      {examLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                      Final Exam (₹{course.examFeeInr ?? 49} · {course.durationMinutes || 90} min)
+                    </button>
                   )}
 
                   {progress?.certificate && (
@@ -1237,14 +1299,18 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
         </section>
       )}
 
-      {/* Enrollment / Edit Modal */}
+      {/* Enrollment / Edit Modal — enroll mode can never open once enrolled */}
       <WebDevEnrollmentModal
-        open={enrollModalOpen}
+        open={
+          enrollModalOpen &&
+          (enrollModalMode === 'edit' ||
+            !(progress?.enrolled || (currentUid !== null && enrolledUidRef.current === currentUid)))
+        }
         mode={enrollModalMode}
         initialValues={enrollmentInitialValues}
         onClose={() => setEnrollModalOpen(false)}
         onSave={handleSaveEnrollment}
-        onSubmitted={(saved) => void handleEnrollmentSuccess(saved)}
+        onSubmitted={(saved, submittedMode) => void handleEnrollmentSuccess(saved, submittedMode)}
       />
     </div>
   );

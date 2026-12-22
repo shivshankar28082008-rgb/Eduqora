@@ -110,10 +110,15 @@ async function requestJson<T>(
   }
 
   const resolvedUrl = resolveSafeApiUrl(url);
-  let res = await fetch(resolvedUrl, { ...options, headers });
+  const fetchOpts: RequestInit = {
+    ...options,
+    headers,
+    credentials: options.credentials ?? 'same-origin',
+  };
+  let res = await fetch(resolvedUrl, fetchOpts);
   if (res.status === 401 && requireAuth && firebaseAuth?.currentUser) {
     Object.assign(headers, await getFirebaseBearerHeader(true));
-    res = await fetch(resolvedUrl, { ...options, headers });
+    res = await fetch(resolvedUrl, { ...fetchOpts, headers });
   }
 
   const contentType = res.headers.get('content-type') || '';

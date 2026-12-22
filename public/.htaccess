@@ -43,8 +43,10 @@ AddDefaultCharset UTF-8
   Header set Referrer-Policy "strict-origin-when-cross-origin"
   # Allow Firebase Google Sign-In popup window communication
   Header set Cross-Origin-Opener-Policy "same-origin-allow-popups"
-  # Enable CORS for assets/fonts
-  Header set Access-Control-Allow-Origin "*"
+  # Enable CORS strictly for static assets/fonts (never override Express /api/* CORS headers)
+  <FilesMatch "\.(woff2?|ttf|eot|otf|svg|png|jpe?g|webp|gif|ico)$">
+    Header set Access-Control-Allow-Origin "*"
+  </FilesMatch>
 </IfModule>
 
 # 6. Browser Caching for Production Assets

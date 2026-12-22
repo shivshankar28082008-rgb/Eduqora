@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, CheckCircle2, ArrowLeft, AlertCircle, UserCheck } from 'lucide-react';
 import type { EnrollmentFormPayload, WebDevEnrollment } from '../../services/webdevService';
 
@@ -15,7 +15,7 @@ interface WebDevEnrollmentModalProps {
     collegeName?: string | null;
   };
   onClose: () => void;
-  onSubmitted: (enrollment: WebDevEnrollment) => void;
+  onSubmitted: (enrollment: WebDevEnrollment, mode: 'enroll' | 'edit') => void;
   onSave: (payload: EnrollmentFormPayload) => Promise<WebDevEnrollment>;
 }
 
@@ -37,9 +37,10 @@ export const WebDevEnrollmentModal: React.FC<WebDevEnrollmentModalProps> = ({
   const [collegeName, setCollegeName] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
-    if (open) {
+    if (open && !wasOpenRef.current) {
       setStep('form');
       setError('');
       setFullName(initialValues.fullName || '');
@@ -50,6 +51,7 @@ export const WebDevEnrollmentModal: React.FC<WebDevEnrollmentModalProps> = ({
       setCity(initialValues.city || '');
       setCollegeName(initialValues.collegeName || '');
     }
+    wasOpenRef.current = open;
   }, [open, initialValues]);
 
   if (!open) return null;
@@ -73,6 +75,7 @@ export const WebDevEnrollmentModal: React.FC<WebDevEnrollmentModalProps> = ({
   };
 
   const handleConfirm = async () => {
+    if (saving) return;
     setError('');
     setSaving(true);
     try {
@@ -85,7 +88,7 @@ export const WebDevEnrollmentModal: React.FC<WebDevEnrollmentModalProps> = ({
         city: city.trim(),
         collegeName: collegeName.trim(),
       });
-      onSubmitted(saved);
+      onSubmitted(saved, mode);
     } catch (err: any) {
       setError(err?.message || 'Unable to save enrollment details.');
       setStep('form');
@@ -119,7 +122,8 @@ export const WebDevEnrollmentModal: React.FC<WebDevEnrollmentModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+            disabled={saving}
+            className="p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40"
             aria-label="Close enrollment dialog"
           >
             <X className="w-4 h-4" />

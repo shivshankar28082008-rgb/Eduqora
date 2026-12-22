@@ -724,29 +724,45 @@ class WebDevRepository {
       throw err;
     }
 
-    const result = await executeMutation(
-      `INSERT INTO webdev_enrollments
-         (course_id, user_id, full_name, email, phone, country, state, city, college_name, completed_note_ids_json, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'enrolled')`,
-      [
-        WEBDEV_COURSE_ID,
-        userId,
-        input.fullName.trim(),
-        input.email.trim().toLowerCase(),
-        input.phone?.trim() || null,
-        input.country.trim(),
-        input.state.trim(),
-        input.city.trim(),
-        input.collegeName?.trim() || null,
-        JSON.stringify([]),
-      ]
-    );
+    try {
+      const result = await executeMutation(
+        `INSERT INTO webdev_enrollments
+           (course_id, user_id, full_name, email, phone, country, state, city, college_name, completed_note_ids_json, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'enrolled')`,
+        [
+          WEBDEV_COURSE_ID,
+          userId,
+          input.fullName.trim(),
+          input.email.trim().toLowerCase(),
+          input.phone?.trim() || null,
+          input.country.trim(),
+          input.state.trim(),
+          input.city.trim(),
+          input.collegeName?.trim() || null,
+          JSON.stringify([]),
+        ]
+      );
 
-    const rows = await executeQuery<RowDataPacket[]>(
-      'SELECT * FROM webdev_enrollments WHERE id = ? LIMIT 1',
-      [result.insertId]
-    );
-    return mapEnrollmentRow(rows[0]);
+      const rows = await executeQuery<RowDataPacket[]>(
+        'SELECT * FROM webdev_enrollments WHERE id = ? LIMIT 1',
+        [result.insertId]
+      );
+      return mapEnrollmentRow(rows[0]);
+    } catch (insertErr: any) {
+      if (insertErr?.code === 'ER_DUP_ENTRY' || insertErr?.errno === 1062) {
+        const dupExisting = await this.getEnrollment(userId);
+        if (dupExisting) {
+          const err = new Error('You are already enrolled in the Web Development Course.') as Error & {
+            statusCode?: number;
+            existing?: EnrollmentRecord;
+          };
+          err.statusCode = 409;
+          err.existing = dupExisting;
+          throw err;
+        }
+      }
+      throw insertErr;
+    }
   }
 
   async updateEnrollment(userId: string, input: EnrollmentInput): Promise<EnrollmentRecord> {
@@ -926,32 +942,7 @@ class WebDevRepository {
   }
 
   async getStudentProgress(userId: string) {
-    if (!getDatabaseStatus().connected) {
-      return {
-        enrolled: false,
-        enrollment: null,
-        overallProgressPercent: 0,
-        totalTopics: WEBDEV_NOTES.length,
-        completedTopics: 0,
-        moduleProgress: WEBDEV_MODULES.map((m) => ({
-          id: m.id,
-          slug: m.slug,
-          title: m.title,
-          totalTopics: WEBDEV_NOTES.filter((n) => n.moduleId === m.id).length,
-          completedTopics: 0,
-          percent: 0,
-        })),
-        courseStatus: 'not_enrolled' as const,
-        examStatus: 'not_started' as const,
-        attemptsCount: 0,
-        latestAttempt: null,
-        attemptsHistory: [],
-        activeAttempt: null,
-        bestScorePercent: null,
-        certificate: null,
-        canEditEnrollment: false,
-      };
-    }
+    assertMysqlAvailable();
 
     // Automatically finalize any expired in-progress attempt so progress & history are always accurate
     await this.autoFinalizeExpiredForUser(userId);
