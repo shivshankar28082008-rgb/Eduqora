@@ -765,7 +765,7 @@ class WebDevRepository {
     }
   }
 
-  async updateEnrollment(userId: string, input: EnrollmentInput): Promise<EnrollmentRecord> {
+  async updateEnrollment(userId: string, _input: EnrollmentInput): Promise<EnrollmentRecord> {
     assertMysqlAvailable();
     const existing = await this.getEnrollment(userId);
     if (!existing) {
@@ -776,40 +776,11 @@ class WebDevRepository {
       throw err;
     }
 
-    const cert = await this.getCertificate(userId);
-    if (cert) {
-      const err = new Error(
-        'Enrollment details cannot be changed after your certificate has been issued.'
-      ) as Error & { statusCode?: number };
-      err.statusCode = 403;
-      throw err;
-    }
-
-    await executeMutation(
-      `UPDATE webdev_enrollments
-       SET full_name = ?,
-           email = ?,
-           phone = ?,
-           country = ?,
-           state = ?,
-           city = ?,
-           college_name = ?,
-           updated_at = CURRENT_TIMESTAMP
-       WHERE user_id = ? AND course_id = ?`,
-      [
-        input.fullName.trim(),
-        input.email.trim().toLowerCase(),
-        input.phone?.trim() || null,
-        input.country.trim(),
-        input.state.trim(),
-        input.city.trim(),
-        input.collegeName?.trim() || null,
-        userId,
-        WEBDEV_COURSE_ID,
-      ]
-    );
-
-    return (await this.getEnrollment(userId))!;
+    const err = new Error(
+      'Your course enrollment is already saved and cannot be submitted again. Please contact an administrator if you need a name correction.'
+    ) as Error & { statusCode?: number };
+    err.statusCode = 403;
+    throw err;
   }
 
   async getCourseNotes(userId: string) {
@@ -1047,7 +1018,7 @@ class WebDevRepository {
       attemptsHistory,
       activeAttempt,
       certificate: cert,
-      canEditEnrollment: Boolean(enrollment && !cert),
+      canEditEnrollment: false,
     };
   }
 

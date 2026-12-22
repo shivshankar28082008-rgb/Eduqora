@@ -141,7 +141,7 @@ export const WebDevEnrollmentModal: React.FC<WebDevEnrollmentModalProps> = ({
           {step === 'form' ? (
             <form id="webdev-enroll-form" onSubmit={validateAndReview} className="space-y-3.5 text-xs">
               <div className="p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/70 dark:border-indigo-800/70 text-[11px] text-indigo-800 dark:text-indigo-200">
-                Your <strong>Full Name</strong> will appear directly on your official completion certificate. You can edit these details anytime before earning your certificate.
+                <strong>One-Time Enrollment:</strong> Enter your <strong>Full Name</strong> carefully — it will appear directly on your official completion certificate. Once saved, this form will not appear again. Contact admin if you ever need a spelling correction.
               </div>
 
               <div>

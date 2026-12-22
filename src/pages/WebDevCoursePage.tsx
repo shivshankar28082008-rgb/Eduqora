@@ -5,7 +5,6 @@ import {
   Circle,
   Code2,
   Download,
-  Edit3,
   ExternalLink,
   GraduationCap,
   Loader2,
@@ -86,7 +85,6 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
   const [markingNoteId, setMarkingNoteId] = useState<string | null>(null);
 
   const [enrollModalOpen, setEnrollModalOpen] = useState(false);
-  const [enrollModalMode, setEnrollModalMode] = useState<'enroll' | 'edit'>('enroll');
 
   const [examData, setExamData] = useState<WebDevExamStartResponse | null>(null);
   const [examLoading, setExamLoading] = useState(false);
@@ -135,7 +133,7 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
       attemptsHistory: [],
       activeAttempt: null,
       certificate: null,
-      canEditEnrollment: true,
+      canEditEnrollment: false,
     }),
     [courseOverview?.totalTopics]
   );
@@ -251,7 +249,6 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
     const verifiedProgress = await ensureEnrolledFromServer();
     if (verifiedProgress === 'error') return;
     if (!verifiedProgress?.enrolled) {
-      setEnrollModalMode('enroll');
       setEnrollModalOpen(true);
       return;
     }
@@ -262,9 +259,6 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
   };
 
   const handleSaveEnrollment = async (payload: EnrollmentFormPayload) => {
-    if (enrollModalMode === 'edit') {
-      return webdevService.updateEnrollment(payload);
-    }
     try {
       return await webdevService.enroll(payload);
     } catch (err: any) {
@@ -286,10 +280,7 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
     }
   };
 
-  const handleEnrollmentSuccess = async (
-    savedEnrollment?: WebDevEnrollment,
-    submittedMode: 'enroll' | 'edit' = enrollModalMode
-  ) => {
+  const handleEnrollmentSuccess = async (savedEnrollment?: WebDevEnrollment) => {
     setEnrollModalOpen(false);
     if (savedEnrollment) {
       if (currentUid) enrolledUidRef.current = currentUid;
@@ -300,23 +291,19 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
               enrolled: true,
               enrollment: savedEnrollment,
               courseStatus: prev.courseStatus === 'not_enrolled' ? 'enrolled' : prev.courseStatus,
-              canEditEnrollment: !prev.certificate,
+              canEditEnrollment: false,
             }
           : buildFallbackProgress(savedEnrollment)
       );
     }
     toast(
-      submittedMode === 'edit' ? 'Details Updated' : 'Enrollment Confirmed',
-      submittedMode === 'edit'
-        ? 'Your enrollment information has been saved.'
-        : 'Welcome! You now have full access to all HTML, CSS, and JavaScript notes.',
+      'Enrollment Confirmed',
+      'Your details are saved permanently. You now have full access to all HTML, CSS, and JavaScript notes.',
       'success'
     );
-    if (submittedMode === 'enroll') {
-      await loadNotes('html');
-      setView('learn');
-      window.scrollTo(0, 0);
-    }
+    await loadNotes('html');
+    setView('learn');
+    window.scrollTo(0, 0);
     await loadCourseAndProgress();
   };
 
@@ -356,7 +343,6 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
     const verifiedProgress = await ensureEnrolledFromServer();
     if (verifiedProgress === 'error') return;
     if (!verifiedProgress?.enrolled) {
-      setEnrollModalMode('enroll');
       setEnrollModalOpen(true);
       return;
     }
@@ -377,7 +363,6 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
     const verifiedProgress = await ensureEnrolledFromServer();
     if (verifiedProgress === 'error') return;
     if (!verifiedProgress?.enrolled) {
-      setEnrollModalMode('enroll');
       setEnrollModalOpen(true);
       return;
     }
@@ -525,26 +510,19 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
       ? 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'
       : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700';
 
-  const enrollmentInitialValues =
-    enrollModalMode === 'edit' && progress?.enrollment
-      ? {
-          fullName: progress.enrollment.fullName,
-          email: progress.enrollment.email,
-          phone: progress.enrollment.phone,
-          country: progress.enrollment.country,
-          state: progress.enrollment.state,
-          city: progress.enrollment.city,
-          collegeName: progress.enrollment.collegeName,
-        }
-      : {
-          fullName: profile?.full_name || firebaseUser?.displayName || '',
-          email: firebaseUser?.email || '',
-          phone: '',
-          country: 'India',
-          state: '',
-          city: '',
-          collegeName: '',
-        };
+  const enrollmentInitialValues = {
+    fullName: profile?.full_name || firebaseUser?.displayName || '',
+    email: firebaseUser?.email || '',
+    phone: '',
+    country: 'India',
+    state: '',
+    city: '',
+    collegeName: '',
+  };
+
+  const isConfirmedEnrolled = Boolean(
+    progress?.enrolled || (currentUid !== null && enrolledUidRef.current === currentUid)
+  );
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
@@ -677,17 +655,18 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
                   </div>
                 </div>
 
-                {progress?.canEditEnrollment && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEnrollModalMode('edit');
-                      setEnrollModalOpen(true);
-                    }}
-                    className="w-full py-2 rounded-xl border border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-900 inline-flex items-center justify-center gap-1.5"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" /> Edit Enrollment Details
-                  </button>
+                {progress?.enrolled && progress.enrollment && (
+                  <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 text-xs space-y-0.5">
+                    <div className="font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> Enrollment Saved
+                    </div>
+                    <p className="text-slate-800 dark:text-slate-100 font-semibold truncate">
+                      {progress.enrollment.fullName}
+                    </p>
+                    <p className="text-[10px] text-slate-500">
+                      One-time enrollment completed. Contact admin for any name correction.
+                    </p>
+                  </div>
                 )}
 
                 {progress?.certificate && (
@@ -849,17 +828,10 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {progress?.canEditEnrollment && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEnrollModalMode('edit');
-                    setEnrollModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-                >
-                  <Edit3 className="w-3.5 h-3.5" /> Edit Name/Details
-                </button>
+              {progress?.enrolled && progress.enrollment && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                  <CheckCircle2 className="w-3.5 h-3.5" /> Enrolled: {progress.enrollment.fullName}
+                </span>
               )}
               {progress?.activeAttempt ? (
                 <button
@@ -1299,18 +1271,14 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
         </section>
       )}
 
-      {/* Enrollment / Edit Modal — enroll mode can never open once enrolled */}
+      {/* One-Time Enrollment Modal — strictly cannot open once enrolled */}
       <WebDevEnrollmentModal
-        open={
-          enrollModalOpen &&
-          (enrollModalMode === 'edit' ||
-            !(progress?.enrolled || (currentUid !== null && enrolledUidRef.current === currentUid)))
-        }
-        mode={enrollModalMode}
+        open={enrollModalOpen && !isConfirmedEnrolled}
+        mode="enroll"
         initialValues={enrollmentInitialValues}
         onClose={() => setEnrollModalOpen(false)}
         onSave={handleSaveEnrollment}
-        onSubmitted={(saved, submittedMode) => void handleEnrollmentSuccess(saved, submittedMode)}
+        onSubmitted={(saved) => void handleEnrollmentSuccess(saved)}
       />
     </div>
   );
