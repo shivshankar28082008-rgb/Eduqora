@@ -54,7 +54,35 @@ function formatCountdown(totalSeconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-type SubjectFilter = 'all' | 'html' | 'css' | 'javascript';
+type SubjectFilter = string;
+
+const MODULE_SHORT_LABELS: Record<string, string> = {
+  html: 'HTML',
+  css: 'CSS',
+  javascript: 'JS',
+  'java-core': 'Core',
+  'java-oop': 'OOP',
+  'java-advanced': 'Adv',
+};
+
+const MODULE_DISPLAY_LABELS: Record<string, string> = {
+  html: 'HTML',
+  css: 'CSS',
+  javascript: 'JavaScript',
+  'java-core': 'Core Java',
+  'java-oop': 'OOP & Collections',
+  'java-advanced': 'Advanced Java',
+};
+
+function getShortModuleLabel(slug: string, fallbackTitle?: string): string {
+  if (MODULE_SHORT_LABELS[slug]) return MODULE_SHORT_LABELS[slug];
+  if (fallbackTitle) return fallbackTitle.split(' ')[0];
+  return slug.toUpperCase();
+}
+
+function getDisplayModuleLabel(slug: string, fallbackTitle?: string): string {
+  return MODULE_DISPLAY_LABELS[slug] || fallbackTitle || slug;
+}
 
 interface BackupState {
   answers: Record<string, number>;
@@ -249,13 +277,27 @@ export const WebDevExamView: React.FC<WebDevExamViewProps> = ({
   const markedCount = markedIds.length;
   const progressPct = total > 0 ? Math.round((answeredCount / total) * 100) : 0;
 
-  const subjectCounts = useMemo(() => {
-    return {
-      all: total,
-      html: questions.filter((q) => q.moduleSlug === 'html').length,
-      css: questions.filter((q) => q.moduleSlug === 'css').length,
-      javascript: questions.filter((q) => q.moduleSlug === 'javascript').length,
-    };
+  const subjectTabs = useMemo(() => {
+    const order: string[] = [];
+    const counts = new Map<string, number>();
+    const titles = new Map<string, string>();
+    for (const q of questions) {
+      if (!counts.has(q.moduleSlug)) {
+        order.push(q.moduleSlug);
+        counts.set(q.moduleSlug, 0);
+        titles.set(q.moduleSlug, q.moduleTitle);
+      }
+      counts.set(q.moduleSlug, (counts.get(q.moduleSlug) || 0) + 1);
+    }
+    return [
+      { id: 'all', label: 'All', fullLabel: 'All', count: total },
+      ...order.map((slug) => ({
+        id: slug,
+        label: getShortModuleLabel(slug, titles.get(slug)),
+        fullLabel: getDisplayModuleLabel(slug, titles.get(slug)),
+        count: counts.get(slug) || 0,
+      })),
+    ];
   }, [questions, total]);
 
   const filteredQuestions = useMemo(() => {
@@ -371,7 +413,12 @@ export const WebDevExamView: React.FC<WebDevExamViewProps> = ({
               Final Examination — {exam.courseTitle}
             </h2>
             <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
-              {total} Randomized MCQs · HTML ({subjectCounts.html}) · CSS ({subjectCounts.css}) · JS ({subjectCounts.javascript}) · Pass: {exam.passingScore}% · No negative marking
+              {total} Randomized MCQs ·{' '}
+              {subjectTabs
+                .filter((t) => t.id !== 'all')
+                .map((t) => `${t.label} (${t.count})`)
+                .join(' · ')}{' '}
+              · Pass: {exam.passingScore}% · No negative marking
             </p>
           </div>
 
@@ -474,7 +521,7 @@ export const WebDevExamView: React.FC<WebDevExamViewProps> = ({
 
                 <div className="flex items-center gap-2">
                   <span className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 uppercase">
-                    {currentQ.moduleSlug === 'javascript' ? 'JavaScript' : currentQ.moduleSlug}
+                    {getDisplayModuleLabel(currentQ.moduleSlug, currentQ.moduleTitle)}
                   </span>
                   <button
                     type="button"
@@ -591,19 +638,13 @@ export const WebDevExamView: React.FC<WebDevExamViewProps> = ({
 
             {/* Subject Filter Tabs */}
             <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-bold">
-              {(
-                [
-                  { id: 'all', label: `All` },
-                  { id: 'html', label: `HTML` },
-                  { id: 'css', label: `CSS` },
-                  { id: 'javascript', label: `JS` },
-                ] as const
-              ).map((tab) => (
+              {subjectTabs.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
                   onClick={() => setSubjectFilter(tab.id)}
-                  className={`py-1.5 rounded-lg transition ${
+                  title={`${tab.fullLabel} (${tab.count})`}
+                  className={`py-1.5 rounded-lg transition truncate px-1 ${
                     subjectFilter === tab.id
                       ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
@@ -627,7 +668,7 @@ export const WebDevExamView: React.FC<WebDevExamViewProps> = ({
                       setCurrentIndex(idx);
                       setPaletteOpenMobile(false);
                     }}
-                    title={`Q${q.questionNumber} (${q.moduleSlug.toUpperCase()}) · ${
+                    title={`Q${q.questionNumber} (${getShortModuleLabel(q.moduleSlug, q.moduleTitle)}) · ${
                       isAnswered && isMarked
                         ? 'Answered & Marked'
                         : isMarked

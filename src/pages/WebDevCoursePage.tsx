@@ -21,6 +21,9 @@ import {
   Sparkles,
   RotateCcw,
   Clock,
+  Coffee,
+  Layers,
+  Cpu,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/Toast';
@@ -40,38 +43,94 @@ import { WebDevExamView, clearExamBackup } from '../components/webdev/WebDevExam
 import { WebDevPaymentView } from '../components/webdev/WebDevPaymentView';
 
 interface WebDevCoursePageProps {
+  courseId?: string;
   onNavigate: (route: string) => void;
 }
 
 type PageView = 'landing' | 'learn' | 'payment' | 'exam' | 'result';
 
-const MODULE_META: Record<
-  'html' | 'css' | 'javascript',
-  { icon: React.ComponentType<{ className?: string }>; color: string; bg: string; badge: string }
-> = {
+interface ModuleMeta {
+  icon: React.ComponentType<{ className?: string }>;
+  color: string;
+  bg: string;
+  badge: string;
+  shortLabel: string;
+}
+
+const MODULE_META: Record<string, ModuleMeta> = {
   html: {
     icon: FileCode2,
     color: 'text-orange-600 dark:text-orange-400',
     bg: 'bg-orange-50 dark:bg-orange-950/40 border-orange-200/80 dark:border-orange-800/70',
     badge: 'HTML5 · 35 Exam Qs',
+    shortLabel: 'HTML',
   },
   css: {
     icon: Palette,
     color: 'text-sky-600 dark:text-sky-400',
     bg: 'bg-sky-50 dark:bg-sky-950/40 border-sky-200/80 dark:border-sky-800/70',
     badge: 'CSS3 · 35 Exam Qs',
+    shortLabel: 'CSS',
   },
   javascript: {
     icon: Braces,
     color: 'text-amber-600 dark:text-amber-400',
     bg: 'bg-amber-50 dark:bg-amber-950/40 border-amber-200/80 dark:border-amber-800/70',
     badge: 'JavaScript · 30 Exam Qs',
+    shortLabel: 'JavaScript',
+  },
+  'java-core': {
+    icon: Coffee,
+    color: 'text-rose-600 dark:text-rose-400',
+    bg: 'bg-rose-50 dark:bg-rose-950/40 border-rose-200/80 dark:border-rose-800/70',
+    badge: 'Core Java · 35 Exam Qs',
+    shortLabel: 'Core Java',
+  },
+  'java-oop': {
+    icon: Layers,
+    color: 'text-indigo-600 dark:text-indigo-400',
+    bg: 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200/80 dark:border-indigo-800/70',
+    badge: 'OOP & Collections · 35 Exam Qs',
+    shortLabel: 'OOP & Collections',
+  },
+  'java-advanced': {
+    icon: Cpu,
+    color: 'text-emerald-600 dark:text-emerald-400',
+    bg: 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200/80 dark:border-emerald-800/70',
+    badge: 'Advanced Java · 30 Exam Qs',
+    shortLabel: 'Advanced Java',
   },
 };
 
-export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }) => {
+function getModuleMeta(slug: string, fallbackTitle?: string): ModuleMeta {
+  return (
+    MODULE_META[slug] || {
+      icon: BookOpen,
+      color: 'text-indigo-600 dark:text-indigo-400',
+      bg: 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200/80 dark:border-indigo-800/70',
+      badge: fallbackTitle || slug,
+      shortLabel: fallbackTitle || slug.toUpperCase(),
+    }
+  );
+}
+
+const SCORE_CARD_COLORS = [
+  'text-orange-600 dark:text-orange-400',
+  'text-sky-600 dark:text-sky-400',
+  'text-amber-600 dark:text-amber-400',
+];
+
+export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({
+  courseId = 'web-development-course',
+  onNavigate,
+}) => {
   const { isAuthenticated, firebaseUser, profile } = useAuth();
   const { toast } = useToast();
+
+  const defaultFeeInr = courseId === 'java-developer-course' ? 9 : 0;
+  const defaultCourseTitle =
+    courseId === 'java-developer-course' ? 'The Complete Java Developer' : 'Web Development Course';
+  const defaultModuleSlug = courseId === 'java-developer-course' ? 'java-core' : 'html';
 
   const [view, setView] = useState<PageView>('landing');
   const [loading, setLoading] = useState(true);
@@ -80,7 +139,7 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
   const [modulesNotes, setModulesNotes] = useState<WebDevModuleNotes[]>([]);
   const [notesLoading, setNotesLoading] = useState(false);
 
-  const [activeModuleSlug, setActiveModuleSlug] = useState<'html' | 'css' | 'javascript'>('html');
+  const [activeModuleSlug, setActiveModuleSlug] = useState<string>(defaultModuleSlug);
   const [activeNoteId, setActiveNoteId] = useState<string>('');
   const [markingNoteId, setMarkingNoteId] = useState<string | null>(null);
 
@@ -144,7 +203,7 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
     setLoading(true);
     setPageError('');
     try {
-      const overview = await webdevService.getCourse();
+      const overview = await webdevService.getCourse(courseId);
       if (reqId !== progressReqIdRef.current) return;
       setCourseOverview(overview);
       if (canUseBackendAuth && reqUid) {
@@ -153,7 +212,7 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
           setProgress(overview.studentProgress);
         }
         try {
-          const prog = await webdevService.getProgress();
+          const prog = await webdevService.getProgress(courseId);
           if (reqId !== progressReqIdRef.current) return;
           if (prog?.enrolled) {
             enrolledUidRef.current = reqUid;
@@ -178,23 +237,23 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
       }
     } catch (err: any) {
       if (reqId !== progressReqIdRef.current) return;
-      setPageError(err?.message || 'Unable to load Web Development Course.');
+      setPageError(err?.message || `Unable to load ${defaultCourseTitle}.`);
     } finally {
       if (reqId === progressReqIdRef.current) {
         setLoading(false);
       }
     }
-  }, [canUseBackendAuth, currentUid]);
+  }, [canUseBackendAuth, courseId, currentUid, defaultCourseTitle]);
 
   useEffect(() => {
     void loadCourseAndProgress();
   }, [loadCourseAndProgress]);
 
-  const loadNotes = useCallback(async (preferredSlug?: 'html' | 'css' | 'javascript') => {
+  const loadNotes = useCallback(async (preferredSlug?: string) => {
     setNotesLoading(true);
     setPageError('');
     try {
-      const res = await webdevService.getNotes();
+      const res = await webdevService.getNotes(courseId);
       setModulesNotes(res.modules);
       if (res.enrollment) {
         if (currentUid) enrolledUidRef.current = currentUid;
@@ -217,7 +276,7 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
     } finally {
       setNotesLoading(false);
     }
-  }, [activeModuleSlug, activeNoteId, buildFallbackProgress, currentUid]);
+  }, [activeModuleSlug, activeNoteId, buildFallbackProgress, courseId, currentUid]);
 
   /**
    * Always double-checks enrollment directly from Hostinger MySQL before
@@ -230,7 +289,7 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
     }
     const reqId = ++progressReqIdRef.current;
     try {
-      const fresh = await webdevService.getProgress();
+      const fresh = await webdevService.getProgress(courseId);
       if (reqId === progressReqIdRef.current) {
         if (fresh?.enrolled && currentUid) {
           enrolledUidRef.current = currentUid;
@@ -242,9 +301,9 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
       toast('Connection Issue', err?.message || 'Could not verify your enrollment status. Please try again.', 'error');
       return 'error';
     }
-  }, [currentUid, progress, toast]);
+  }, [courseId, currentUid, progress, toast]);
 
-  const handleStartLearningClick = async (moduleSlug?: 'html' | 'css' | 'javascript') => {
+  const handleStartLearningClick = async (moduleSlug?: string) => {
     if (!isAuthenticated || !firebaseUser) {
       toast('Sign In Required', 'Please sign in with your Codevaible account to enroll and save progress.', 'info');
       onNavigate('#/login');
@@ -264,14 +323,14 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
 
   const handleSaveEnrollment = async (payload: EnrollmentFormPayload) => {
     try {
-      return await webdevService.enroll(payload);
+      return await webdevService.enroll(payload, courseId);
     } catch (err: any) {
       // If student is already enrolled in DB (409), return existing enrollment cleanly
       if (err?.status === 409) {
         if (err?.existing && typeof err.existing === 'object' && 'userId' in err.existing) {
           return err.existing as WebDevEnrollment;
         }
-        const fresh = await webdevService.getProgress();
+        const fresh = await webdevService.getProgress(courseId);
         if (fresh?.enrolled && currentUid) {
           enrolledUidRef.current = currentUid;
         }
@@ -302,10 +361,10 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
     }
     toast(
       'Enrollment Confirmed',
-      'Your details are saved permanently. You now have full access to all HTML, CSS, and JavaScript notes.',
+      `Your details are saved permanently. You now have full access to all ${courseOverview?.course?.title || defaultCourseTitle} study notes.`,
       'success'
     );
-    await loadNotes('html');
+    await loadNotes(courseOverview?.modules?.[0]?.slug || defaultModuleSlug);
     setView('learn');
     window.scrollTo(0, 0);
     await loadCourseAndProgress();
@@ -314,7 +373,7 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
   const handleToggleNoteComplete = async (noteId: string, currentlyCompleted: boolean) => {
     setMarkingNoteId(noteId);
     try {
-      const updatedProgress = await webdevService.setNoteCompleted(noteId, !currentlyCompleted);
+      const updatedProgress = await webdevService.setNoteCompleted(noteId, !currentlyCompleted, courseId);
       setProgress(updatedProgress);
       setModulesNotes((prev) =>
         prev.map((mod) => {
@@ -354,6 +413,11 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
       void handleResumeExam();
       return;
     }
+    const fee = courseOverview?.course?.examFeeInr ?? defaultFeeInr;
+    if (fee <= 0) {
+      await handleStartExam().catch(() => {});
+      return;
+    }
     setExamError('');
     setView('payment');
     window.scrollTo(0, 0);
@@ -373,7 +437,7 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
     setExamLoading(true);
     setExamError('');
     try {
-      const started = await webdevService.startExam(paymentOrderId);
+      const started = await webdevService.startExam(paymentOrderId, courseId);
       setExamData(started);
       setView('exam');
       window.scrollTo(0, 0);
@@ -386,7 +450,12 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
       ) {
         setView('payment');
         window.scrollTo(0, 0);
-        toast('Examination Fee Required', err?.message || 'Please complete the ₹49 examination payment to begin.', 'info');
+        const fee = courseOverview?.course?.examFeeInr ?? defaultFeeInr;
+        toast(
+          'Examination Fee Required',
+          err?.message || `Please complete the ₹${fee} examination payment to begin.`,
+          'info'
+        );
         throw err;
       }
       toast('Exam Error', err?.message || 'Unable to start final examination.', 'error');
@@ -404,7 +473,7 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
     setExamLoading(true);
     setExamError('');
     try {
-      const res = await webdevService.getActiveExam();
+      const res = await webdevService.getActiveExam(courseId);
       if (!res) {
         await loadCourseAndProgress();
         toast('No Active Exam', 'Your previous attempt is no longer active. You can start a new attempt.', 'info');
@@ -467,7 +536,10 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
   const handleDownloadCertificate = async (certId?: string) => {
     setDownloadingCert(true);
     try {
-      await webdevService.downloadCertificate(certId || progress?.certificate?.certificateId);
+      await webdevService.downloadCertificate(
+        certId || progress?.certificate?.certificateId,
+        courseId
+      );
       toast('Download Started', 'Your A4 PDF certificate is downloading.', 'success');
     } catch (err: any) {
       toast('Download Error', err?.message || 'Unable to download certificate.', 'error');
@@ -486,14 +558,21 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
     return (
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 flex flex-col items-center gap-3 text-slate-500">
         <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
-        <p className="text-sm font-medium">Loading Web Development Course...</p>
+        <p className="text-sm font-medium">Loading {defaultCourseTitle}...</p>
       </div>
     );
   }
 
   const course = courseOverview?.course;
+  const activeFeeInr = course?.examFeeInr ?? defaultFeeInr;
+  const isFreeExam = activeFeeInr <= 0;
   const outlineModules = courseOverview?.modules || [];
-  const activeMod = modulesNotes.find((m) => m.slug === activeModuleSlug) || modulesNotes[0];
+  const activeModIdx = Math.max(
+    0,
+    modulesNotes.findIndex((m) => m.slug === activeModuleSlug)
+  );
+  const activeMod = modulesNotes[activeModIdx] || modulesNotes[0];
+  const nextModule = activeMod ? modulesNotes[activeModIdx + 1] : undefined;
   const activeNoteIdx = activeMod
     ? Math.max(0, activeMod.notes.findIndex((n) => n.id === activeNoteId))
     : 0;
@@ -559,12 +638,20 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold">
                     <GraduationCap className="w-3.5 h-3.5" /> Official Certificate Course
                   </span>
-                  <span className="px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
-                    FREE Course &amp; Certificate
-                  </span>
-                  <span className="px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold">
-                    Exam Fee: ₹{course.examFeeInr ?? 49} / Attempt
-                  </span>
+                  {isFreeExam ? (
+                    <span className="px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
+                      100% FREE Course, Exam &amp; Certificate
+                    </span>
+                  ) : (
+                    <>
+                      <span className="px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
+                        FREE Course &amp; Certificate
+                      </span>
+                      <span className="px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold">
+                        Exam Fee: ₹{activeFeeInr} / Attempt
+                      </span>
+                    </>
+                  )}
                   <span className={`px-3 py-1 rounded-full border text-xs font-bold ${statusBadgeClass}`}>
                     {statusLabel}
                   </span>
@@ -606,7 +693,9 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
                       className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-sm font-bold transition"
                     >
                       {examLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                      Final Exam (₹{course.examFeeInr ?? 49} · {course.durationMinutes || 90} min)
+                      {isFreeExam
+                        ? `Final Exam (FREE · ${course.durationMinutes || 90} min)`
+                        : `Final Exam (₹${activeFeeInr} · ${course.durationMinutes || 90} min)`}
                     </button>
                   )}
 
@@ -699,7 +788,7 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               {outlineModules.map((mod) => {
-                const meta = MODULE_META[mod.slug];
+                const meta = getModuleMeta(mod.slug, mod.title);
                 const Icon = meta.icon;
                 const mp = progress?.moduleProgress.find((p) => p.slug === mod.slug);
                 return (
@@ -764,7 +853,9 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
                         onClick={() => void handleStartLearningClick(mod.slug)}
                         className="w-full py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-slate-800 dark:text-slate-200 text-xs font-bold transition"
                       >
-                        {progress?.enrolled ? `Open ${mod.slug.toUpperCase()} Notes` : 'Enroll & Study'}
+                        {progress?.enrolled
+                          ? `Open ${getModuleMeta(mod.slug, mod.title).shortLabel} Notes`
+                          : 'Enroll & Study'}
                       </button>
                     </div>
                   </div>
@@ -823,10 +914,10 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
               </button>
               <div className="min-w-0">
                 <h1 className="text-lg font-extrabold text-slate-900 dark:text-white truncate">
-                  Web Development Course — Study Notes
+                  {course?.title || defaultCourseTitle} — Study Notes
                 </h1>
                 <p className="text-xs text-slate-500">
-                  Overall Progress: <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">{progress?.overallProgressPercent || 0}%</span> ({progress?.completedTopics || 0}/{progress?.totalTopics || 28} topics completed)
+                  Overall Progress: <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">{progress?.overallProgressPercent || 0}%</span> ({progress?.completedTopics || 0}/{progress?.totalTopics || courseOverview?.totalTopics || 0} topics completed)
                 </p>
               </div>
             </div>
@@ -855,7 +946,9 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
                 >
                   {examLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                  Final Exam (₹{course?.examFeeInr ?? 49} · 100 MCQs)
+                  {isFreeExam
+                    ? `Final Exam (FREE · ${course?.totalQuestions || 100} MCQs)`
+                    : `Final Exam (₹${activeFeeInr} · ${course?.totalQuestions || 100} MCQs)`}
                 </button>
               )}
             </div>
@@ -902,7 +995,7 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
               <aside className="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-2 lg:sticky lg:top-20">
                 <div className="flex items-center justify-between px-2 pb-2 border-b border-slate-100 dark:border-slate-800">
                   <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
-                    {activeMod.slug.toUpperCase()} Topics
+                    {getModuleMeta(activeMod.slug, activeMod.title).shortLabel} Topics
                   </span>
                   <span className="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400">
                     {activeMod.progressPercent}%
@@ -1040,33 +1133,16 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
                     >
                       Next Topic <ChevronRight className="w-4 h-4" />
                     </button>
-                  ) : activeMod.slug === 'html' ? (
+                  ) : nextModule ? (
                     <button
                       type="button"
                       onClick={() => {
-                        const nextMod = modulesNotes.find((m) => m.slug === 'css');
-                        if (nextMod) {
-                          setActiveModuleSlug('css');
-                          setActiveNoteId(nextMod.notes[0]?.id || '');
-                        }
+                        setActiveModuleSlug(nextModule.slug);
+                        setActiveNoteId(nextModule.notes[0]?.id || '');
                       }}
                       className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
                     >
-                      Next: Module 2 (CSS) <ChevronRight className="w-4 h-4" />
-                    </button>
-                  ) : activeMod.slug === 'css' ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const nextMod = modulesNotes.find((m) => m.slug === 'javascript');
-                        if (nextMod) {
-                          setActiveModuleSlug('javascript');
-                          setActiveNoteId(nextMod.notes[0]?.id || '');
-                        }
-                      }}
-                      className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
-                    >
-                      Next: Module 3 (JavaScript) <ChevronRight className="w-4 h-4" />
+                      Next: Module {activeModIdx + 2} ({getModuleMeta(nextModule.slug, nextModule.title).shortLabel}) <ChevronRight className="w-4 h-4" />
                     </button>
                   ) : (
                     <button
@@ -1074,7 +1150,7 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
                       onClick={handleOpenExamPayment}
                       className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
                     >
-                      Final Exam (₹{course?.examFeeInr ?? 49}) <ArrowRight className="w-4 h-4" />
+                      {isFreeExam ? 'Final Exam (FREE)' : `Final Exam (₹${activeFeeInr})`} <ArrowRight className="w-4 h-4" />
                     </button>
                   )}
                 </div>
@@ -1084,11 +1160,12 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
         </div>
       )}
 
-      {/* ================= VIEW 2.5: ₹49 EXAMINATION PAYMENT ================= */}
-      {view === 'payment' && course && (
+      {/* ================= VIEW 2.5: EXAMINATION PAYMENT ================= */}
+      {view === 'payment' && course && !isFreeExam && (
         <WebDevPaymentView
+          courseId={courseId}
           courseTitle={course.title}
-          feeInr={course.examFeeInr ?? 49}
+          feeInr={activeFeeInr}
           durationMinutes={course.durationMinutes || 90}
           totalQuestions={course.totalQuestions || 100}
           passingScore={course.passingScore || 70}
@@ -1152,7 +1229,7 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
             </h2>
             <p className="text-sm text-slate-600 dark:text-slate-400 max-w-xl mx-auto">
               {examResult.passed
-                ? 'Congratulations! You have successfully completed the Web Development Course. Your official A4 certificate is ready to download and verify online.'
+                ? `Congratulations! You have successfully completed ${examResult.courseTitle || course?.title || defaultCourseTitle}. Your official A4 certificate is ready to download and verify online.`
                 : `You scored ${examResult.scorePercent}%, which is below the ${examResult.passingScore}% passing requirement. Review the study notes and retake the exam with a fresh randomized paper whenever you are ready.`}
             </p>
           </div>
@@ -1188,24 +1265,30 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
           </div>
 
           <div className="grid grid-cols-3 gap-3 text-left">
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700">
-              <span className="text-[11px] font-bold uppercase text-orange-600 dark:text-orange-400">HTML</span>
-              <p className="text-xl font-black font-mono text-slate-900 dark:text-white">
-                {examResult.sectionScores.html.correct}/{examResult.sectionScores.html.total}
-              </p>
-            </div>
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700">
-              <span className="text-[11px] font-bold uppercase text-sky-600 dark:text-sky-400">CSS</span>
-              <p className="text-xl font-black font-mono text-slate-900 dark:text-white">
-                {examResult.sectionScores.css.correct}/{examResult.sectionScores.css.total}
-              </p>
-            </div>
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700">
-              <span className="text-[11px] font-bold uppercase text-amber-600 dark:text-amber-400">JavaScript</span>
-              <p className="text-xl font-black font-mono text-slate-900 dark:text-white">
-                {examResult.sectionScores.javascript.correct}/{examResult.sectionScores.javascript.total}
-              </p>
-            </div>
+            {(examResult.moduleScores && examResult.moduleScores.length > 0
+              ? examResult.moduleScores
+              : [
+                  { slug: 'html', label: 'HTML', ...examResult.sectionScores.html },
+                  { slug: 'css', label: 'CSS', ...examResult.sectionScores.css },
+                  { slug: 'javascript', label: 'JavaScript', ...examResult.sectionScores.javascript },
+                ]
+            ).map((ms, idx) => (
+              <div
+                key={ms.slug}
+                className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700"
+              >
+                <span
+                  className={`text-[11px] font-bold uppercase ${
+                    SCORE_CARD_COLORS[idx % SCORE_CARD_COLORS.length]
+                  }`}
+                >
+                  {ms.label}
+                </span>
+                <p className="text-xl font-black font-mono text-slate-900 dark:text-white">
+                  {ms.correct}/{ms.total}
+                </p>
+              </div>
+            ))}
           </div>
 
           {examResult.passed && examResult.certificate ? (
@@ -1256,7 +1339,7 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
               <button
                 type="button"
                 onClick={async () => {
-                  await loadNotes('html');
+                  await loadNotes(courseOverview?.modules?.[0]?.slug || defaultModuleSlug);
                   setView('learn');
                 }}
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold"
@@ -1268,7 +1351,8 @@ export const WebDevCoursePage: React.FC<WebDevCoursePageProps> = ({ onNavigate }
                 onClick={handleOpenExamPayment}
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-sm font-bold"
               >
-                <RotateCcw className="w-4 h-4" /> Retake Final Exam (₹{course?.examFeeInr ?? 49})
+                <RotateCcw className="w-4 h-4" />{' '}
+                {isFreeExam ? 'Retake Final Exam (FREE)' : `Retake Final Exam (₹${activeFeeInr})`}
               </button>
             </div>
           )}

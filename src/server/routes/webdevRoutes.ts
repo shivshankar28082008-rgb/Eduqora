@@ -88,10 +88,11 @@ function sendError(res: Response, err: any, fallback = 'Request failed.'): void 
 // ---------- Public Course Info ----------
 webdevRouter.get('/webdev/course', optionalStudentAuth, async (req: StudentAuthenticatedRequest, res: Response) => {
   try {
-    const data = await webdevRepository.getCourseInfo(req.studentUser?.uid);
+    const courseId = typeof req.query.courseId === 'string' ? req.query.courseId : undefined;
+    const data = await webdevRepository.getCourseInfo(req.studentUser?.uid, courseId);
     res.json({ success: true, data });
   } catch (err) {
-    sendError(res, err, 'Failed to load Web Development Course information.');
+    sendError(res, err, 'Failed to load course information.');
   }
 });
 
@@ -107,16 +108,21 @@ webdevRouter.post('/webdev/enroll', requireStudentAuth, async (req: StudentAuthe
       return;
     }
 
+    const courseId = typeof req.body?.courseId === 'string' ? req.body.courseId : undefined;
     const data = parsed.data;
-    const enrollment = await webdevRepository.enrollStudent(req.studentUser!.uid, {
-      fullName: data.fullName,
-      email: data.email || req.studentUser!.email,
-      phone: data.phone || undefined,
-      country: data.country,
-      state: data.state,
-      city: data.city,
-      collegeName: data.collegeName || undefined,
-    });
+    const enrollment = await webdevRepository.enrollStudent(
+      req.studentUser!.uid,
+      {
+        fullName: data.fullName,
+        email: data.email || req.studentUser!.email,
+        phone: data.phone || undefined,
+        country: data.country,
+        state: data.state,
+        city: data.city,
+        collegeName: data.collegeName || undefined,
+      },
+      courseId
+    );
     res.status(201).json({ success: true, data: enrollment });
   } catch (err) {
     sendError(res, err, 'Unable to complete enrollment.');
@@ -134,16 +140,21 @@ webdevRouter.put('/webdev/enrollment', requireStudentAuth, async (req: StudentAu
       return;
     }
 
+    const courseId = typeof req.body?.courseId === 'string' ? req.body.courseId : undefined;
     const data = parsed.data;
-    const updated = await webdevRepository.updateEnrollment(req.studentUser!.uid, {
-      fullName: data.fullName,
-      email: data.email || req.studentUser!.email,
-      phone: data.phone || undefined,
-      country: data.country,
-      state: data.state,
-      city: data.city,
-      collegeName: data.collegeName || undefined,
-    });
+    const updated = await webdevRepository.updateEnrollment(
+      req.studentUser!.uid,
+      {
+        fullName: data.fullName,
+        email: data.email || req.studentUser!.email,
+        phone: data.phone || undefined,
+        country: data.country,
+        state: data.state,
+        city: data.city,
+        collegeName: data.collegeName || undefined,
+      },
+      courseId
+    );
     res.json({ success: true, data: updated });
   } catch (err) {
     sendError(res, err, 'Unable to update enrollment details.');
@@ -153,7 +164,8 @@ webdevRouter.put('/webdev/enrollment', requireStudentAuth, async (req: StudentAu
 // ---------- Notes & Progress ----------
 webdevRouter.get('/webdev/notes', requireStudentAuth, async (req: StudentAuthenticatedRequest, res: Response) => {
   try {
-    const data = await webdevRepository.getCourseNotes(req.studentUser!.uid);
+    const courseId = typeof req.query.courseId === 'string' ? req.query.courseId : undefined;
+    const data = await webdevRepository.getCourseNotes(req.studentUser!.uid, courseId);
     res.json({ success: true, data });
   } catch (err) {
     sendError(res, err, 'Failed to load course study notes.');
@@ -167,10 +179,12 @@ webdevRouter.post('/webdev/progress/note', requireStudentAuth, async (req: Stude
       res.status(400).json({ success: false, error: 'Invalid topic progress payload.' });
       return;
     }
+    const courseId = typeof req.body?.courseId === 'string' ? req.body.courseId : undefined;
     const progress = await webdevRepository.setNoteCompletion(
       req.studentUser!.uid,
       parsed.data.noteId,
-      parsed.data.completed
+      parsed.data.completed,
+      courseId
     );
     res.json({ success: true, data: progress });
   } catch (err) {
@@ -180,7 +194,8 @@ webdevRouter.post('/webdev/progress/note', requireStudentAuth, async (req: Stude
 
 webdevRouter.get('/webdev/progress', requireStudentAuth, async (req: StudentAuthenticatedRequest, res: Response) => {
   try {
-    const data = await webdevRepository.getStudentProgress(req.studentUser!.uid);
+    const courseId = typeof req.query.courseId === 'string' ? req.query.courseId : undefined;
+    const data = await webdevRepository.getStudentProgress(req.studentUser!.uid, courseId);
     res.json({ success: true, data });
   } catch (err) {
     sendError(res, err, 'Failed to load student progress.');
@@ -190,7 +205,8 @@ webdevRouter.get('/webdev/progress', requireStudentAuth, async (req: StudentAuth
 // ---------- Final Examination (Randomized 100 MCQs, 90 min, Server-Side Grading Only) ----------
 webdevRouter.get('/webdev/exam/active', requireStudentAuth, async (req: StudentAuthenticatedRequest, res: Response) => {
   try {
-    const data = await webdevRepository.getActiveExam(req.studentUser!.uid);
+    const courseId = typeof req.query.courseId === 'string' ? req.query.courseId : undefined;
+    const data = await webdevRepository.getActiveExam(req.studentUser!.uid, courseId);
     res.json({ success: true, data });
   } catch (err) {
     sendError(res, err, 'Unable to check active examination.');
@@ -201,10 +217,12 @@ webdevRouter.post('/webdev/exam/start', requireStudentAuth, async (req: StudentA
   try {
     const startSchema = z.object({
       paymentOrderId: z.string().trim().min(5).max(80).optional(),
+      courseId: z.string().trim().min(2).max(80).optional(),
     });
     const parsed = startSchema.safeParse(req.body || {});
     const paymentOrderId = parsed.success ? parsed.data.paymentOrderId : undefined;
-    const data = await webdevRepository.startExam(req.studentUser!.uid, paymentOrderId);
+    const courseId = parsed.success ? parsed.data.courseId : undefined;
+    const data = await webdevRepository.startExam(req.studentUser!.uid, paymentOrderId, courseId);
     res.json({ success: true, data });
   } catch (err) {
     sendError(res, err, 'Unable to start the final examination.');
@@ -269,7 +287,8 @@ webdevRouter.get('/webdev/result/:attemptId', requireStudentAuth, async (req: St
 // ---------- Student Certificate ----------
 webdevRouter.get('/webdev/certificate', requireStudentAuth, async (req: StudentAuthenticatedRequest, res: Response) => {
   try {
-    const cert = await webdevRepository.getCertificate(req.studentUser!.uid);
+    const courseId = typeof req.query.courseId === 'string' ? req.query.courseId : undefined;
+    const cert = await webdevRepository.getCertificate(req.studentUser!.uid, courseId);
     res.json({ success: true, data: cert });
   } catch (err) {
     sendError(res, err, 'Failed to load certificate record.');
@@ -278,7 +297,8 @@ webdevRouter.get('/webdev/certificate', requireStudentAuth, async (req: StudentA
 
 webdevRouter.get('/webdev/certificate/download', requireStudentAuth, async (req: StudentAuthenticatedRequest, res: Response) => {
   try {
-    const { filename, buffer } = await webdevRepository.getCertificatePdfBuffer(req.studentUser!.uid);
+    const courseId = typeof req.query.courseId === 'string' ? req.query.courseId : undefined;
+    const { filename, buffer } = await webdevRepository.getCertificatePdfBuffer(req.studentUser!.uid, courseId);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.setHeader('Cache-Control', 'private, no-store');

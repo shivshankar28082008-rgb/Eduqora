@@ -43,27 +43,33 @@ function sendPaymentError(res: Response, err: any, fallback = 'Payment request f
 }
 
 // Public non-sensitive payment configuration (never exposes secrets!)
-paymentRouter.get('/payments/config', (_req: Request, res: Response) => {
-  const cfg = getRazorpayConfigStatus();
-  res.json({
-    success: true,
-    data: {
-      configured: cfg.configured,
-      mode: cfg.mode,
-      feeInr: cfg.feeInr,
-      amountPaise: cfg.amountPaise,
-      currency: cfg.currency,
-      keyId: cfg.publicKeyId,
-      siteUrl: cfg.siteUrl,
-      webhookUrl: cfg.webhookUrl,
-    },
-  });
+paymentRouter.get('/payments/config', (req: Request, res: Response) => {
+  try {
+    const courseId = typeof req.query.courseId === 'string' ? req.query.courseId : undefined;
+    const cfg = getRazorpayConfigStatus(courseId);
+    res.json({
+      success: true,
+      data: {
+        configured: cfg.configured,
+        mode: cfg.mode,
+        feeInr: cfg.feeInr,
+        amountPaise: cfg.amountPaise,
+        currency: cfg.currency,
+        keyId: cfg.publicKeyId,
+        siteUrl: cfg.siteUrl,
+        webhookUrl: cfg.webhookUrl,
+      },
+    });
+  } catch (err) {
+    sendPaymentError(res, err, 'Unable to load payment configuration.');
+  }
 });
 
 // Active payment state, recovery check & recent payment receipts for signed-in student
 paymentRouter.get('/payments/active', requireStudentAuth, async (req: StudentAuthenticatedRequest, res: Response) => {
   try {
-    const data = await razorpayPaymentService.getStudentPaymentOverview(req.studentUser!.uid);
+    const courseId = typeof req.query.courseId === 'string' ? req.query.courseId : undefined;
+    const data = await razorpayPaymentService.getStudentPaymentOverview(req.studentUser!.uid, courseId);
     res.setHeader('Cache-Control', 'no-store');
     res.json({ success: true, data });
   } catch (err) {
@@ -71,10 +77,11 @@ paymentRouter.get('/payments/active', requireStudentAuth, async (req: StudentAut
   }
 });
 
-// Create (or safely reuse) a ₹49 (4900 paise) Razorpay order on the backend
+// Create (or safely reuse) a Razorpay order on the backend using authoritative course pricing
 paymentRouter.post('/payments/create-order', requireStudentAuth, async (req: StudentAuthenticatedRequest, res: Response) => {
   try {
-    const data = await razorpayPaymentService.createExamOrder(req.studentUser!.uid);
+    const courseId = typeof req.body?.courseId === 'string' ? req.body.courseId : undefined;
+    const data = await razorpayPaymentService.createExamOrder(req.studentUser!.uid, courseId);
     res.setHeader('Cache-Control', 'no-store');
     res.json({ success: true, data });
   } catch (err) {

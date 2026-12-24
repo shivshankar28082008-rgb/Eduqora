@@ -9,6 +9,7 @@ import {
   type AuthenticatedRequest,
 } from '../middleware/auth';
 import { cmsRepository } from '../services/cmsRepository';
+import { heroAdRepository } from '../services/heroAdRepository';
 import {
   loadSnapshotFromDiskIfPresent,
   runNonDestructiveFirestoreMigration,
@@ -1245,6 +1246,139 @@ adminRouter.delete(
       return res.status(status).json({
         success: false,
         error: err?.message || 'Unable to delete admin account.',
+      });
+    }
+  }
+);
+
+// -----------------------------------------------------------------------------
+// HERO COURSE AD BANNERS (LEFT SIDE OF HOMEPAGE HERO)
+// -----------------------------------------------------------------------------
+const createHeroAdSchema = z.object({
+  title: z.string().trim().max(120).optional().default(''),
+  altText: z.string().trim().max(180).optional().default(''),
+  targetUrl: z.string().trim().max(255).optional().default('#/courses'),
+  imageDataUrl: z.string().min(30, 'Please upload a course ad image.'),
+  isActive: z.boolean().optional().default(true),
+  sortOrder: z.number().int().min(-999).max(999).optional().default(0),
+});
+
+const updateHeroAdSchema = z.object({
+  title: z.string().trim().max(120).optional(),
+  altText: z.string().trim().max(180).optional(),
+  targetUrl: z.string().trim().max(255).optional(),
+  imageDataUrl: z.string().min(30).optional(),
+  isActive: z.boolean().optional(),
+  sortOrder: z.number().int().min(-999).max(999).optional(),
+});
+
+adminRouter.get('/admin/hero-ads', async (_req: AuthenticatedRequest, res: express.Response) => {
+  try {
+    const items = await heroAdRepository.listBanners(false);
+    return res.json({ success: true, items });
+  } catch (err: any) {
+    return res.status(500).json({
+      success: false,
+      error: err?.message || 'Failed to load course ad banners.',
+    });
+  }
+});
+
+adminRouter.post(
+  '/admin/hero-ads',
+  requireRole(['super_admin', 'editor']),
+  async (req: AuthenticatedRequest, res: express.Response) => {
+    try {
+      const parsed = createHeroAdSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || 'Invalid ad banner data.',
+        });
+      }
+      const created = await heroAdRepository.createBanner(parsed.data);
+      await cmsRepository.logAdminActivity({
+        adminId: req.adminUser!.id,
+        adminEmail: req.adminUser!.email,
+        action: 'hero_ad_created',
+        entityType: 'site_settings',
+        entityId: String(created.id),
+        details: { title: created.title, targetUrl: created.targetUrl, isActive: created.isActive },
+        ipAddress: getClientIp(req),
+      }).catch(() => {});
+      return res.status(201).json({ success: true, data: created });
+    } catch (err: any) {
+      const status = Number(err?.statusCode) || 500;
+      return res.status(status).json({
+        success: false,
+        error: err?.message || 'Failed to upload course ad banner.',
+      });
+    }
+  }
+);
+
+adminRouter.patch(
+  '/admin/hero-ads/:id',
+  requireRole(['super_admin', 'editor']),
+  async (req: AuthenticatedRequest, res: express.Response) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (!Number.isFinite(id) || id <= 0) {
+        return res.status(400).json({ success: false, error: 'Invalid ad banner ID.' });
+      }
+      const parsed = updateHeroAdSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || 'Invalid update payload.',
+        });
+      }
+      const updated = await heroAdRepository.updateBanner(id, parsed.data);
+      await cmsRepository.logAdminActivity({
+        adminId: req.adminUser!.id,
+        adminEmail: req.adminUser!.email,
+        action: 'hero_ad_updated',
+        entityType: 'site_settings',
+        entityId: String(updated.id),
+        details: { title: updated.title, isActive: updated.isActive, targetUrl: updated.targetUrl },
+        ipAddress: getClientIp(req),
+      }).catch(() => {});
+      return res.json({ success: true, data: updated });
+    } catch (err: any) {
+      const status = Number(err?.statusCode) || 500;
+      return res.status(status).json({
+        success: false,
+        error: err?.message || 'Failed to update course ad banner.',
+      });
+    }
+  }
+);
+
+adminRouter.delete(
+  '/admin/hero-ads/:id',
+  requireRole(['super_admin', 'editor']),
+  async (req: AuthenticatedRequest, res: express.Response) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (!Number.isFinite(id) || id <= 0) {
+        return res.status(400).json({ success: false, error: 'Invalid ad banner ID.' });
+      }
+      await heroAdRepository.deleteBanner(id);
+      await cmsRepository.logAdminActivity({
+        adminId: req.adminUser!.id,
+        adminEmail: req.adminUser!.email,
+        action: 'hero_ad_deleted',
+        entityType: 'site_settings',
+        entityId: String(id),
+        details: {},
+        ipAddress: getClientIp(req),
+      }).catch(() => {});
+      return res.json({ success: true });
+    } catch (err: any) {
+      const status = Number(err?.statusCode) || 500;
+      return res.status(status).json({
+        success: false,
+        error: err?.message || 'Failed to delete course ad banner.',
       });
     }
   }

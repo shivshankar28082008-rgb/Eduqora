@@ -32,7 +32,7 @@ export const VerifyCertificatePage: React.FC<VerifyCertificatePageProps> = ({
     const trimmed = id.trim().toUpperCase();
     if (!trimmed) {
       setResult(null);
-      setError('Please enter a certificate ID (e.g., CV-WD-XXXXXXXX).');
+      setError('Please enter a certificate ID (e.g., CV-WD-XXXXXXXX or CV-JD-XXXXXXXX).');
       return;
     }
     setLoading(true);
@@ -85,7 +85,7 @@ export const VerifyCertificatePage: React.FC<VerifyCertificatePageProps> = ({
             Certificate Verification
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 max-w-lg mx-auto">
-            Verify the authenticity of any official Codevaible Web Development Course certificate using its unique Certificate ID.
+            Verify the authenticity of any official Codevaible course certificate using its unique Certificate ID.
           </p>
 
           <form onSubmit={handleSubmit} className="max-w-md mx-auto pt-3 flex gap-2">
@@ -95,7 +95,7 @@ export const VerifyCertificatePage: React.FC<VerifyCertificatePageProps> = ({
                 type="text"
                 value={queryId}
                 onChange={(e) => setQueryId(e.target.value)}
-                placeholder="CV-WD-XXXXXXXX"
+                placeholder="CV-WD-XXXXXXXX or CV-JD-XXXXXXXX"
                 className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono uppercase text-slate-900 dark:text-white outline-none focus:border-indigo-500"
               />
             </div>

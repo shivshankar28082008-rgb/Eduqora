@@ -482,8 +482,10 @@ const AppShell: React.FC<AppShellProps> = ({ theme, onToggleTheme }) => {
               <Route path="/sandbox" element={<CodeLabWrapper onNavigate={handleNavigate} defaultLang="html" />} />
               <Route path="/projects" element={<ProjectsPage onNavigate={handleNavigate} />} />
               <Route path="/courses" element={<CoursesPage onNavigate={handleNavigate} />} />
-              <Route path="/web-development-course" element={<WebDevCoursePage onNavigate={handleNavigate} />} />
+              <Route path="/web-development-course" element={<WebDevCoursePage key="webdev" courseId="web-development-course" onNavigate={handleNavigate} />} />
               <Route path="/webdev" element={<Navigate to="/web-development-course" replace />} />
+              <Route path="/java-developer-course" element={<WebDevCoursePage key="java" courseId="java-developer-course" onNavigate={handleNavigate} />} />
+              <Route path="/java-course" element={<Navigate to="/java-developer-course" replace />} />
               <Route path="/verify" element={<VerifyCertificateWrapper onNavigate={handleNavigate} />} />
               <Route path="/verify/:certificateId" element={<VerifyCertificateWrapper onNavigate={handleNavigate} />} />
 

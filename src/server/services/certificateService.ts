@@ -19,16 +19,18 @@ export interface GenerateCertificateInput {
   studentName: string;
   completionDate: Date | string;
   verificationUrl: string;
+  courseTitle?: string;
+  durationLabel?: string;
 }
 
-export function generateUniqueCertificateId(): string {
+export function generateUniqueCertificateId(prefix: 'CV-WD' | 'CV-JD' = 'CV-WD'): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const bytes = crypto.randomBytes(8);
   let suffix = '';
   for (let i = 0; i < 8; i++) {
     suffix += chars[bytes[i] % chars.length];
   }
-  return `CV-WD-${suffix}`;
+  return `${prefix}-${suffix}`;
 }
 
 const OFFICIAL_PRODUCTION_URL = 'https://codevaible.in';
@@ -267,9 +269,9 @@ export async function generateCertificatePdfBytes(
     color: white,
   });
 
-  // Line 1: "for successfully completing the " + bold "Web Development Course" (centered)
+  // Line 1: "for successfully completing the " + bold course title (centered)
   const completionPrefix = 'for successfully completing the ';
-  const courseTitleText = 'Web Development Course';
+  const courseTitleText = toSafePdfText(input.courseTitle || 'Web Development Course') || 'Web Development Course';
   const line1Size = 14.5;
   const prefixWidth = bodyFont.widthOfTextAtSize(completionPrefix, line1Size);
   const courseWidth = bodyBoldFont.widthOfTextAtSize(courseTitleText, line1Size);
@@ -290,8 +292,8 @@ export async function generateCertificatePdfBytes(
     color: slateDark,
   });
 
-  // Line 2: "Course Duration: 24 Hours" (professionally styled in brand blue)
-  const durationText = 'Course Duration: 24 Hours';
+  // Line 2: Dynamic course duration (professionally styled in brand blue)
+  const durationText = toSafePdfText(input.durationLabel || 'Course Duration: 24 Hours') || 'Course Duration: 24 Hours';
   const durationSize = 12.5;
   const durationWidth = bodyBoldFont.widthOfTextAtSize(durationText, durationSize);
   page.drawText(durationText, {
@@ -421,7 +423,7 @@ export async function generateCertificatePdfBytes(
 
   pdfDoc.setTitle(`Codevaible Certificate - ${safeName}`);
   pdfDoc.setAuthor('Codevaible');
-  pdfDoc.setSubject('Web Development Course Completion Certificate');
+  pdfDoc.setSubject(`${courseTitleText} Completion Certificate`);
   pdfDoc.setCreator('Codevaible Certificate System');
   pdfDoc.setKeywords([input.certificateId, dateText, officialUrl]);
 
@@ -431,12 +433,16 @@ export async function generateCertificatePdfBytes(
 const CERTIFICATE_TEMPLATE_VERSION = 'v2-duration-24h';
 
 function getExpectedMeta(input: GenerateCertificateInput) {
+  const courseTitle = toSafePdfText(input.courseTitle || 'Web Development Course') || 'Web Development Course';
+  const durationLabel = toSafePdfText(input.durationLabel || 'Course Duration: 24 Hours') || 'Course Duration: 24 Hours';
   return {
     templateVersion: CERTIFICATE_TEMPLATE_VERSION,
     certificateId: input.certificateId.trim().toUpperCase(),
     studentName: toSafePdfText(input.studentName) || 'Codevaible Student',
     completionDate: formatCompletionDate(input.completionDate),
     verificationUrl: normalizeVerificationUrl(input.verificationUrl, input.certificateId),
+    courseTitle,
+    durationLabel,
   };
 }
 
@@ -464,12 +470,18 @@ export async function loadOrRegenerateCertificatePdf(
   if (fs.existsSync(targetPath) && fs.existsSync(metaPath)) {
     try {
       const existingMeta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+      const courseMatches =
+        !existingMeta.courseTitle || existingMeta.courseTitle === expected.courseTitle;
+      const durationMatches =
+        !existingMeta.durationLabel || existingMeta.durationLabel === expected.durationLabel;
       if (
         existingMeta.templateVersion === expected.templateVersion &&
         existingMeta.certificateId === expected.certificateId &&
         existingMeta.studentName === expected.studentName &&
         existingMeta.completionDate === expected.completionDate &&
-        existingMeta.verificationUrl === expected.verificationUrl
+        existingMeta.verificationUrl === expected.verificationUrl &&
+        courseMatches &&
+        durationMatches
       ) {
         return fs.readFileSync(targetPath);
       }

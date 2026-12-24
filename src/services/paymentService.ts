@@ -27,6 +27,7 @@ export interface PaymentRecord {
   id: number;
   orderId: string;
   paymentId: string | null;
+  courseId?: string;
   amountPaise: number;
   amountInr: number;
   currency: string;
@@ -47,6 +48,8 @@ export interface PaymentOverview {
   configured: boolean;
   webhookConfigured: boolean;
   mode: RazorpayMode;
+  courseId?: string;
+  courseTitle?: string;
   feeInr: number;
   amountPaise: number;
   currency: string;
@@ -135,11 +138,27 @@ async function requestJson<T>(
   return payload?.data as T;
 }
 
+function withCourseQuery(path: string, courseId?: string): string {
+  const cleaned = courseId?.trim();
+  if (!cleaned) return path;
+  const sep = path.includes('?') ? '&' : '?';
+  return `${path}${sep}courseId=${encodeURIComponent(cleaned)}`;
+}
+
 export const paymentService = {
-  getConfig: () => requestJson<PaymentConfig>('/api/payments/config', {}, false),
-  getActive: () => requestJson<PaymentOverview>('/api/payments/active', {}, true),
-  createOrder: () =>
-    requestJson<CreateOrderResponse>('/api/payments/create-order', { method: 'POST' }, true),
+  getConfig: (courseId?: string) =>
+    requestJson<PaymentConfig>(withCourseQuery('/api/payments/config', courseId), {}, false),
+  getActive: (courseId?: string) =>
+    requestJson<PaymentOverview>(withCourseQuery('/api/payments/active', courseId), {}, true),
+  createOrder: (courseId?: string) =>
+    requestJson<CreateOrderResponse>(
+      '/api/payments/create-order',
+      {
+        method: 'POST',
+        body: JSON.stringify(courseId?.trim() ? { courseId: courseId.trim() } : {}),
+      },
+      true
+    ),
   verifyPayment: (payload: {
     razorpay_order_id: string;
     razorpay_payment_id: string;

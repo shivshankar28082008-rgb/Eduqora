@@ -18,8 +18,8 @@ export const WEBDEV_EXAM_CONFIG = {
   jsCount: 30,
   durationMinutes: 90,
   passingScore: 70,
-  examFeeInr: 49,
-  examFeePaise: 4900,
+  examFeeInr: 0,
+  examFeePaise: 0,
   currency: 'INR',
 } as const;
 
@@ -82,7 +82,7 @@ export const WEBDEV_COURSE: WebDevCourseSeed = {
   requirements: [
     'Enroll for FREE with your accurate full name (printed on your certificate).',
     'Study all 3 FREE modules: HTML (8 topics), CSS (10 topics), and JavaScript (10 topics).',
-    'Pay the ₹49 examination fee per attempt (including retakes) to take the 90-minute randomized 100-question final exam (HTML: 35, CSS: 35, JS: 30) drawn from a 300-question bank.',
+    'Take the FREE 90-minute randomized 100-question final exam (HTML: 35, CSS: 35, JS: 30) drawn from a 300-question bank — retakes are also FREE.',
     'Score at least 70% (70/100) to pass and automatically receive your FREE official A4 PDF certificate with QR verification.',
   ],
   passingScore: WEBDEV_EXAM_CONFIG.passingScore,

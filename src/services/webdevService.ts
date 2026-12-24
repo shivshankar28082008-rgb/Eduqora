@@ -3,7 +3,7 @@ import { resolveSafeApiUrl } from '../config/siteConfig';
 
 export interface WebDevModuleOutline {
   id: string;
-  slug: 'html' | 'css' | 'javascript';
+  slug: string;
   title: string;
   description: string;
   sortOrder: number;
@@ -84,7 +84,7 @@ export interface WebDevProgress {
   completedTopics: number;
   moduleProgress: Array<{
     id: string;
-    slug: 'html' | 'css' | 'javascript';
+    slug: string;
     title: string;
     totalTopics: number;
     completedTopics: number;
@@ -138,7 +138,7 @@ export interface WebDevNote {
 
 export interface WebDevModuleNotes {
   id: string;
-  slug: 'html' | 'css' | 'javascript';
+  slug: string;
   title: string;
   description: string;
   sortOrder: number;
@@ -151,7 +151,7 @@ export interface WebDevModuleNotes {
 export interface WebDevExamQuestion {
   id: string;
   moduleId: string;
-  moduleSlug: 'html' | 'css' | 'javascript';
+  moduleSlug: string;
   moduleTitle: string;
   questionNumber: number;
   questionText: string;
@@ -161,6 +161,7 @@ export interface WebDevExamQuestion {
 
 export interface WebDevExamStartResponse {
   attemptId: string;
+  courseId?: string;
   courseTitle: string;
   totalQuestions: number;
   passingScore: number;
@@ -175,8 +176,17 @@ export interface WebDevExamStartResponse {
   questions: WebDevExamQuestion[];
 }
 
+export interface WebDevModuleScore {
+  slug: string;
+  label: string;
+  correct: number;
+  total: number;
+}
+
 export interface WebDevExamResult {
   attemptId: string;
+  courseId?: string;
+  courseTitle?: string;
   totalQuestions: number;
   correctCount: number;
   incorrectCount: number;
@@ -188,6 +198,7 @@ export interface WebDevExamResult {
   status: 'submitted' | 'expired';
   startedAt?: string;
   submittedAt?: string;
+  moduleScores?: WebDevModuleScore[];
   sectionScores: {
     html: { correct: number; total: number };
     css: { correct: number; total: number };
@@ -299,44 +310,68 @@ async function requestJson<T>(
   return payload.data as T;
 }
 
+function withCourseQuery(path: string, courseId?: string): string {
+  const cleaned = courseId?.trim();
+  if (!cleaned) return path;
+  const sep = path.includes('?') ? '&' : '?';
+  return `${path}${sep}courseId=${encodeURIComponent(cleaned)}`;
+}
+
 export const webdevService = {
-  getCourse: () => requestJson<WebDevCourseOverview>('/api/webdev/course', {}, false),
-  getProgress: () => requestJson<WebDevProgress>('/api/webdev/progress', {}, true),
-  enroll: (payload: EnrollmentFormPayload) =>
+  getCourse: (courseId?: string) =>
+    requestJson<WebDevCourseOverview>(withCourseQuery('/api/webdev/course', courseId), {}, false),
+  getProgress: (courseId?: string) =>
+    requestJson<WebDevProgress>(withCourseQuery('/api/webdev/progress', courseId), {}, true),
+  enroll: (payload: EnrollmentFormPayload, courseId?: string) =>
     requestJson<WebDevEnrollment>(
       '/api/webdev/enroll',
-      { method: 'POST', body: JSON.stringify(payload) },
-      true
-    ),
-  updateEnrollment: (payload: EnrollmentFormPayload) =>
-    requestJson<WebDevEnrollment>(
-      '/api/webdev/enrollment',
-      { method: 'PUT', body: JSON.stringify(payload) },
-      true
-    ),
-  getNotes: () =>
-    requestJson<{ enrollment: WebDevEnrollment; modules: WebDevModuleNotes[] }>(
-      '/api/webdev/notes',
-      {},
-      true
-    ),
-  setNoteCompleted: (noteId: string, completed: boolean) =>
-    requestJson<WebDevProgress>(
-      '/api/webdev/progress/note',
-      { method: 'POST', body: JSON.stringify({ noteId, completed }) },
-      true
-    ),
-  getActiveExam: () =>
-    requestJson<WebDevActiveExamResponse>('/api/webdev/exam/active', {}, true),
-  startExam: (paymentOrderId?: string) =>
-    requestJson<WebDevExamStartResponse>(
-      '/api/webdev/exam/start',
       {
         method: 'POST',
-        body: JSON.stringify(paymentOrderId ? { paymentOrderId } : {}),
+        body: JSON.stringify(courseId?.trim() ? { ...payload, courseId: courseId.trim() } : payload),
       },
       true
     ),
+  updateEnrollment: (payload: EnrollmentFormPayload, courseId?: string) =>
+    requestJson<WebDevEnrollment>(
+      '/api/webdev/enrollment',
+      {
+        method: 'PUT',
+        body: JSON.stringify(courseId?.trim() ? { ...payload, courseId: courseId.trim() } : payload),
+      },
+      true
+    ),
+  getNotes: (courseId?: string) =>
+    requestJson<{ enrollment: WebDevEnrollment; modules: WebDevModuleNotes[] }>(
+      withCourseQuery('/api/webdev/notes', courseId),
+      {},
+      true
+    ),
+  setNoteCompleted: (noteId: string, completed: boolean, courseId?: string) =>
+    requestJson<WebDevProgress>(
+      '/api/webdev/progress/note',
+      {
+        method: 'POST',
+        body: JSON.stringify(
+          courseId?.trim() ? { noteId, completed, courseId: courseId.trim() } : { noteId, completed }
+        ),
+      },
+      true
+    ),
+  getActiveExam: (courseId?: string) =>
+    requestJson<WebDevActiveExamResponse>(withCourseQuery('/api/webdev/exam/active', courseId), {}, true),
+  startExam: (paymentOrderId?: string, courseId?: string) => {
+    const body: Record<string, string> = {};
+    if (paymentOrderId) body.paymentOrderId = paymentOrderId;
+    if (courseId?.trim()) body.courseId = courseId.trim();
+    return requestJson<WebDevExamStartResponse>(
+      '/api/webdev/exam/start',
+      {
+        method: 'POST',
+        body: JSON.stringify(body),
+      },
+      true
+    );
+  },
   saveExamProgress: (
     attemptId: string,
     answers: Record<string, number>,
@@ -359,14 +394,18 @@ export const webdevService = {
     ),
   getResult: (attemptId: string) =>
     requestJson<WebDevExamResult>(`/api/webdev/result/${encodeURIComponent(attemptId)}`, {}, true),
-  getCertificate: () => requestJson<WebDevCertificate | null>('/api/webdev/certificate', {}, true),
-  async downloadCertificate(suggestedId?: string): Promise<void> {
+  getCertificate: (courseId?: string) =>
+    requestJson<WebDevCertificate | null>(withCourseQuery('/api/webdev/certificate', courseId), {}, true),
+  async downloadCertificate(suggestedId?: string, courseId?: string): Promise<void> {
     const authHeaders = await getFirebaseBearerHeader();
-    const res = await fetch(resolveSafeApiUrl('/api/webdev/certificate/download'), {
-      method: 'GET',
-      credentials: 'same-origin',
-      headers: authHeaders,
-    });
+    const res = await fetch(
+      resolveSafeApiUrl(withCourseQuery('/api/webdev/certificate/download', courseId)),
+      {
+        method: 'GET',
+        credentials: 'same-origin',
+        headers: authHeaders,
+      }
+    );
     if (!res.ok) {
       let message = `Unable to download certificate (${res.status}).`;
       try {
@@ -381,9 +420,10 @@ export const webdevService = {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
+    const fileLabel = courseId === 'java-developer-course' ? 'JavaDev' : 'WebDev';
     a.download = suggestedId
-      ? `Codevaible-WebDev-Certificate-${suggestedId}.pdf`
-      : 'Codevaible-WebDev-Certificate.pdf';
+      ? `Codevaible-${fileLabel}-Certificate-${suggestedId}.pdf`
+      : `Codevaible-${fileLabel}-Certificate.pdf`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

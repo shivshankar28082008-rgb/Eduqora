@@ -13,12 +13,7 @@ import {
   DEFAULT_NAVIGATION_ITEMS,
   DEFAULT_SEO_OVERRIDES,
 } from '../data/defaultCms';
-import {
-  WEBDEV_COURSE,
-  WEBDEV_MODULES,
-  WEBDEV_NOTES,
-  WEBDEV_QUESTIONS,
-} from '../data/webdevCourseData';
+import { ALL_COURSES, type CourseRegistryEntry } from '../data/courseRegistry';
 
 let pool: Pool | null = null;
 let mysqlConnected = false;
@@ -544,8 +539,10 @@ async function seedMysqlBaselineIfEmpty(p: Pool): Promise<void> {
        AND href IN ('#/projects', '#/web-development-course')`
   );
 
-  // 11. Seed Web Development Course, Modules, Notes, and 100 MCQs (idempotent)
-  await seedWebDevCourseIfEmpty(p);
+  // 11. Seed all registered official courses, modules, notes, and MCQ banks (idempotent)
+  for (const entry of ALL_COURSES) {
+    await seedCourseIfEmpty(p, entry);
+  }
 
   // 12. Normalize any legacy certificate verification URLs (preview domains or missing HashRouter #/)
   await p.execute(
@@ -559,7 +556,8 @@ async function seedMysqlBaselineIfEmpty(p: Pool): Promise<void> {
   );
 }
 
-async function seedWebDevCourseIfEmpty(p: Pool): Promise<void> {
+async function seedCourseIfEmpty(p: Pool, entry: CourseRegistryEntry): Promise<void> {
+  const { courseSeed, modulesSeed, notesSeed, questionsSeed } = entry;
   await p.execute(
     `INSERT INTO webdev_courses (id, slug, title, description, objectives_json, requirements_json, passing_score, total_questions, duration_minutes, is_published)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
@@ -572,19 +570,19 @@ async function seedWebDevCourseIfEmpty(p: Pool): Promise<void> {
        total_questions = VALUES(total_questions),
        duration_minutes = VALUES(duration_minutes)`,
     [
-      WEBDEV_COURSE.id,
-      WEBDEV_COURSE.slug,
-      WEBDEV_COURSE.title,
-      WEBDEV_COURSE.description,
-      JSON.stringify(WEBDEV_COURSE.objectives),
-      JSON.stringify(WEBDEV_COURSE.requirements),
-      WEBDEV_COURSE.passingScore,
-      WEBDEV_COURSE.totalQuestions,
-      WEBDEV_COURSE.durationMinutes,
+      courseSeed.id,
+      courseSeed.slug,
+      courseSeed.title,
+      courseSeed.description,
+      JSON.stringify(courseSeed.objectives),
+      JSON.stringify(courseSeed.requirements),
+      courseSeed.passingScore,
+      courseSeed.totalQuestions,
+      courseSeed.durationMinutes,
     ]
   );
 
-  for (const mod of WEBDEV_MODULES) {
+  for (const mod of modulesSeed) {
     await p.execute(
       `INSERT INTO webdev_modules (id, course_id, slug, title, description, sort_order)
        VALUES (?, ?, ?, ?, ?, ?)
@@ -592,11 +590,11 @@ async function seedWebDevCourseIfEmpty(p: Pool): Promise<void> {
          title = VALUES(title),
          description = VALUES(description),
          sort_order = VALUES(sort_order)`,
-      [mod.id, WEBDEV_COURSE.id, mod.slug, mod.title, mod.description, mod.sortOrder]
+      [mod.id, courseSeed.id, mod.slug, mod.title, mod.description, mod.sortOrder]
     );
   }
 
-  for (const note of WEBDEV_NOTES) {
+  for (const note of notesSeed) {
     await p.execute(
       `INSERT INTO webdev_notes (id, course_id, module_id, slug, title, explanation, syntax, code_example, expected_output, important_points_json, sort_order)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -610,7 +608,7 @@ async function seedWebDevCourseIfEmpty(p: Pool): Promise<void> {
          sort_order = VALUES(sort_order)`,
       [
         note.id,
-        WEBDEV_COURSE.id,
+        courseSeed.id,
         note.moduleId,
         note.slug,
         note.title,
@@ -626,10 +624,10 @@ async function seedWebDevCourseIfEmpty(p: Pool): Promise<void> {
 
   const [qCntRows] = await p.execute<RowDataPacket[]>(
     'SELECT COUNT(*) AS cnt FROM webdev_questions WHERE course_id = ?',
-    [WEBDEV_COURSE.id]
+    [courseSeed.id]
   );
-  if (Number(qCntRows[0]?.cnt || 0) < WEBDEV_QUESTIONS.length) {
-    for (const q of WEBDEV_QUESTIONS) {
+  if (Number(qCntRows[0]?.cnt || 0) < questionsSeed.length) {
+    for (const q of questionsSeed) {
       await p.execute(
         `INSERT INTO webdev_questions (id, course_id, module_id, question_number, question_text, options_json, correct_index, explanation, difficulty, is_active)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
@@ -642,7 +640,7 @@ async function seedWebDevCourseIfEmpty(p: Pool): Promise<void> {
            is_active = 1`,
         [
           q.id,
-          WEBDEV_COURSE.id,
+          courseSeed.id,
           q.moduleId,
           q.questionNumber,
           q.questionText,

@@ -6,10 +6,13 @@ import {
   Braces,
   CheckCircle2,
   ClipboardCheck,
+  Coffee,
+  Cpu,
   Download,
   ExternalLink,
   FileCode2,
   GraduationCap,
+  Layers,
   Loader2,
   Palette,
   ShieldCheck,
@@ -32,8 +35,11 @@ export interface CourseCatalogItem {
   title: string;
   description: string;
   route: string;
+  examFeeInr: number;
+  defaultTopicsCount: number;
+  notesHighlight: string;
   topics: Array<{
-    key: 'html' | 'css' | 'javascript';
+    key: string;
     label: string;
     detail: string;
   }>;
@@ -54,6 +60,9 @@ const COURSES_CATALOG: CourseCatalogItem[] = [
     description:
       'Learn HTML, CSS and JavaScript from beginner to practical development.',
     route: '#/web-development-course',
+    examFeeInr: 0,
+    defaultTopicsCount: 28,
+    notesHighlight: 'structured HTML, CSS & JS notes',
     topics: [
       { key: 'html', label: 'HTML5', detail: 'Structure, semantic tags, tables, forms & practice' },
       { key: 'css', label: 'CSS3', detail: 'Selectors, box model, Flexbox, Grid & responsive design' },
@@ -66,10 +75,32 @@ const COURSES_CATALOG: CourseCatalogItem[] = [
     certificateSummary:
       'Earn an official verifiable A4 PDF completion certificate with your name, actual exam completion date, unique Certificate ID, and scannable QR code.',
   },
+  {
+    id: 'java-developer-course',
+    slug: 'java-developer-course',
+    title: 'The Complete Java Developer',
+    description:
+      'Master Core Java, OOP, Collections, Exception Handling, Multithreading, Streams, and JDBC from scratch to production-ready development.',
+    route: '#/java-developer-course',
+    examFeeInr: 9,
+    defaultTopicsCount: 24,
+    notesHighlight: 'structured Core, OOP & Advanced Java notes',
+    topics: [
+      { key: 'java-core', label: 'Core Java', detail: 'JVM, variables, types, control flow, arrays & strings' },
+      { key: 'java-oop', label: 'OOP & Collections', detail: 'Classes, inheritance, polymorphism, List, Set & Map' },
+      { key: 'java-advanced', label: 'Advanced Java', detail: 'Exceptions, generics, streams, threads & JDBC' },
+    ],
+    learningNotesSummary:
+      'Structured topic-by-topic Java study notes with explanations, syntax blueprints, runnable code examples, expected output, and exam takeaways.',
+    finalExamSummary:
+      '100-question final MCQ examination (35 Core Java, 35 OOP & Collections, 30 Advanced Java) graded securely on the server with a 70% passing score.',
+    certificateSummary:
+      'Earn an official verifiable A4 PDF completion certificate (30 Hours) with your name, actual exam completion date, unique Certificate ID, and QR code.',
+  },
 ];
 
 const TOPIC_STYLE: Record<
-  'html' | 'css' | 'javascript',
+  string,
   { icon: React.ComponentType<{ className?: string }>; iconClass: string; boxClass: string }
 > = {
   html: {
@@ -87,6 +118,21 @@ const TOPIC_STYLE: Record<
     iconClass: 'text-amber-600 dark:text-amber-400',
     boxClass: 'bg-amber-50 dark:bg-amber-950/40 border-amber-200/80 dark:border-amber-800/70',
   },
+  'java-core': {
+    icon: Coffee,
+    iconClass: 'text-rose-600 dark:text-rose-400',
+    boxClass: 'bg-rose-50 dark:bg-rose-950/40 border-rose-200/80 dark:border-rose-800/70',
+  },
+  'java-oop': {
+    icon: Layers,
+    iconClass: 'text-indigo-600 dark:text-indigo-400',
+    boxClass: 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200/80 dark:border-indigo-800/70',
+  },
+  'java-advanced': {
+    icon: Cpu,
+    iconClass: 'text-emerald-600 dark:text-emerald-400',
+    boxClass: 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200/80 dark:border-emerald-800/70',
+  },
 };
 
 export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigate }) => {
@@ -94,31 +140,41 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigate }) => {
   const { toast } = useToast();
 
   const [loading, setLoading] = useState(true);
-  const [overview, setOverview] = useState<WebDevCourseOverview | null>(null);
-  const [progress, setProgress] = useState<WebDevProgress | null>(null);
-  const [downloadingCert, setDownloadingCert] = useState(false);
+  const [overviews, setOverviews] = useState<Record<string, WebDevCourseOverview | null>>({});
+  const [progressMap, setProgressMap] = useState<Record<string, WebDevProgress | null>>({});
+  const [downloadingCourseId, setDownloadingCourseId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
-    webdevService
-      .getCourse()
-      .then(async (data) => {
-        if (!active) return;
-        setOverview(data);
-        if (firebaseUser) {
-          try {
-            const prog = await webdevService.getProgress();
-            if (active) setProgress(prog);
-          } catch {
-            if (active) setProgress(data.studentProgress || null);
+    Promise.all(
+      COURSES_CATALOG.map(async (item) => {
+        try {
+          const data = await webdevService.getCourse(item.id);
+          let prog: WebDevProgress | null = data.studentProgress || null;
+          if (firebaseUser) {
+            try {
+              prog = await webdevService.getProgress(item.id);
+            } catch {
+              prog = data.studentProgress || null;
+            }
           }
-        } else {
-          setProgress(data.studentProgress || null);
+          return { id: item.id, data, prog };
+        } catch {
+          return { id: item.id, data: null, prog: null };
         }
       })
-      .catch(() => {
-        // Leave fallback catalog metadata visible if backend is momentarily busy
+    )
+      .then((results) => {
+        if (!active) return;
+        const nextOverviews: Record<string, WebDevCourseOverview | null> = {};
+        const nextProgress: Record<string, WebDevProgress | null> = {};
+        for (const r of results) {
+          nextOverviews[r.id] = r.data;
+          nextProgress[r.id] = r.prog;
+        }
+        setOverviews(nextOverviews);
+        setProgressMap(nextProgress);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -128,15 +184,15 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigate }) => {
     };
   }, [firebaseUser]);
 
-  const handleDownloadCert = async (certId: string) => {
-    setDownloadingCert(true);
+  const handleDownloadCert = async (certId: string, courseId: string) => {
+    setDownloadingCourseId(courseId);
     try {
-      await webdevService.downloadCertificate(certId);
+      await webdevService.downloadCertificate(certId, courseId);
       toast('Download Started', 'Your official A4 PDF certificate is downloading.', 'success');
     } catch (err: any) {
       toast('Download Error', err?.message || 'Unable to download certificate.', 'error');
     } finally {
-      setDownloadingCert(false);
+      setDownloadingCourseId(null);
     }
   };
 
@@ -159,13 +215,15 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigate }) => {
       {/* Course Cards Grid (scalable list — renders only live official courses) */}
       <section className="space-y-6" aria-label="Available Courses">
         {COURSES_CATALOG.map((catalogCourse) => {
-          const isWebDev = catalogCourse.id === 'web-development-course';
-          const courseProgress = isWebDev ? progress : null;
-          const totalTopics = isWebDev ? overview?.totalTopics || 28 : 0;
-          const totalQuestions = isWebDev ? overview?.course?.totalQuestions || 100 : 100;
-          const passingScore = isWebDev ? overview?.course?.passingScore || 70 : 70;
+          const courseOverview = overviews[catalogCourse.id] || null;
+          const courseProgress = progressMap[catalogCourse.id] || null;
+          const totalTopics = courseOverview?.totalTopics || catalogCourse.defaultTopicsCount;
+          const totalQuestions = courseOverview?.course?.totalQuestions || 100;
+          const passingScore = courseOverview?.course?.passingScore || 70;
+          const examFeeInr = courseOverview?.course?.examFeeInr ?? catalogCourse.examFeeInr;
           const enrolled = Boolean(courseProgress?.enrolled);
           const completed = courseProgress?.courseStatus === 'completed';
+          const isDownloadingThis = downloadingCourseId === catalogCourse.id;
 
           const statusLabel = completed
             ? 'Completed'
@@ -193,6 +251,20 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigate }) => {
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold">
                       <Award className="w-3.5 h-3.5" /> Official Certificate Course
                     </span>
+                    {examFeeInr <= 0 ? (
+                      <span className="px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
+                        100% FREE Course, Exam &amp; Certificate
+                      </span>
+                    ) : (
+                      <>
+                        <span className="px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
+                          FREE Course &amp; Certificate
+                        </span>
+                        <span className="px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold">
+                          Exam Fee: ₹{examFeeInr}
+                        </span>
+                      </>
+                    )}
                     <span className={`px-3 py-1 rounded-full border text-xs font-bold ${statusClass}`}>
                       {statusLabel}
                     </span>
@@ -200,23 +272,19 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigate }) => {
 
                   <div className="space-y-2">
                     <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-                      {isWebDev && overview?.course?.title ? overview.course.title : catalogCourse.title}
+                      {courseOverview?.course?.title || catalogCourse.title}
                     </h2>
                     <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl">
-                      {isWebDev && overview?.course?.description
-                        ? overview.course.description
-                        : catalogCourse.description}
+                      {courseOverview?.course?.description || catalogCourse.description}
                     </p>
                   </div>
 
                   {/* Course Topics */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     {catalogCourse.topics.map((topic) => {
-                      const style = TOPIC_STYLE[topic.key];
+                      const style = TOPIC_STYLE[topic.key] || TOPIC_STYLE.html;
                       const Icon = style.icon;
-                      const modOutline = isWebDev
-                        ? overview?.modules?.find((m) => m.slug === topic.key)
-                        : undefined;
+                      const modOutline = courseOverview?.modules?.find((m) => m.slug === topic.key);
                       return (
                         <div
                           key={topic.key}
@@ -280,7 +348,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigate }) => {
                     <div className="flex items-center justify-between text-xs font-bold">
                       <span className="text-slate-600 dark:text-slate-300">Course Progress</span>
                       <span className="font-mono text-indigo-600 dark:text-indigo-400">
-                        {loading && !overview ? (
+                        {loading && !courseOverview ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin inline" />
                         ) : (
                           `${courseProgress?.overallProgressPercent ?? 0}%`
@@ -303,15 +371,17 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigate }) => {
                   <div className="space-y-2 pt-3 border-t border-slate-200/80 dark:border-slate-700/80 text-xs text-slate-600 dark:text-slate-300">
                     <div className="flex items-center gap-2">
                       <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                      <span>{totalTopics} structured HTML, CSS &amp; JS notes</span>
+                      <span>{totalTopics} {catalogCourse.notesHighlight}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                      <span>{totalQuestions}-question final MCQ exam</span>
+                      <span>
+                        {totalQuestions}-question final MCQ exam ({examFeeInr <= 0 ? 'FREE' : `₹${examFeeInr}`})
+                      </span>
                     </div>
                     <div className="flex items-center gap-2">
                       <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                      <span>Pass with {passingScore}%+ for automatic certificate</span>
+                      <span>Pass with {passingScore}%+ for free certificate</span>
                     </div>
                   </div>
 
@@ -335,11 +405,16 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigate }) => {
                       <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
-                          onClick={() => void handleDownloadCert(courseProgress.certificate!.certificateId)}
-                          disabled={downloadingCert}
+                          onClick={() =>
+                            void handleDownloadCert(
+                              courseProgress.certificate!.certificateId,
+                              catalogCourse.id
+                            )
+                          }
+                          disabled={isDownloadingThis}
                           className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold transition"
                         >
-                          {downloadingCert ? (
+                          {isDownloadingThis ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
                           ) : (
                             <Download className="w-3.5 h-3.5" />

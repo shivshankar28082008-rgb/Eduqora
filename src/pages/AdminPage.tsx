@@ -18,6 +18,7 @@ import {
   EyeOff,
   Database,
   AlertTriangle,
+  ImagePlus,
 } from 'lucide-react';
 import { Logo } from '../components/Logo';
 import {
@@ -32,6 +33,7 @@ import { AnnouncementsTab } from '../components/admin/AnnouncementsTab';
 import { ContactMessagesTab } from '../components/admin/ContactMessagesTab';
 import { BasicSettingsTab } from '../components/admin/BasicSettingsTab';
 import { WebDevCertificatesTab } from '../components/admin/WebDevCertificatesTab';
+import { HeroAdTab } from '../components/admin/HeroAdTab';
 import type { AdminUserRecord } from '../server/types/cms';
 
 interface AdminPageProps {
@@ -41,6 +43,7 @@ interface AdminPageProps {
 type AdminTabId =
   | 'dashboard'
   | 'courses-lessons'
+  | 'hero-ads'
   | 'students'
   | 'projects'
   | 'announcements'
@@ -50,6 +53,7 @@ type AdminTabId =
 const NAV_ITEMS: Array<{ id: AdminTabId; label: string; icon: React.ComponentType<any> }> = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'courses-lessons', label: 'Courses & Lessons', icon: BookOpen },
+  { id: 'hero-ads', label: 'Course Ad Banner', icon: ImagePlus },
   { id: 'students', label: 'Students', icon: Users },
   { id: 'projects', label: 'Projects', icon: FolderGit2 },
   { id: 'announcements', label: 'Announcements', icon: Bell },
@@ -609,6 +613,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigate }) => {
 
           {activeTab === 'projects' && (
             <StudentsProjectsTab mode="projects" onDataChanged={loadOverview} />
+          )}
+
+          {activeTab === 'hero-ads' && (
+            <HeroAdTab onDataChanged={loadOverview} />
           )}
 
           {activeTab === 'announcements' && (

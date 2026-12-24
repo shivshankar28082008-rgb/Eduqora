@@ -8,10 +8,15 @@ import {
   withMysqlTransaction,
 } from '../config/database';
 import { WEBDEV_COURSE_ID, WEBDEV_EXAM_CONFIG } from '../data/webdevCourseData';
+import {
+  getCourseConfigByIdOrDefault,
+  isValidPaymentForCourse,
+  resolveCourseConfig,
+} from '../data/courseRegistry';
 import { resolvePublicOrigin } from './certificateService';
 
-export const EXAM_FEE_PAISE = WEBDEV_EXAM_CONFIG.examFeePaise; // 4900
-export const EXAM_FEE_INR = WEBDEV_EXAM_CONFIG.examFeeInr; // 49
+export const EXAM_FEE_PAISE = WEBDEV_EXAM_CONFIG.examFeePaise; // 4900 (WebDev default)
+export const EXAM_FEE_INR = WEBDEV_EXAM_CONFIG.examFeeInr; // 49 (WebDev default)
 export const EXAM_FEE_CURRENCY = WEBDEV_EXAM_CONFIG.currency; // 'INR'
 
 export type PaymentStatus =
@@ -90,7 +95,8 @@ function detectMode(keyId: string, keySecret: string): RazorpayMode {
   return 'test';
 }
 
-export function getRazorpayConfigStatus(): RazorpayConfigStatus {
+export function getRazorpayConfigStatus(courseIdInput?: string): RazorpayConfigStatus {
+  const courseCfg = resolveCourseConfig(courseIdInput);
   const { keyId, keySecret, webhookSecret } = getRazorpayCredentials();
   const configured = Boolean(keyId && keySecret);
   const siteUrl = resolvePublicOrigin();
@@ -99,9 +105,9 @@ export function getRazorpayConfigStatus(): RazorpayConfigStatus {
     webhookConfigured: Boolean(webhookSecret),
     mode: detectMode(keyId, keySecret),
     publicKeyId: configured ? keyId : null,
-    feeInr: EXAM_FEE_INR,
-    amountPaise: EXAM_FEE_PAISE,
-    currency: EXAM_FEE_CURRENCY,
+    feeInr: courseCfg.examFeeInr,
+    amountPaise: courseCfg.examFeePaise,
+    currency: courseCfg.currency,
     siteUrl,
     webhookUrl: `${siteUrl}/api/razorpay/webhook`,
   };
@@ -193,7 +199,7 @@ function toIsoStringNullable(val: unknown): string | null {
 }
 
 function mapPaymentRow(row: RowDataPacket): PaymentRecordPublic {
-  const amountPaise = Number(row.amount_paise || EXAM_FEE_PAISE);
+  const amountPaise = Number(row.amount_paise ?? 0);
   return {
     id: Number(row.id),
     orderId: String(row.razorpay_order_id),
@@ -219,8 +225,28 @@ function isProtectedFromFailureStatus(status: string): boolean {
   return status === 'verified' || status === 'consumed' || status === 'refund_pending' || status === 'refunded';
 }
 
-function isValidExamPaymentAmountAndCurrency(amountPaise: unknown, currency: unknown): boolean {
-  return Number(amountPaise) === EXAM_FEE_PAISE && String(currency || '').toUpperCase() === EXAM_FEE_CURRENCY;
+function isValidExamPaymentAmountAndCurrency(
+  amountPaise: unknown,
+  currency: unknown,
+  courseId?: string | null,
+  historicalAmountPaise?: number | null
+): boolean {
+  const courseCfg = getCourseConfigByIdOrDefault(courseId || WEBDEV_COURSE_ID);
+  if (courseCfg.examFeePaise <= 0) {
+    // Allow historical paid orders (e.g. legacy WebDev ₹49 records) to reconcile/refund safely
+    const expected = Number(historicalAmountPaise || 0);
+    return (
+      expected > 0 &&
+      Number(amountPaise) === expected &&
+      String(currency || '').toUpperCase() === courseCfg.currency
+    );
+  }
+  return isValidPaymentForCourse(courseCfg, amountPaise, currency);
+}
+
+function getExpectedCapturePaise(courseId: string | null | undefined, rowAmountPaise: unknown): number {
+  const courseCfg = getCourseConfigByIdOrDefault(courseId || WEBDEV_COURSE_ID);
+  return courseCfg.examFeePaise > 0 ? courseCfg.examFeePaise : Number(rowAmountPaise || 0);
 }
 
 class RazorpayExamPaymentService {
@@ -254,11 +280,14 @@ class RazorpayExamPaymentService {
       const paymentsResp: any = await client.orders.fetchPayments(orderId);
       const items: any[] = Array.isArray(paymentsResp?.items) ? paymentsResp.items : [];
 
+      const orderCourseCfg = getCourseConfigByIdOrDefault(String(current.course_id || WEBDEV_COURSE_ID));
+      const storedAmountPaise = Number(current.amount_paise || 0);
+      const capturePaise = getExpectedCapturePaise(orderCourseCfg.id, storedAmountPaise);
       const captured = items.find(
         (p) =>
           p &&
           String(p.status) === 'captured' &&
-          isValidExamPaymentAmountAndCurrency(p.amount, p.currency)
+          isValidExamPaymentAmountAndCurrency(p.amount, p.currency, orderCourseCfg.id, storedAmountPaise)
       );
 
       if (captured) {
@@ -297,11 +326,15 @@ class RazorpayExamPaymentService {
         (p) =>
           p &&
           String(p.status) === 'authorized' &&
-          isValidExamPaymentAmountAndCurrency(p.amount, p.currency)
+          isValidExamPaymentAmountAndCurrency(p.amount, p.currency, orderCourseCfg.id, storedAmountPaise)
       );
-      if (authorized) {
+      if (authorized && capturePaise > 0) {
         try {
-          await client.payments.capture(String(authorized.id), EXAM_FEE_PAISE, EXAM_FEE_CURRENCY);
+          await client.payments.capture(
+            String(authorized.id),
+            capturePaise,
+            orderCourseCfg.currency
+          );
           return await this.reconcileOrderWithRazorpay(orderId);
         } catch {
           await executeMutation(
@@ -338,16 +371,17 @@ class RazorpayExamPaymentService {
     return refreshed[0] ? mapPaymentRow(refreshed[0]) : null;
   }
 
-  async getStudentPaymentOverview(userId: string) {
+  async getStudentPaymentOverview(userId: string, courseIdInput?: string) {
     assertMysqlAvailable();
-    const cfg = getRazorpayConfigStatus();
+    const courseCfg = resolveCourseConfig(courseIdInput);
+    const cfg = getRazorpayConfigStatus(courseCfg.id);
 
     const rows = await executeQuery<RowDataPacket[]>(
       `SELECT * FROM webdev_exam_payments
        WHERE user_id = ? AND course_id = ?
        ORDER BY created_at DESC
        LIMIT 15`,
-      [userId, WEBDEV_COURSE_ID]
+      [userId, courseCfg.id]
     );
 
     // Check if there is an active unconsumed created/pending order to reconcile automatically
@@ -366,33 +400,36 @@ class RazorpayExamPaymentService {
        WHERE user_id = ? AND course_id = ?
        ORDER BY created_at DESC
        LIMIT 15`,
-      [userId, WEBDEV_COURSE_ID]
+      [userId, courseCfg.id]
     );
     const payments = freshRows.map(mapPaymentRow);
 
-    const readyPayment =
-      payments.find(
-        (p) =>
-          p.status === 'verified' &&
-          !p.examAttemptId &&
-          p.amountPaise === EXAM_FEE_PAISE &&
-          p.currency === EXAM_FEE_CURRENCY
-      ) || null;
+    const isFreeCourse = courseCfg.examFeePaise <= 0;
+    const readyPayment = isFreeCourse
+      ? null
+      : payments.find(
+          (p) =>
+            p.status === 'verified' &&
+            !p.examAttemptId &&
+            p.amountPaise === courseCfg.examFeePaise &&
+            p.currency === courseCfg.currency
+        ) || null;
 
-    const pendingOrder =
-      !readyPayment
-        ? payments.find(
-            (p) => (p.status === 'created' || p.status === 'pending') && !p.examAttemptId
-          ) || null
-        : null;
+    const pendingOrder = isFreeCourse
+      ? null
+      : !readyPayment
+      ? payments.find(
+          (p) => (p.status === 'created' || p.status === 'pending') && !p.examAttemptId
+        ) || null
+      : null;
 
     return {
       configured: cfg.configured,
       webhookConfigured: cfg.webhookConfigured,
       mode: cfg.mode,
-      feeInr: EXAM_FEE_INR,
-      amountPaise: EXAM_FEE_PAISE,
-      currency: EXAM_FEE_CURRENCY,
+      feeInr: courseCfg.examFeeInr,
+      amountPaise: courseCfg.examFeePaise,
+      currency: courseCfg.currency,
       siteUrl: cfg.siteUrl,
       webhookUrl: cfg.webhookUrl,
       readyPayment,
@@ -401,20 +438,29 @@ class RazorpayExamPaymentService {
     };
   }
 
-  async createExamOrder(userId: string) {
+  async createExamOrder(userId: string, courseIdInput?: string) {
     assertMysqlAvailable();
+    const courseCfg = resolveCourseConfig(courseIdInput);
+    if (courseCfg.examFeePaise <= 0) {
+      const err = new Error(
+        `${courseCfg.title} is FREE — no payment is required to start the final examination.`
+      ) as Error & { statusCode?: number; code?: string };
+      err.statusCode = 400;
+      err.code = 'COURSE_IS_FREE';
+      throw err;
+    }
 
     // 1. Validate student enrollment & ensure no unexpired active attempt or existing unused verified payment
     const precheck = await withMysqlTransaction(async (conn) => {
       const [enrollRows] = await conn.execute<RowDataPacket[]>(
         'SELECT * FROM webdev_enrollments WHERE user_id = ? AND course_id = ? FOR UPDATE',
-        [userId, WEBDEV_COURSE_ID]
+        [userId, courseCfg.id]
       );
       const enrollment = enrollRows[0];
       if (!enrollment) {
-        const err = new Error('Please enroll in the Web Development Course before paying for the examination.') as Error & {
-          statusCode?: number;
-        };
+        const err = new Error(
+          `Please enroll in ${courseCfg.title} before paying for the examination.`
+        ) as Error & { statusCode?: number };
         err.statusCode = 403;
         throw err;
       }
@@ -425,11 +471,11 @@ class RazorpayExamPaymentService {
          FROM webdev_exam_attempts
          WHERE user_id = ? AND course_id = ? AND status = 'in_progress'
          ORDER BY created_at DESC LIMIT 1`,
-        [userId, WEBDEV_COURSE_ID]
+        [userId, courseCfg.id]
       );
       if (openAttempts[0]) {
         const oa = openAttempts[0];
-        const durationMin = Number(oa.duration_minutes || WEBDEV_EXAM_CONFIG.durationMinutes);
+        const durationMin = Number(oa.duration_minutes || courseCfg.durationMinutes);
         const deadlineMs = oa.deadline_at
           ? new Date(toIsoStringNullable(oa.deadline_at) || 0).getTime()
           : new Date(toIsoStringNullable(oa.started_at) || 0).getTime() + durationMin * 60_000;
@@ -443,7 +489,7 @@ class RazorpayExamPaymentService {
         }
       }
 
-      // Check for an already verified unused ₹49 payment
+      // Check for an already verified unused payment for this course
       const [readyRows] = await conn.execute<RowDataPacket[]>(
         `SELECT * FROM webdev_exam_payments
          WHERE user_id = ? AND course_id = ?
@@ -452,7 +498,7 @@ class RazorpayExamPaymentService {
            AND amount_paise = ?
            AND currency = ?
          ORDER BY verified_at DESC LIMIT 1`,
-        [userId, WEBDEV_COURSE_ID, EXAM_FEE_PAISE, EXAM_FEE_CURRENCY]
+        [userId, courseCfg.id, courseCfg.examFeePaise, courseCfg.currency]
       );
       if (readyRows[0]) {
         return {
@@ -462,15 +508,17 @@ class RazorpayExamPaymentService {
         };
       }
 
-      // Check for a recent open order (< 30 mins) to prevent duplicate order creation on rapid clicks
+      // Check for a recent open order (< 30 mins) matching exact authoritative price to prevent duplicate order creation
       const [openOrders] = await conn.execute<RowDataPacket[]>(
         `SELECT * FROM webdev_exam_payments
          WHERE user_id = ? AND course_id = ?
            AND payment_status IN ('created', 'pending')
            AND exam_attempt_id IS NULL
+           AND amount_paise = ?
+           AND currency = ?
            AND created_at >= DATE_SUB(NOW(), INTERVAL 30 MINUTE)
          ORDER BY created_at DESC LIMIT 1`,
-        [userId, WEBDEV_COURSE_ID]
+        [userId, courseCfg.id, courseCfg.examFeePaise, courseCfg.currency]
       );
 
       return {
@@ -504,13 +552,13 @@ class RazorpayExamPaymentService {
           alreadyPaid: false,
           reused: true,
           orderId: reconciled.orderId,
-          amountPaise: EXAM_FEE_PAISE,
-          feeInr: EXAM_FEE_INR,
-          currency: EXAM_FEE_CURRENCY,
+          amountPaise: courseCfg.examFeePaise,
+          feeInr: courseCfg.examFeeInr,
+          currency: courseCfg.currency,
           receiptReference: reconciled.receiptReference,
           keyId,
           mode,
-          courseTitle: 'Web Development Course',
+          courseTitle: courseCfg.title,
           prefill: {
             name: String(precheck.enrollment.full_name || ''),
             email: String(precheck.enrollment.email || ''),
@@ -519,22 +567,23 @@ class RazorpayExamPaymentService {
       }
     }
 
-    // Create a brand new ₹49 (4900 paise) INR order on Razorpay backend
-    const receiptReference = `cvwd_${crypto.randomBytes(10).toString('hex')}`;
+    // Create a brand new order using strictly authoritative server-side fee (e.g. 4900 paise WebDev / 900 paise Java)
+    const receiptReference = `${courseCfg.receiptPrefix}_${crypto.randomBytes(10).toString('hex')}`;
     const order = await client.orders.create({
-      amount: EXAM_FEE_PAISE,
-      currency: EXAM_FEE_CURRENCY,
+      amount: courseCfg.examFeePaise,
+      currency: courseCfg.currency,
       receipt: receiptReference,
       notes: {
-        course_id: WEBDEV_COURSE_ID,
+        course_id: courseCfg.id,
+        course_title: courseCfg.title,
         user_id: userId,
-        purpose: 'webdev_final_exam_attempt',
+        purpose: `${courseCfg.receiptPrefix}_final_exam_attempt`,
         site_url: resolvePublicOrigin(),
       },
     });
 
     const orderId = String(order.id);
-    if (Number(order.amount) !== EXAM_FEE_PAISE || String(order.currency).toUpperCase() !== EXAM_FEE_CURRENCY) {
+    if (Number(order.amount) !== courseCfg.examFeePaise || String(order.currency).toUpperCase() !== courseCfg.currency) {
       const err = new Error('Gateway returned unexpected order amount or currency.') as Error & {
         statusCode?: number;
       };
@@ -546,20 +595,20 @@ class RazorpayExamPaymentService {
       `INSERT INTO webdev_exam_payments
          (user_id, course_id, razorpay_order_id, amount_paise, currency, payment_status, receipt_reference)
        VALUES (?, ?, ?, ?, ?, 'created', ?)`,
-      [userId, WEBDEV_COURSE_ID, orderId, EXAM_FEE_PAISE, EXAM_FEE_CURRENCY, receiptReference]
+      [userId, courseCfg.id, orderId, courseCfg.examFeePaise, courseCfg.currency, receiptReference]
     );
 
     return {
       alreadyPaid: false,
       reused: false,
       orderId,
-      amountPaise: EXAM_FEE_PAISE,
-      feeInr: EXAM_FEE_INR,
-      currency: EXAM_FEE_CURRENCY,
+      amountPaise: courseCfg.examFeePaise,
+      feeInr: courseCfg.examFeeInr,
+      currency: courseCfg.currency,
       receiptReference,
       keyId,
       mode,
-      courseTitle: 'Web Development Course',
+      courseTitle: courseCfg.title,
       prefill: {
         name: String(precheck.enrollment.full_name || ''),
         email: String(precheck.enrollment.email || ''),
@@ -608,7 +657,17 @@ class RazorpayExamPaymentService {
       err.statusCode = 403;
       throw err;
     }
-    if (!isValidExamPaymentAmountAndCurrency(existing.amount_paise, existing.currency)) {
+    const orderCourseCfg = getCourseConfigByIdOrDefault(String(existing.course_id || WEBDEV_COURSE_ID));
+    const storedAmountPaise = Number(existing.amount_paise || 0);
+    const capturePaise = getExpectedCapturePaise(orderCourseCfg.id, storedAmountPaise);
+    if (
+      !isValidExamPaymentAmountAndCurrency(
+        existing.amount_paise,
+        existing.currency,
+        orderCourseCfg.id,
+        storedAmountPaise
+      )
+    ) {
       const err = new Error('Payment order amount or currency mismatch.') as Error & {
         statusCode?: number;
       };
@@ -637,7 +696,12 @@ class RazorpayExamPaymentService {
 
     if (
       String(remotePayment.order_id) !== input.orderId ||
-      !isValidExamPaymentAmountAndCurrency(remotePayment.amount, remotePayment.currency)
+      !isValidExamPaymentAmountAndCurrency(
+        remotePayment.amount,
+        remotePayment.currency,
+        orderCourseCfg.id,
+        storedAmountPaise
+      )
     ) {
       const err = new Error('Gateway payment details do not match this examination order.') as Error & {
         statusCode?: number;
@@ -647,10 +711,14 @@ class RazorpayExamPaymentService {
     }
 
     let remoteStatus = String(remotePayment.status || '');
-    if (remoteStatus === 'authorized') {
+    if (remoteStatus === 'authorized' && capturePaise > 0) {
       // Auto-capture if Razorpay account uses manual capture
       try {
-        const captured = await client.payments.capture(input.paymentId, EXAM_FEE_PAISE, EXAM_FEE_CURRENCY);
+        const captured = await client.payments.capture(
+          input.paymentId,
+          capturePaise,
+          orderCourseCfg.currency
+        );
         remoteStatus = String(captured.status || 'captured');
       } catch {
         // Leave pending for webhook/reconciliation
@@ -876,7 +944,7 @@ class RazorpayExamPaymentService {
         .digest('hex')
     ).slice(0, 96);
 
-    let captureCandidate: { paymentId: string; orderId: string } | null = null;
+    let captureCandidate: { paymentId: string; orderId: string; courseId: string; amountPaise: number } | null = null;
 
     const outcome = await withMysqlTransaction(async (conn) => {
       // Idempotency check: deduplicate webhook events atomically inside the same transaction
@@ -913,11 +981,13 @@ class RazorpayExamPaymentService {
       }
 
       const currentStatus = String(row.payment_status);
+      const rowCourseId = String(row.course_id || WEBDEV_COURSE_ID);
+      const rowStoredAmountPaise = Number(row.amount_paise || 0);
 
       if (eventType === 'payment.captured' || eventType === 'order.paid') {
         const entityAmount = paymentEntity?.amount ?? orderEntity?.amount_paid ?? row.amount_paise;
         const entityCurrency = paymentEntity?.currency ?? orderEntity?.currency ?? row.currency;
-        if (!isValidExamPaymentAmountAndCurrency(entityAmount, entityCurrency)) {
+        if (!isValidExamPaymentAmountAndCurrency(entityAmount, entityCurrency, rowCourseId, rowStoredAmountPaise)) {
           console.warn(
             `[Razorpay Webhook] amount/currency mismatch event=${eventType} order=${String(row.razorpay_order_id)}`
           );
@@ -941,12 +1011,12 @@ class RazorpayExamPaymentService {
           `UPDATE webdev_enrollments
            SET updated_at = CURRENT_TIMESTAMP
            WHERE user_id = ? AND course_id = ?`,
-          [String(row.user_id), String(row.course_id)]
+          [String(row.user_id), rowCourseId]
         );
       } else if (eventType === 'payment.authorized') {
         const entityAmount = paymentEntity?.amount ?? row.amount_paise;
         const entityCurrency = paymentEntity?.currency ?? row.currency;
-        if (!isValidExamPaymentAmountAndCurrency(entityAmount, entityCurrency)) {
+        if (!isValidExamPaymentAmountAndCurrency(entityAmount, entityCurrency, rowCourseId, rowStoredAmountPaise)) {
           console.warn(
             `[Razorpay Webhook] amount/currency mismatch event=${eventType} order=${String(row.razorpay_order_id)}`
           );
@@ -967,6 +1037,8 @@ class RazorpayExamPaymentService {
             captureCandidate = {
               paymentId,
               orderId: String(row.razorpay_order_id),
+              courseId: rowCourseId,
+              amountPaise: rowStoredAmountPaise,
             };
           }
         }
@@ -1021,17 +1093,21 @@ class RazorpayExamPaymentService {
 
     // If Razorpay sent payment.authorized and API keys are configured, attempt automatic capture outside TX
     if (captureCandidate && getRazorpayConfigStatus().configured) {
-      const target = captureCandidate as { paymentId: string; orderId: string };
-      try {
-        const { client } = createRazorpayClient();
-        await client.payments.capture(target.paymentId, EXAM_FEE_PAISE, EXAM_FEE_CURRENCY);
-        await this.reconcileOrderWithRazorpay(target.orderId);
-      } catch (capErr: any) {
-        console.warn(
-          `[Razorpay Webhook] auto-capture deferred order=${target.orderId} reason="${String(
-            capErr?.error?.description || capErr?.message || 'capture pending'
-          ).slice(0, 120)}"`
-        );
+      const target = captureCandidate as { paymentId: string; orderId: string; courseId: string; amountPaise: number };
+      const targetCfg = getCourseConfigByIdOrDefault(target.courseId);
+      const capturePaise = getExpectedCapturePaise(target.courseId, target.amountPaise);
+      if (capturePaise > 0) {
+        try {
+          const { client } = createRazorpayClient();
+          await client.payments.capture(target.paymentId, capturePaise, targetCfg.currency);
+          await this.reconcileOrderWithRazorpay(target.orderId);
+        } catch (capErr: any) {
+          console.warn(
+            `[Razorpay Webhook] auto-capture deferred order=${target.orderId} reason="${String(
+              capErr?.error?.description || capErr?.message || 'capture pending'
+            ).slice(0, 120)}"`
+          );
+        }
       }
     }
 
@@ -1078,10 +1154,13 @@ class RazorpayExamPaymentService {
     }
 
     const safeReason = (reason || 'Refund initiated by administrator').trim().slice(0, 240);
+    const existingCfg = getCourseConfigByIdOrDefault(String(existing.course_id || WEBDEV_COURSE_ID));
+    const refundAmount = Number(existing.amount_paise || existingCfg.examFeePaise);
     const refund: any = await client.payments.refund(paymentId, {
-      amount: EXAM_FEE_PAISE,
+      amount: refundAmount,
       notes: {
         order_id: orderId,
+        course_id: existingCfg.id,
         reason: safeReason,
       },
     });

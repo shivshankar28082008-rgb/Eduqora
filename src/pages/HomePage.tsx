@@ -24,6 +24,7 @@ import {
 import { DEFAULT_HOMEPAGE_CONTENT } from '../server/data/defaultCms';
 import { ConsoleOutputMessage } from '../types';
 import { LanguageIcon } from '../components/LanguageIcon';
+import { HeroAdBanner, usePublicHeroAds } from '../components/HeroAdBanner';
 
 interface HomePageProps {
   onNavigate: (route: string) => void;
@@ -60,11 +61,14 @@ if (btn) {
 
 export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   const [cmsData, setCmsData] = useState<PublicCmsBootstrap | null>(() => getCachedCmsBootstrap());
+  const heroAds = usePublicHeroAds();
+  const [heroAdDismissed, setHeroAdDismissed] = useState(false);
 
   useEffect(() => {
     return subscribeCmsBootstrap((data) => setCmsData(data));
   }, []);
 
+  const showHeroAd = heroAds.length > 0 && !heroAdDismissed;
   const hp = cmsData?.homepage || DEFAULT_HOMEPAGE_CONTENT;
   const activeAnnouncement = cmsData?.announcements?.find(
     (a) => a.placement === 'homepage' || a.placement === 'both'
@@ -354,10 +358,29 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
 
       {/* 1. HERO SECTION */}
       <section className="relative pt-12 pb-20 lg:pt-16 lg:pb-24 overflow-hidden border-b border-slate-200/70 dark:border-slate-800/70">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
-            {/* Left Hero Content */}
-            <div className="lg:col-span-6 space-y-6 text-center lg:text-left">
+        <div
+          className={`mx-auto px-4 sm:px-6 lg:px-8 ${
+            showHeroAd ? 'max-w-[1600px]' : 'max-w-7xl'
+          }`}
+        >
+          <div className={showHeroAd ? 'flex flex-col xl:flex-row xl:items-center gap-8 2xl:gap-10' : ''}>
+            {/* Left-Side Admin-Uploaded Course Ad Rail (Desktop xl+, never overlaps hero text) */}
+            {showHeroAd && (
+              <aside
+                aria-label="Featured Course Promotion"
+                className="hidden xl:flex xl:w-[220px] 2xl:w-[260px] shrink-0 items-center justify-center pt-10"
+              >
+                <HeroAdBanner
+                  banners={heroAds}
+                  onNavigate={onNavigate}
+                  onDismiss={() => setHeroAdDismissed(true)}
+                />
+              </aside>
+            )}
+
+            <div className={`grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center ${showHeroAd ? 'flex-1 min-w-0' : ''}`}>
+              {/* Left Hero Content */}
+              <div className="lg:col-span-6 space-y-6 text-center lg:text-left">
               <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 tracking-wide">
                 {hp.hero.eyebrow}
               </p>
@@ -530,7 +553,19 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                 </div>
               </div>
             </div>
+            </div>
           </div>
+
+          {/* Mobile & Tablet Course Ad Banner (screens below xl) */}
+          {showHeroAd && (
+            <div className="xl:hidden mt-10 flex justify-center">
+              <HeroAdBanner
+                banners={heroAds}
+                onNavigate={onNavigate}
+                onDismiss={() => setHeroAdDismissed(true)}
+              />
+            </div>
+          )}
         </div>
       </section>
 

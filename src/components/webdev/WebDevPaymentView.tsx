@@ -23,6 +23,7 @@ import { getProductionBaseUrl } from '../../config/siteConfig';
 import { useToast } from '../Toast';
 
 interface WebDevPaymentViewProps {
+  courseId?: string;
   courseTitle: string;
   feeInr: number;
   durationMinutes: number;
@@ -82,6 +83,7 @@ function formatDateTime(raw?: string | null): string {
 }
 
 export const WebDevPaymentView: React.FC<WebDevPaymentViewProps> = ({
+  courseId,
   courseTitle,
   feeInr,
   durationMinutes,
@@ -112,7 +114,7 @@ export const WebDevPaymentView: React.FC<WebDevPaymentViewProps> = ({
     setLoading(true);
     setErrorMsg('');
     try {
-      const data = await paymentService.getActive();
+      const data = await paymentService.getActive(courseId);
       setOverview(data);
       setPublicConfigured(Boolean(data.configured));
     } catch (err: any) {
@@ -120,7 +122,7 @@ export const WebDevPaymentView: React.FC<WebDevPaymentViewProps> = ({
       setErrorMsg(err?.message || 'Unable to load examination payment details.');
       // Check non-secret public config so we know whether gateway is actually configured
       try {
-        const cfg = await paymentService.getConfig();
+        const cfg = await paymentService.getConfig(courseId);
         setPublicConfigured(Boolean(cfg.configured));
       } catch {
         setPublicConfigured(null);
@@ -128,7 +130,7 @@ export const WebDevPaymentView: React.FC<WebDevPaymentViewProps> = ({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [courseId]);
 
   useEffect(() => {
     void loadOverview();
@@ -155,7 +157,7 @@ export const WebDevPaymentView: React.FC<WebDevPaymentViewProps> = ({
       const updated = await paymentService.getStatus(orderId);
       await loadOverview();
       if (updated.status === 'verified' && !updated.examAttemptId) {
-        toast('Payment Verified', 'Your ₹49 payment is confirmed! You can start your exam now.', 'success');
+        toast('Payment Verified', `Your ₹${updated.amountInr} payment is confirmed! You can start your exam now.`, 'success');
         setNoticeMsg('Payment verified! Click "Start Paid Examination" below to begin.');
       } else if (updated.status === 'failed') {
         setErrorMsg(updated.failureReason || 'This payment did not complete. You can safely retry below.');
@@ -183,11 +185,15 @@ export const WebDevPaymentView: React.FC<WebDevPaymentViewProps> = ({
     paymentSucceededRef.current = false;
 
     try {
-      const orderRes = await paymentService.createOrder();
+      const orderRes = await paymentService.createOrder(courseId);
 
-      // If student already has a verified unused ₹49 payment, start directly without charging again
+      // If student already has a verified unused payment for this course, start directly without charging again
       if (orderRes.alreadyPaid === true && 'payment' in orderRes) {
-        toast('Already Paid', 'Found your verified ₹49 payment. Starting your examination now.', 'success');
+        toast(
+          'Already Paid',
+          `Found your verified ₹${orderRes.payment.amountInr} payment. Starting your examination now.`,
+          'success'
+        );
         await onPaymentVerifiedAndStart(orderRes.payment.orderId);
         return;
       }
@@ -238,7 +244,11 @@ export const WebDevPaymentView: React.FC<WebDevPaymentViewProps> = ({
           setErrorMsg('');
           try {
             await paymentService.verifyPayment(response);
-            toast('Payment Successful', '₹49 payment verified! Launching your examination...', 'success');
+            toast(
+              'Payment Successful',
+              `₹${checkoutOrder.feeInr} payment verified! Launching your examination...`,
+              'success'
+            );
             await onPaymentVerifiedAndStart(response.razorpay_order_id);
           } catch (err: any) {
             if (err?.code === 'PAYMENT_PENDING' || err?.status === 202) {
@@ -267,7 +277,9 @@ export const WebDevPaymentView: React.FC<WebDevPaymentViewProps> = ({
                 'Checkout closed before completing payment.'
               );
               if (updated.status === 'verified' && !updated.examAttemptId) {
-                setNoticeMsg('Good news — your ₹49 payment was actually completed! Click "Start Paid Examination" below.');
+                setNoticeMsg(
+                  `Good news — your ₹${updated.amountInr} payment was actually completed! Click "Start Paid Examination" below.`
+                );
               } else {
                 setNoticeMsg('Payment window closed before completion. No extra charge was made. You can retry safely whenever ready.');
               }
@@ -355,7 +367,7 @@ export const WebDevPaymentView: React.FC<WebDevPaymentViewProps> = ({
               <span className="font-bold text-slate-900 dark:text-white">{courseTitle}</span>
             </div>
             <div className="px-5 py-3.5 flex items-center justify-between text-sm">
-              <span className="text-slate-600 dark:text-slate-400">Course Enrollment &amp; HTML/CSS/JS Notes</span>
+              <span className="text-slate-600 dark:text-slate-400">Course Enrollment &amp; Study Notes</span>
               <span className="font-bold text-emerald-600 dark:text-emerald-400">FREE</span>
             </div>
             <div className="px-5 py-3.5 flex items-center justify-between text-sm">
